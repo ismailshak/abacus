@@ -27,6 +27,30 @@ Local config lives outside the repo, in `~/.config/abacus/` (override the direct
 
 `ABACUS_PORT` overrides the `port` setting. `beadsDir` is the directory holding the `.beads` database; a leading `~` is expanded. Objects merge over the defaults; arrays and `buckets.names` replace them.
 
+## Theming
+
+Pick a theme with `"theme": "<name>"` in `config.json` and restart. A theme file (`themes/<name>.json`, validated against `schemas/theme.schema.json`) has a `palette` of named colours, a `tokens` map and an optional `dark` map of token overrides. Token values may reference palette entries as `$name`.
+
+At startup the server validates the theme, fills any token it does not define from the built-in `default` theme (logging a warning that names them) and serves the result as `/theme.css`: custom properties on `:root`, plus `color-scheme`. Dark values are emitted only where they differ from light. `colorScheme` in `config.json` is `system` (follow `prefers-color-scheme`), `light` or `dark`.
+
+Token groups (every one is optional; see `themes/default.json` for the full list and defaults):
+
+| Group                | Tokens                                                                                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Surfaces             | `surface`, `surface-sunken`, `surface-raised`, `surface-overlay`, `surface-side`, `surface-selected`                                                   |
+| Chrome               | `chrome-bg`, `chrome-text`, `chrome-muted`, `chrome-border`                                                                                            |
+| Text and lines       | `text`, `text-muted`, `text-subtle`, `text-on-accent`, `border`, `border-strong`, `card-hover-border`                                                  |
+| Accent and state     | `accent`, `accent-hover`, `accent-line`, `accent-subtle`, `focus`, `danger-text`, `text-on-danger`, `toast-bg`, `toast-text`, `scrim`                  |
+| Shadows              | `shadow-raised`, `shadow-drag`, `shadow-overlay`                                                                                                       |
+| Priorities and lanes | `priority-0` to `priority-4`, `lane-backlog`, `lane-progress`, `lane-review`, `lane-done`, `lane-rule-width`                                           |
+| Epic tags            | `epic-saturation`, `epic-lightness` (the hue comes from hashing the epic name), `epic-text-dark`, `epic-text-light` (whichever contrasts more is used) |
+| Type                 | `font-ui`, `font-mono`, `font-label`, `label-transform`, `label-tracking`, `label-size`, `label-weight`, `title-weight`, `strong-weight`               |
+| Shape and motion     | `radius`, `radius-card`, `radius-control`, `radius-pill`, `radius-tag`, `radius-dot`, `dur-fast`, `dur-med`, `ease-out`                                |
+
+Custom tokens are allowed. Token and palette names must match `[A-Za-z][A-Za-z0-9-]*`, and values may not contain `; { } < >` or newlines.
+
+Fonts go in the theme's `fonts` array. A string is an `@import` stylesheet URL. An object declares an `@font-face` with `family`, optional `weight`, `style` and `display`, and either `src` (an https URL) or `file` (a font file next to a theme in `~/.config/abacus/themes/`, served at `/theme-fonts/<file>`). `file` is for local themes only; a missing file logs a warning and the font stack falls back.
+
 ## Data layer API
 
 The server loads every bead once (`bd list --all -n 0 --json` in `beadsDir`) and serves it from memory. Types are in `src/shared/types.ts`; pure validation and optimistic apply (reusable in the UI) are in `src/shared/mutations.ts`.

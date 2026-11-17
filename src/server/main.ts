@@ -22,6 +22,10 @@ export function bunRuntime(assets: EmbeddedAssets = {}): Runtime {
       const file = Bun.file(path);
       return (await file.exists()) ? file.text() : null;
     },
+    async readFile(path) {
+      const file = Bun.file(path);
+      return (await file.exists()) ? new Uint8Array(await file.arrayBuffer()) : null;
+    },
     async staticAsset(pathname) {
       const path = assets[pathname];
       if (!path) return null;
@@ -75,6 +79,7 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
   const backend = new BdCliBackend({ runtime, beadsDir: config.beadsDir, bucketPrefix: config.buckets.prefix });
   const store = new BeadStore({ backend, bucketPrefix: config.buckets.prefix, me: config.me, log: console.error });
   void store.start();
+  for (const warning of loaded.themeBundle.warnings) console.warn(`abacus: ${warning}`);
   const app = createApp({ runtime, loaded, store });
   const server = Bun.serve({ port, hostname: "127.0.0.1", fetch: app.fetch, websocket, idleTimeout: 60 });
   console.log(`abacus listening on http://${server.hostname}:${server.port} (config: ${loaded.configDir})`);

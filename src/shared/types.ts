@@ -35,10 +35,22 @@ export interface Config {
   links: LinkRule[];
 }
 
+/** A web font in a theme: `file` sits next to a local theme file, `src` is a URL. */
+export interface ThemeFont {
+  family: string;
+  weight?: string | number;
+  style?: "normal" | "italic" | "oblique";
+  display?: "auto" | "block" | "swap" | "fallback" | "optional";
+  file?: string;
+  src?: string;
+}
+
+/** A theme file (themes/*.json, schemas/theme.schema.json). Server-side only: the UI gets /theme.css. */
 export interface Theme {
   $schema?: string;
   name: string;
-  fonts: (string | Record<string, unknown>)[];
+  /** A string is a stylesheet URL to @import. */
+  fonts?: (string | ThemeFont)[];
   palette: Record<string, string>;
   tokens: Record<string, string>;
   dark?: Record<string, string>;
@@ -47,7 +59,6 @@ export interface Theme {
 /** Payload of GET /api/config. */
 export interface ConfigResponse {
   config: Config;
-  theme: Theme;
 }
 
 /** Payload of GET /api/health. */

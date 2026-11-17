@@ -1,0 +1,213 @@
+import { describe, expect, test } from "bun:test";
+import Ajv from "ajv";
+import defaultTheme from "../themes/default.json";
+import themeSchema from "../schemas/theme.schema.json";
+import { loadConfig } from "../src/server/config.ts";
+import { buildTheme, resolveTokens } from "../src/server/theme.ts";
+import type { Theme } from "../src/shared/types.ts";
+import { fakeRuntime } from "./support/fakes.ts";
+
+const fallback = defaultTheme as Theme;
+
+const withoutDark = (t: Theme): Theme => {
+  const copy = { ...t };
+  delete copy.dark;
+  return copy;
+};
+
+const mine: Theme = {
+  name: "Mine",
+  palette: { ink: "#111111", paper: "#fafafa", night: "#000001" },
+  tokens: { surface: "$paper", text: "$ink", "color-scheme": "light", "custom-extra": "3px" },
+  dark: { surface: "$night", "color-scheme": "dark" },
+};
+
+describe("resolveTokens", () => {
+  test("a complete theme resolves palette references and warns about nothing", () => {
+    const full: Theme = { ...fallback, name: "Full" };
+    const r = resolveTokens(full, fallback);
+    expect(r.warnings).toEqual([]);
+    expect(r.light["surface"]).toBe("#F6F6F7");
+    expect(r.dark?.["surface"]).toBe("#0F0F12");
+  });
+
+  test("missing tokens come from the default theme and are named in one warning", () => {
+    const r = resolveTokens(mine, fallback);
+    expect(r.light["surface"]).toBe("#fafafa");
+    expect(r.light["accent"]).toBe("#5B5BD6");
+    const warning = r.warnings.find((w) => w.includes("missing tokens"));
+    expect(warning).toContain('theme "Mine"');
+    expect(warning).toContain("accent");
+    expect(warning).toContain("priority-0");
+    expect(warning).not.toContain("surface,");
+  });
+
+  test("filled tokens keep the default theme's dark value; own tokens inherit light", () => {
+    const r = resolveTokens(mine, fallback);
+    expect(r.dark?.["surface"]).toBe("#000001");
+    expect(r.dark?.["accent"]).toBe("#8B8DF8");
+    expect(r.dark).not.toHaveProperty("text");
+    expect(r.dark).not.toHaveProperty("custom-extra");
+  });
+
+  test("a theme's own token with no dark value is not overridden by the default's dark value", () => {
+    const r = resolveTokens({ ...mine, tokens: { ...mine.tokens, accent: "#ff0000" } }, fallback);
+    expect(r.light["accent"]).toBe("#ff0000");
+    expect(r.dark).not.toHaveProperty("accent");
+  });
+
+  test("an unknown palette reference falls back to the default and is reported", () => {
+    const r = resolveTokens({ ...mine, tokens: { ...mine.tokens, text: "$nope" } }, fallback);
+    expect(r.light["text"]).toBe("#141417");
+    expect(r.warnings.join("\n")).toContain("text ($nope)");
+  });
+
+  test("no dark values: dark is null with a warning", () => {
+    const r = resolveTokens(withoutDark(mine), fallback);
+    expect(r.dark).toBeNull();
+    expect(r.warnings.join("\n")).toContain('no "dark" values');
+  });
+});
+
+describe("buildTheme", () => {
+  test("light: only :root; color-scheme is a property, other tokens are custom properties", () => {
+    const { css } = buildTheme(mine, fallback, "light", null);
+    expect(css).toContain("--surface: #fafafa;");
+    expect(css).toContain("  color-scheme: light;");
+    expect(css).toContain("--custom-extra: 3px;");
+    expect(css).not.toContain("@media");
+    expect(css).not.toContain("#000001");
+  });
+
+  test("system: dark values only inside a prefers-color-scheme media query", () => {
+    const { css } = buildTheme(mine, fallback, "system", null);
+    const [light, dark] = css.split("@media (prefers-color-scheme: dark)");
+    expect(light).toContain("--surface: #fafafa;");
+    expect(light).not.toContain("#000001");
+    expect(dark).toContain("--surface: #000001;");
+    expect(dark).toContain("color-scheme: dark;");
+    expect(dark).not.toContain("--text:");
+  });
+
+  test("dark: one :root block with dark merged over light, no media query", () => {
+    const { css } = buildTheme(mine, fallback, "dark", null);
+    expect(css).not.toContain("@media");
+    expect(css).toContain("--surface: #000001;");
+    expect(css).toContain("--text: #111111;");
+    expect(css.match(/:root \{/g)).toHaveLength(1);
+  });
+
+  test("a theme without dark values ignores colorScheme dark", () => {
+    const { css } = buildTheme(withoutDark(mine), fallback, "dark", null);
+    expect(css).toContain("--surface: #fafafa;");
+  });
+
+  test("fonts: URL imports first, then faces for local files and URLs", () => {
+    const theme: Theme = {
+      ...mine,
+      fonts: [
+        { family: "Local", weight: 600, file: "Local-Semibold.woff2" },
+        { family: "Remote", src: "https://example.com/r.woff2", style: "italic", display: "block" },
+        "https://example.com/fonts.css",
+      ],
+    };
+    const { css, warnings } = buildTheme(theme, fallback, "light", new Set(["Local-Semibold.woff2"]));
+    expect(warnings.filter((w) => w.includes('font "'))).toEqual([]);
+    expect(css.startsWith('@import url("https://example.com/fonts.css");')).toBe(true);
+    expect(css).toContain('src: url("/theme-fonts/Local-Semibold.woff2") format("woff2");');
+    expect(css).toContain("font-weight: 600;");
+    expect(css).toContain('src: url("https://example.com/r.woff2");');
+    expect(css).toContain("font-style: italic;");
+    expect(css).toContain("font-display: block;");
+    expect(css).toContain("font-display: swap;");
+  });
+
+  test("a missing font file is skipped with a warning; the rest still builds", () => {
+    const theme: Theme = { ...mine, fonts: [{ family: "Gone", file: "Gone.woff2" }] };
+    const { css, warnings } = buildTheme(theme, fallback, "light", new Set());
+    expect(css).not.toContain("@font-face");
+    expect(warnings.join("\n")).toContain("file Gone.woff2 not found next to the theme file");
+    expect(css).toContain("--surface");
+  });
+
+  test("built-in themes cannot use local font files; a font needs exactly one source", () => {
+    const warnings = buildTheme(
+      { ...mine, fonts: [{ family: "A", file: "A.woff2" }, { family: "B" }] },
+      fallback,
+      "light",
+      null,
+    ).warnings.join("\n");
+    expect(warnings).toContain("only local themes support");
+    expect(warnings).toContain('needs exactly one of "file" or "src"');
+  });
+});
+
+describe("theme schema", () => {
+  const validate = new Ajv({ allErrors: true }).compile(themeSchema);
+  const ok = (t: unknown) => validate(t) === true;
+
+  test("the built-in default theme is valid", () => {
+    expect(ok(defaultTheme)).toBe(true);
+  });
+
+  test("rejects values and names that could break out of the stylesheet", () => {
+    expect(ok({ ...mine, tokens: { surface: "red; } body { display: none" } })).toBe(false);
+    expect(ok({ ...mine, tokens: { "a b": "red" } })).toBe(false);
+    expect(ok({ ...mine, palette: { "x}": "red" } })).toBe(false);
+    expect(ok({ ...mine, fonts: [{ family: "A", file: "../x.woff2" }] })).toBe(false);
+    expect(ok({ ...mine, fonts: [{ family: "A", file: "dir/x.woff2" }] })).toBe(false);
+    expect(ok({ ...mine, fonts: [{ family: "A", src: "javascript:alert(1)" }] })).toBe(false);
+  });
+
+  test("accepts quoted font stacks and rgba values", () => {
+    expect(
+      ok({ ...mine, tokens: { "font-ui": '"Suisse Intl", system-ui, sans-serif', scrim: "rgba(0, 0, 0, 0.3)" } }),
+    ).toBe(true);
+  });
+});
+
+describe("loadConfig theme bundle", () => {
+  const HOME = "/home/t";
+  const dir = `${HOME}/.config/abacus/themes`;
+  const local = (files: Record<string, string>, bin: Record<string, number[]> = {}) =>
+    fakeRuntime({
+      homeDir: () => HOME,
+      readTextFile: async (p) => files[p] ?? null,
+      readFile: async (p) => (bin[p] ? new Uint8Array(bin[p]) : null),
+    });
+
+  test("honours colorScheme from config and reports gaps", async () => {
+    const rt = local({
+      [`${HOME}/.config/abacus/config.json`]: JSON.stringify({ theme: "mine", colorScheme: "dark" }),
+      [`${dir}/mine.json`]: JSON.stringify(mine),
+    });
+    const { themeBundle } = await loadConfig(rt);
+    expect(themeBundle.css).toContain("--surface: #000001;");
+    expect(themeBundle.css).not.toContain("@media");
+    expect(themeBundle.warnings.some((w) => w.includes("missing tokens"))).toBe(true);
+  });
+
+  test("reads font files that sit next to the local theme and warns about the absent ones", async () => {
+    const rt = local(
+      {
+        [`${HOME}/.config/abacus/config.json`]: JSON.stringify({ theme: "mine" }),
+        [`${dir}/mine.json`]: JSON.stringify({
+          ...mine,
+          fonts: [
+            { family: "A", file: "A.woff2" },
+            { family: "B", file: "B.woff2" },
+          ],
+        }),
+      },
+      { [`${dir}/A.woff2`]: [9] },
+    );
+    const { themeBundle } = await loadConfig(rt);
+    expect([...themeBundle.fonts.keys()]).toEqual(["A.woff2"]);
+    expect(themeBundle.warnings.join("\n")).toContain("file B.woff2 not found");
+  });
+
+  test("the default theme builds without warnings", async () => {
+    const { themeBundle } = await loadConfig(fakeRuntime());
+    expect(themeBundle.warnings).toEqual([]);
+  });
+});

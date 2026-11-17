@@ -3,7 +3,6 @@
   import type { ApiError, Config, ConfigResponse, Mutation } from "../shared/types.ts";
   import Shell from "./components/Shell.svelte";
   import { BoardStore } from "./lib/store.svelte.ts";
-  import { applyTheme } from "./lib/theme.ts";
   import { showToast } from "./lib/toasts.svelte.ts";
 
   type Boot =
@@ -28,8 +27,7 @@
     (async () => {
       const res = await fetch("/api/config");
       if (!res.ok) throw new Error(`Could not load the config (HTTP ${res.status})`);
-      const { config, theme } = (await res.json()) as ConfigResponse;
-      applyTheme(theme, config.colorScheme);
+      const { config } = (await res.json()) as ConfigResponse;
       const s: BoardStore = new BoardStore({ config, onError: (m, e) => reportError(s, m, e) });
       store = s;
       s.start();

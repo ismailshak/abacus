@@ -25,13 +25,44 @@ describe("createApp", () => {
     expect(await res.json()).toMatchObject({ ok: true, version: expect.any(String) });
   });
 
-  test("config includes the resolved theme", async () => {
-    const body = (await (await (await app()).request("/api/config")).json()) as {
-      config: { theme: string };
-      theme: { name: string };
-    };
+  test("config names the selected theme", async () => {
+    const body = (await (await (await app()).request("/api/config")).json()) as { config: { theme: string } };
     expect(body.config.theme).toBe("default");
-    expect(body.theme.name).toBe("Default");
+  });
+
+  test("/theme.css serves the theme as custom properties on :root", async () => {
+    const res = await (await app()).request("/theme.css");
+    expect(res.headers.get("content-type")).toContain("text/css");
+    const css = await res.text();
+    expect(css).toContain(":root {");
+    expect(css).toContain("--surface: #F6F6F7;");
+    expect(css).toContain("@media (prefers-color-scheme: dark)");
+  });
+
+  test("local theme fonts are served by declared name only", async () => {
+    const dir = "/h/.config/abacus/themes";
+    const rt = fakeRuntime({
+      readTextFile: async (p) =>
+        p === "/h/.config/abacus/config.json"
+          ? JSON.stringify({ theme: "mine" })
+          : p === `${dir}/mine.json`
+            ? JSON.stringify({
+                name: "Mine",
+                fonts: [{ family: "F", file: "F.woff2" }],
+                palette: {},
+                tokens: {},
+              })
+            : null,
+      readFile: async (p) => (p === `${dir}/F.woff2` || p === `${dir}/secret.woff2` ? new Uint8Array([1, 2, 3]) : null),
+    });
+    const store = new BeadStore({ backend: new FakeBackend([]), bucketPrefix: "b-", me: "" });
+    const a = createApp({ runtime: rt, loaded: await loadConfig(rt), store });
+    const ok = await a.request("/theme-fonts/F.woff2");
+    expect(ok.headers.get("content-type")).toBe("font/woff2");
+    expect([...new Uint8Array(await ok.arrayBuffer())]).toEqual([1, 2, 3]);
+    expect((await a.request("/theme-fonts/secret.woff2")).status).toBe(404);
+    expect((await a.request("/theme-fonts/..%2Fmine.json")).status).toBe(404);
+    expect(await (await a.request("/theme.css")).text()).toContain('url("/theme-fonts/F.woff2") format("woff2")');
   });
 
   test("unknown api path is a JSON 404", async () => {

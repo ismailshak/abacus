@@ -5,6 +5,7 @@ import type { Config, Theme } from "../shared/types.ts";
 import { BUILTIN_THEMES } from "./builtin-themes.ts";
 import { DEFAULT_CONFIG } from "./defaults.ts";
 import type { Runtime } from "./runtime.ts";
+import { buildTheme, fontFileNames, fontMime, type FontFile, type ThemeBundle } from "./theme.ts";
 
 /** A problem with local config or a theme. The message is user-facing. */
 export class ConfigError extends Error {
@@ -14,6 +15,8 @@ export class ConfigError extends Error {
 export interface Loaded {
   config: Config;
   theme: Theme;
+  /** The selected theme compiled for serving: /theme.css, warnings, local font files. */
+  themeBundle: ThemeBundle;
   configDir: string;
 }
 
@@ -128,19 +131,51 @@ async function loadUserConfig(runtime: Runtime, file: string, label: string): Pr
   return valid;
 }
 
-async function loadTheme(runtime: Runtime, configDir: string, name: string): Promise<Theme> {
+/** A theme and, for a local theme, the directory its font files sit in. */
+interface LoadedTheme {
+  theme: Theme;
+  dir: string | null;
+}
+
+function builtinTheme(name: string): Theme | undefined {
+  const builtin = BUILTIN_THEMES[name];
+  return builtin === undefined ? undefined : validate<Theme>(validateThemeSchema, builtin, `built-in theme "${name}"`);
+}
+
+async function loadTheme(runtime: Runtime, configDir: string, name: string): Promise<LoadedTheme> {
   const home = runtime.homeDir();
-  const file = `${configDir}/themes/${name}.json`;
+  const dir = `${configDir}/themes`;
+  const file = `${dir}/${name}.json`;
   const text = await runtime.readTextFile(file);
   if (text !== null) {
     const label = tildify(file, home);
-    return validate<Theme>(validateThemeSchema, parseJson(text, label), label);
+    return { theme: validate<Theme>(validateThemeSchema, parseJson(text, label), label), dir };
   }
-  const builtin = BUILTIN_THEMES[name];
-  if (builtin !== undefined) return validate<Theme>(validateThemeSchema, builtin, `built-in theme "${name}"`);
+  const builtin = builtinTheme(name);
+  if (builtin !== undefined) return { theme: builtin, dir: null };
   throw new ConfigError(
     `theme "${name}" not found: no ${tildify(file, home)} and no built-in theme (built-in: ${Object.keys(BUILTIN_THEMES).join(", ")})`,
   );
+}
+
+/** Read the theme's local font files, then build its stylesheet against the default theme. */
+async function compileTheme(
+  runtime: Runtime,
+  theme: Theme,
+  dir: string | null,
+  scheme: Config["colorScheme"],
+): Promise<ThemeBundle> {
+  const fonts = new Map<string, FontFile>();
+  if (dir !== null) {
+    for (const name of fontFileNames(theme)) {
+      const bytes = await runtime.readFile(`${dir}/${name}`);
+      if (bytes !== null) fonts.set(name, { bytes, type: fontMime(name) });
+    }
+  }
+  const fallback = builtinTheme("default");
+  if (fallback === undefined) throw new ConfigError("the built-in default theme is missing");
+  const { css, warnings } = buildTheme(theme, fallback, scheme, dir === null ? null : new Set(fonts.keys()));
+  return { css, warnings, fonts };
 }
 
 /** Load defaults + local config, resolve `~`, and load and validate the selected theme. Throws ConfigError. */
@@ -151,6 +186,7 @@ export async function loadConfig(runtime: Runtime): Promise<Loaded> {
   const user = await loadUserConfig(runtime, file, tildify(file, home));
   const config = merge(DEFAULT_CONFIG, user) as Config;
   config.beadsDir = expandHome(config.beadsDir, home);
-  const theme = await loadTheme(runtime, configDir, config.theme);
-  return { config, theme, configDir };
+  const { theme, dir } = await loadTheme(runtime, configDir, config.theme);
+  const themeBundle = await compileTheme(runtime, theme, dir, config.colorScheme);
+  return { config, theme, themeBundle, configDir };
 }

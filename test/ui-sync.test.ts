@@ -3,7 +3,6 @@ import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import type { Bead, ServerEvent } from "../src/shared/types.ts";
 import { dueInfo } from "../src/ui/lib/dates.ts";
 import { BeadMirror, mutationContext } from "../src/ui/lib/sync.ts";
-import { themeCss } from "../src/ui/lib/theme.ts";
 import { bead, STATUSES } from "./support/fakes.ts";
 
 const ctx = mutationContext(
@@ -91,32 +90,5 @@ describe("dueInfo", () => {
       "until ",
     );
     expect(dueInfo({ due_at: at(2026, 10, 1), defer_until: null }, { ...plain, done: true })?.tone).toBe("plain");
-  });
-});
-
-describe("themeCss", () => {
-  const theme = {
-    name: "t",
-    fonts: [{ "font-family": "X", src: "url(x.woff2)" }],
-    palette: { ink: "#111", white: "#fff" },
-    tokens: { text: "$ink", "color-scheme": "light", radius: "4px" },
-    dark: { text: "$white", "color-scheme": "dark" },
-  };
-
-  test("resolves palette references and writes font faces", () => {
-    const css = themeCss(theme, "light");
-    expect(css).toContain("--text: #111;");
-    expect(css).toContain("--radius: 4px;");
-    expect(css).toContain("color-scheme: light;");
-    expect(css).toContain("@font-face {\n  font-family: X;");
-    expect(css).not.toContain("#fff");
-  });
-
-  test("system adds a dark media block; dark merges tokens", () => {
-    expect(themeCss(theme, "system")).toContain("@media (prefers-color-scheme: dark)");
-    const dark = themeCss(theme, "dark");
-    expect(dark).toContain("--text: #fff;");
-    expect(dark).toContain("--radius: 4px;");
-    expect(dark).not.toContain("@media");
   });
 });

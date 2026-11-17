@@ -1,15 +1,56 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "abacus theme",
+  "description": "A theme has a palette (raw values) and semantic tokens. A token value is a literal CSS value or \"$name\", a reference to a palette entry. `dark` overrides tokens when the dark scheme applies. Tokens a theme omits come from the built-in default theme (with a startup warning).",
   "type": "object",
   "additionalProperties": false,
   "required": ["name", "palette", "tokens"],
+  "definitions": {
+    "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]*$" },
+    "value": { "type": "string", "pattern": "^[^;{}<>\\n\\r]*$" },
+    "font": {
+      "description": "A web font. `file` names a font file that sits next to the (local) theme file and is served by abacus; `src` is a URL. Give exactly one of them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["family"],
+      "properties": {
+        "family": { "type": "string", "minLength": 1, "pattern": "^[^;{}<>\\n\\r\"\\\\]*$" },
+        "weight": {
+          "anyOf": [
+            { "type": "string", "pattern": "^[0-9]+( [0-9]+)?$" },
+            { "type": "number", "minimum": 1, "maximum": 1000 }
+          ]
+        },
+        "style": { "enum": ["normal", "italic", "oblique"] },
+        "display": { "enum": ["auto", "block", "swap", "fallback", "optional"] },
+        "file": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.(woff2|woff|ttf|otf)$" },
+        "src": { "type": "string", "pattern": "^https?://[^\\s\"'()\\\\;{}<>]+$" }
+      }
+    }
+  },
   "properties": {
     "$schema": { "type": "string" },
     "name": { "type": "string", "minLength": 1 },
-    "fonts": { "type": "array", "items": { "anyOf": [{ "type": "string" }, { "type": "object" }] } },
-    "palette": { "type": "object", "additionalProperties": { "type": "string" } },
-    "tokens": { "type": "object", "additionalProperties": { "type": "string" } },
-    "dark": { "type": "object", "additionalProperties": { "type": "string" } }
+    "fonts": {
+      "type": "array",
+      "items": {
+        "anyOf": [{ "type": "string", "pattern": "^https?://[^\\s\"'()\\\\;{}<>]+$" }, { "$ref": "#/definitions/font" }]
+      }
+    },
+    "palette": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/definitions/name" },
+      "additionalProperties": { "$ref": "#/definitions/value" }
+    },
+    "tokens": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/definitions/name" },
+      "additionalProperties": { "$ref": "#/definitions/value" }
+    },
+    "dark": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/definitions/name" },
+      "additionalProperties": { "$ref": "#/definitions/value" }
+    }
   }
 }

@@ -12,10 +12,11 @@ import type {
 import type { BeadStore } from "./beads/store.ts";
 import type { Loaded } from "./config.ts";
 import type { Runtime } from "./runtime.ts";
+import { FONT_PREFIX } from "./theme.ts";
 
 export interface AppDeps {
   runtime: Runtime;
-  loaded: Pick<Loaded, "config" | "theme">;
+  loaded: Pick<Loaded, "config" | "themeBundle">;
   store: BeadStore;
 }
 
@@ -37,7 +38,19 @@ export function createApp({ runtime, loaded, store }: AppDeps): Hono {
 
   app.get("/api/health", (c) => c.json({ ok: true, version: pkg.version } satisfies HealthResponse));
 
-  app.get("/api/config", (c) => c.json({ config: loaded.config, theme: loaded.theme } satisfies ConfigResponse));
+  app.get("/api/config", (c) => c.json({ config: loaded.config } satisfies ConfigResponse));
+
+  // The selected theme as CSS custom properties. Chosen at startup, so a theme change needs a restart.
+  app.get("/theme.css", (c) =>
+    c.body(loaded.themeBundle.css, 200, { "content-type": "text/css; charset=utf-8", "cache-control": "no-cache" }),
+  );
+
+  // Only the font files the theme itself declared (looked up by exact name; nothing is read from disk here).
+  app.get(`${FONT_PREFIX}:file`, (c) => {
+    const font = loaded.themeBundle.fonts.get(c.req.param("file"));
+    if (!font) return c.text("not found", 404);
+    return c.body(font.bytes, 200, { "content-type": font.type, "cache-control": "public, max-age=3600" });
+  });
 
   app.get("/api/beads", async (c) => {
     if (!(await store.ready())) return c.json(unavailable(), 503);

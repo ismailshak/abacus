@@ -10,6 +10,10 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { "/api": { target: `http://127.0.0.1:${apiPort}`, ws: true } },
+    proxy: {
+      "/api": { target: `http://127.0.0.1:${apiPort}`, ws: true },
+      "/theme.css": `http://127.0.0.1:${apiPort}`,
+      "/theme-fonts": `http://127.0.0.1:${apiPort}`,
+    },
   },
 });

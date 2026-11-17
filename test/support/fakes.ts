@@ -11,6 +11,7 @@ export function fakeRuntime(overrides: Partial<Runtime> = {}): Runtime {
     env: () => undefined,
     homeDir: () => "/h",
     readTextFile: async () => null,
+    readFile: async () => null,
     staticAsset: async () => null,
     spawn: async () => {
       throw new Error("spawn not expected in this test");
