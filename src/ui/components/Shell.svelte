@@ -2,6 +2,7 @@
   import type { Config } from "../../shared/types.ts";
   import { setApp } from "../lib/context.ts";
   import { readUrl, writeUrl } from "../lib/filters.svelte.ts";
+  import { warmElk } from "../lib/graph/elk.ts";
   import { graph } from "../lib/graph/graph.svelte.ts";
   import { createKeyHandler, registerCommands } from "../lib/keyboard.ts";
   import type { BoardStore } from "../lib/store.svelte.ts";
@@ -29,6 +30,8 @@
   $effect(() => writeUrl(urlCtx));
   // The view lives in the URL hash (lib/view.ts).
   readView();
+  // Start the graph's layout worker while the app is idle, so the first graph opens without the wait.
+  $effect(warmElk);
 
   function onpopstate(): void {
     readUrl(urlCtx);
