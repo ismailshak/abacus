@@ -5,7 +5,10 @@
   import { createKeyHandler, registerCommands } from "../lib/keyboard.ts";
   import type { BoardStore } from "../lib/store.svelte.ts";
   import { ui } from "../lib/ui.svelte.ts";
+  import { keyScope } from "../lib/view.ts";
+  import { bigPicture, readView, route, showView } from "../lib/view.svelte.ts";
   import BeadModal from "./BeadModal.svelte";
+  import BigPicture from "./BigPicture.svelte";
   import Board from "./Board.svelte";
   import HelpDialog from "./HelpDialog.svelte";
   import HookToasts from "./HookToasts.svelte";
@@ -22,23 +25,44 @@
   const urlCtx = { me: config.me, bucketPrefix: config.buckets.prefix };
   readUrl(urlCtx);
   $effect(() => writeUrl(urlCtx));
+  // The view lives in the URL hash (lib/view.ts).
+  readView();
 
-  const onkeydown = createKeyHandler(() => (ui.helpOpen ? "help" : ui.openId !== null ? "modal" : "board"));
+  function onpopstate(): void {
+    readUrl(urlCtx);
+    readView();
+  }
+
+  const onkeydown = createKeyHandler(() =>
+    keyScope({
+      helpOpen: ui.helpOpen,
+      modalOpen: ui.openId !== null,
+      view: route.view,
+      drawerOpen: bigPicture.drawerOpen,
+      pane: bigPicture.pane,
+    }),
+  );
 
   $effect(() =>
     registerCommands({
       "help.toggle": () => {
         ui.helpOpen = !ui.helpOpen;
       },
+      "view.board": () => showView("board"),
+      "view.bigPicture": () => showView("big-picture"),
     }),
   );
 </script>
 
-<svelte:window {onkeydown} onpopstate={() => readUrl(urlCtx)} />
+<svelte:window {onkeydown} {onpopstate} />
 
 <div class="app" data-density={config.board.density}>
   <TopBar />
-  <Board />
+  {#if route.view === "board"}
+    <Board />
+  {:else}
+    <BigPicture />
+  {/if}
 </div>
 <BeadModal />
 <HelpDialog />

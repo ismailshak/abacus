@@ -2,8 +2,11 @@
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import { getApp } from "../lib/context.ts";
   import { boardFocus, filters } from "../lib/filters.svelte.ts";
+  import { hintsFor } from "../lib/hints.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { ui } from "../lib/ui.svelte.ts";
+  import { viewScope, type View } from "../lib/view.ts";
+  import { bigPicture, route, showView } from "../lib/view.svelte.ts";
   import SyncIndicator from "./SyncIndicator.svelte";
   import ThemeMenu from "./ThemeMenu.svelte";
 
@@ -40,6 +43,16 @@
     filters.query = "";
     searchEl?.focus();
   }
+  const VIEWS: { view: View; label: string; tip: string; command: string }[] = [
+    { view: "board", label: "Board", tip: "Show the board", command: "view.board" },
+    { view: "big-picture", label: "Big Picture", tip: "Show the big picture", command: "view.bigPicture" },
+  ];
+
+  const onBoard = $derived(route.view === "board");
+  const hints = $derived(
+    hintsFor(viewScope({ view: route.view, drawerOpen: bigPicture.drawerOpen, pane: bigPicture.pane })),
+  );
+
   const openCount = $derived.by(() => {
     let n = 0;
     for (const b of store.beads.values()) if (b.status !== "closed" && b.issue_type !== "epic") n++;
@@ -59,11 +72,39 @@
     <span class="brand-name">abacus</span>
   </div>
   <span class="divider"></span>
+  <div class="views" role="group" aria-label="View">
+    {#each VIEWS as v (v.view)}
+      <button
+        class="view-btn"
+        class:is-selected={route.view === v.view}
+        type="button"
+        aria-pressed={route.view === v.view}
+        use:tooltip={{ text: v.tip, placement: "bottom", command: v.command }}
+        onclick={() => showView(v.view)}
+      >
+        {#if v.view === "board"}
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+            <rect x="1.75" y="2.5" width="3.5" height="11" rx="1" />
+            <rect x="6.25" y="2.5" width="3.5" height="7.5" rx="1" />
+            <rect x="10.75" y="2.5" width="3.5" height="9.5" rx="1" />
+          </svg>
+        {:else}
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+            <rect x="1.75" y="2" width="5" height="3" rx="0.75" />
+            <rect x="6.75" y="6.5" width="7.5" height="3" rx="0.75" />
+            <rect x="6.75" y="11" width="7.5" height="3" rx="0.75" />
+            <path d="M4.25 5v7.5h2.5M4.25 8h2.5" stroke-linecap="round" />
+          </svg>
+        {/if}
+        <span>{v.label}</span>
+      </button>
+    {/each}
+  </div>
   {#if store.loaded}
     <span class="meta">{openCount} open</span>
   {/if}
   <SyncIndicator />
-  <div class="search" class:has-value={filters.query !== ""}>
+  <div class="search" class:has-value={filters.query !== ""} hidden={!onBoard}>
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
       <circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" />
     </svg>
@@ -95,9 +136,12 @@
   </div>
   <span class="spacer"></span>
   <div class="hints" aria-hidden="true">
-    <span><kbd>j</kbd><kbd>k</kbd><kbd>h</kbd><kbd>l</kbd> move</span>
-    <span><kbd>H</kbd><kbd>L</kbd> change lane</span>
-    <span><kbd>↵</kbd> open</span>
+    {#each hints as h (h.label)}
+      <span
+        >{#each h.keys as k, i (i)}<kbd>{k}</kbd>{/each}
+        {h.label}</span
+      >
+    {/each}
   </div>
   <ThemeMenu />
   <button
@@ -149,6 +193,46 @@
     height: 20px;
     background: var(--chrome-border);
   }
+  .views {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--chrome-border);
+    border-radius: var(--radius-control);
+  }
+  .view-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 10px 0 8px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--chrome-muted);
+    font-size: 12.5px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      color var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out);
+  }
+  .view-btn:hover {
+    color: var(--chrome-text);
+  }
+  .view-btn:focus-visible {
+    outline-offset: 0;
+  }
+  /* Chrome tokens only: a theme can keep the chrome light while the board goes dark. */
+  .view-btn.is-selected {
+    background: var(--chrome-border);
+    color: var(--chrome-text);
+  }
+  .view-btn svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
   .meta {
     color: var(--chrome-muted);
     font-size: 12px;
@@ -156,6 +240,9 @@
   }
   .spacer {
     flex: 1;
+  }
+  .search[hidden] {
+    display: none;
   }
   .search {
     position: relative;

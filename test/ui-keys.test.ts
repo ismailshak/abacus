@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import {
   BINDINGS,
+  COMMAND_HELP,
   helpGroups,
   keyCaps,
   KeySequencer,
   normalizeKey,
   shortcutHint,
   type Binding,
+  type KeyScope,
 } from "../src/ui/lib/keys.ts";
 
 const key = (
@@ -202,7 +204,7 @@ describe("bead modal scrolling", () => {
   });
 
   test("no key is bound twice in one scope", () => {
-    for (const scope of ["board", "modal", "help", "edit"] as const) {
+    for (const scope of ["board", "tree", "attention", "modal", "help", "edit"] as const) {
       const seqs = BINDINGS.filter((b) => b.scopes.includes(scope)).map((b) => b.seq);
       expect(new Set(seqs).size).toBe(seqs.length);
     }
@@ -235,5 +237,67 @@ describe("shortcutHint", () => {
 
   test("is null for a command with no key", () => {
     expect(shortcutHint("no.such.command")).toBeNull();
+  });
+});
+
+describe("view and needs-attention bindings", () => {
+  const fire = (keys: string[], scope: KeyScope) => {
+    const s = new KeySequencer();
+    const r = keys.map((k, i) => s.feed(k, scope, i)).at(-1);
+    return r?.kind === "command" ? r.command : r?.kind;
+  };
+
+  test("g b and g p switch views from every view, but not from a dialog", () => {
+    for (const scope of ["board", "tree", "attention"] as const) {
+      expect(fire(["g", "b"], scope)).toBe("view.board");
+      expect(fire(["g", "p"], scope)).toBe("view.bigPicture");
+    }
+    expect(fire(["g", "p"], "modal")).toBe("none");
+    expect(fire(["g", "g"], "board")).toBe("focus.first");
+  });
+
+  test("a toggles the drawer in the Big Picture only", () => {
+    expect(fire(["a"], "tree")).toBe("attention.toggle");
+    expect(fire(["a"], "attention")).toBe("attention.toggle");
+    expect(fire(["a"], "board")).toBe("none");
+  });
+
+  test("in the drawer, j k h l, arrows, Enter, r and Esc are drawer commands", () => {
+    const want: [string, string][] = [
+      ["j", "attention.down"],
+      ["ArrowDown", "attention.down"],
+      ["k", "attention.up"],
+      ["h", "attention.left"],
+      ["l", "attention.right"],
+      ["ArrowRight", "attention.right"],
+      ["Enter", "attention.open"],
+      ["Space", "attention.open"],
+      ["r", "attention.graph"],
+      ["Escape", "attention.close"],
+    ];
+    for (const [k, command] of want) expect(fire([k], "attention")).toBe(command);
+    // The board keeps its own meaning for the same keys.
+    expect(fire(["j"], "board")).toBe("focus.down");
+    expect(fire(["j"], "tree")).toBe("none");
+  });
+
+  test("help, tooltip and theme keys work in the Big Picture too", () => {
+    for (const scope of ["tree", "attention"] as const) {
+      expect(fire(["?"], scope)).toBe("help.toggle");
+      expect(fire(["K"], scope)).toBe("tooltip.show");
+      expect(fire(["t"], scope)).toBe("theme.menu");
+    }
+  });
+
+  test("every bound command has a help entry", () => {
+    const helped = new Set(COMMAND_HELP.map((h) => h.command));
+    for (const b of BINDINGS) expect(helped.has(b.command)).toBe(true);
+  });
+
+  test("help has Views and Needs attention groups before Other", () => {
+    const groups = helpGroups().map(([g]) => g);
+    expect(groups.indexOf("Views")).toBeGreaterThan(-1);
+    expect(groups.indexOf("Needs attention")).toBeGreaterThan(groups.indexOf("Views"));
+    expect(groups.indexOf("Other")).toBeGreaterThan(groups.indexOf("Needs attention"));
   });
 });

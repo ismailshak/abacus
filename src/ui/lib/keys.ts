@@ -9,9 +9,11 @@
  * "S-" Shift (named keys only). A sequence is key names joined by spaces: "g x".
  */
 
-/** Where a binding applies. "board": no dialog open. "modal": the bead modal is open. "help": the help dialog is open. "edit": a text field is
- * being edited; those keys are handled by the field itself (EditableText), not the sequencer, and are listed here for the help dialog. */
-export type KeyScope = "board" | "modal" | "help" | "edit";
+/** Where a binding applies. "board": the board, no dialog open. "tree": the Big Picture's epic tree. "attention": the Big Picture's
+ * needs-attention drawer, open and focused (view.ts picks between the two). "modal": the bead modal is open. "help": the help dialog
+ * is open. "edit": a text field is being edited; those keys are handled by the field itself (EditableText), not the sequencer, and
+ * are listed here for the help dialog. */
+export type KeyScope = "board" | "tree" | "attention" | "modal" | "help" | "edit";
 
 export interface Binding {
   seq: string;
@@ -57,6 +59,16 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "filter.assignee", group: "Search and filter", label: "Filter by assignee" },
   { command: "filter.linked", group: "Search and filter", label: "Only beads with an external link" },
   { command: "filter.clear", group: "Search and filter", label: "Clear search and filters" },
+  { command: "view.board", group: "Views", label: "Show the board" },
+  { command: "view.bigPicture", group: "Views", label: "Show the big picture" },
+  { command: "attention.toggle", group: "Needs attention", label: "Go to the needs-attention drawer, or close it" },
+  { command: "attention.down", group: "Needs attention", label: "Next row in the column" },
+  { command: "attention.up", group: "Needs attention", label: "Previous row in the column" },
+  { command: "attention.left", group: "Needs attention", label: "Column to the left" },
+  { command: "attention.right", group: "Needs attention", label: "Column to the right" },
+  { command: "attention.open", group: "Needs attention", label: "Open bead" },
+  { command: "attention.graph", group: "Needs attention", label: "Show the bead's dependency graph" },
+  { command: "attention.close", group: "Needs attention", label: "Close the drawer" },
   { command: "tooltip.show", group: "Other", label: "Show or hide the tooltip of the hovered or focused element" },
   { command: "theme.menu", group: "Other", label: "Choose theme" },
   { command: "theme.scheme", group: "Other", label: "Cycle light, dark, system" },
@@ -67,7 +79,12 @@ const BOARD: readonly KeyScope[] = ["board"];
 const MODAL: readonly KeyScope[] = ["modal"];
 const BOARD_MODAL: readonly KeyScope[] = ["board", "modal"];
 const EDIT: readonly KeyScope[] = ["edit"];
-const ALL: readonly KeyScope[] = ["board", "modal", "help"];
+const ATTENTION: readonly KeyScope[] = ["attention"];
+const BIG_PICTURE: readonly KeyScope[] = ["tree", "attention"];
+/** Every view, no dialog open. */
+const VIEWS: readonly KeyScope[] = ["board", "tree", "attention"];
+const VIEWS_MODAL: readonly KeyScope[] = [...VIEWS, "modal"];
+const ALL: readonly KeyScope[] = [...VIEWS, "modal", "help"];
 
 export const BINDINGS: readonly Binding[] = [
   { seq: "j", command: "focus.down", scopes: BOARD_MODAL },
@@ -119,13 +136,28 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "C-u", command: "modal.halfUp", scopes: MODAL },
   { seq: "PageDown", command: "modal.pageDown", scopes: MODAL },
   { seq: "PageUp", command: "modal.pageUp", scopes: MODAL },
+  { seq: "g b", command: "view.board", scopes: VIEWS },
+  { seq: "g p", command: "view.bigPicture", scopes: VIEWS },
+  { seq: "a", command: "attention.toggle", scopes: BIG_PICTURE },
+  { seq: "j", command: "attention.down", scopes: ATTENTION },
+  { seq: "ArrowDown", command: "attention.down", scopes: ATTENTION },
+  { seq: "k", command: "attention.up", scopes: ATTENTION },
+  { seq: "ArrowUp", command: "attention.up", scopes: ATTENTION },
+  { seq: "h", command: "attention.left", scopes: ATTENTION },
+  { seq: "ArrowLeft", command: "attention.left", scopes: ATTENTION },
+  { seq: "l", command: "attention.right", scopes: ATTENTION },
+  { seq: "ArrowRight", command: "attention.right", scopes: ATTENTION },
+  { seq: "Enter", command: "attention.open", scopes: ATTENTION },
+  { seq: "Space", command: "attention.open", scopes: ATTENTION },
+  { seq: "r", command: "attention.graph", scopes: ATTENTION },
+  { seq: "Escape", command: "attention.close", scopes: ATTENTION },
   { seq: "S-Enter", command: "text.save", scopes: EDIT },
   { seq: "M-Enter", command: "text.save", scopes: EDIT },
   { seq: "C-Enter", command: "text.save", scopes: EDIT },
   { seq: "Escape", command: "text.cancel", scopes: EDIT },
-  { seq: "K", command: "tooltip.show", scopes: BOARD_MODAL },
-  { seq: "t", command: "theme.menu", scopes: BOARD },
-  { seq: "T", command: "theme.scheme", scopes: BOARD },
+  { seq: "K", command: "tooltip.show", scopes: VIEWS_MODAL },
+  { seq: "t", command: "theme.menu", scopes: VIEWS },
+  { seq: "T", command: "theme.scheme", scopes: VIEWS },
   { seq: "?", command: "help.toggle", scopes: ALL },
 ];
 

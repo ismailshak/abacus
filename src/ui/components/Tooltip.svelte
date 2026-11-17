@@ -74,6 +74,8 @@
     font-size: 0.8125rem;
     line-height: 1.4;
     overflow-wrap: anywhere;
+    /* A tooltip can carry several lines (a needs-attention row: title, then epic). */
+    white-space: pre-line;
     pointer-events: none;
     visibility: hidden;
   }
