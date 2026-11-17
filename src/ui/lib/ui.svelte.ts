@@ -5,17 +5,26 @@
  * or click, and BeadModal.svelte renders whatever `ui.openId` names.
  */
 
+import { headerParent } from "./nesting.ts";
+
 export const ui = $state<{
   /** The bead shown in the modal, or null. */
   openId: string | null;
-  /** The card with keyboard focus (also the one the modal follows with j/k). */
+  /** The card or group header with keyboard focus (also the one the modal follows with j/k). A header's id is its key, hdr:<parentId>:<laneKey>. */
   focusId: string | null;
   helpOpen: boolean;
 }>({ openId: null, focusId: null, helpOpen: false });
 
-export function openBead(id: string): void {
-  ui.focusId = id;
+/** Show a bead in the modal. Focus goes to the bead too, or to `focus` (a group header opens its parent but keeps the focus). */
+export function openBead(id: string, focus: string = id): void {
+  ui.focusId = focus;
   ui.openId = id;
+}
+
+/** The bead keys act on: the one shown, else the focused card, or the parent of the focused group header. */
+export function focusedBeadId(): string | null {
+  const id = ui.openId ?? ui.focusId;
+  return id === null ? null : (headerParent(id) ?? id);
 }
 
 export function closeBead(): void {

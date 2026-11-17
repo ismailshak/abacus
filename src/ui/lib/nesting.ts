@@ -16,6 +16,13 @@ export const groupKey = (parentId: string, laneKey: string): string => `${parent
 /** The key of a header row, also its data-flip id. */
 export const headerKey = (parentId: string, laneKey: string): string => `hdr:${parentId}:${laneKey}`;
 
+/** The parent a header key stands for, or null when `id` is not a header key. A bead id never starts with "hdr:". */
+export function headerParent(id: string): string | null {
+  if (!id.startsWith("hdr:")) return null;
+  const end = id.lastIndexOf(":");
+  return end > 3 ? id.slice(4, end) : null;
+}
+
 export type LaneRow =
   | {
       kind: "card";

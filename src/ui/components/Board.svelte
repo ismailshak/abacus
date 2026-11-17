@@ -10,7 +10,11 @@
     buildBoard,
     dropIndex,
     findCard,
-    firstCard,
+    findStop,
+    firstStop,
+    groupAt,
+    groupHead,
+    headStop,
     inScope,
     laneIndexFor,
     moveWithinLane,
@@ -22,11 +26,14 @@
   import { beadMatcher, facetCounts, hasQuery, isFilterActive, type FilterContext } from "../lib/filter.ts";
   import { boardFocus, clearFilters, filters, filterUi } from "../lib/filters.svelte.ts";
   import { measureCards, motionTokens, playFlip, reducedMotion, type Rects } from "../lib/flip.ts";
+  import { isFolded, visibleSlot } from "../lib/folds.ts";
+  import { foldState, setFolds } from "../lib/folds.svelte.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { linkFor } from "../lib/links.ts";
-  import { nestParent, slotRowIndex } from "../lib/nesting.ts";
+  import { groupKey, headerParent, nestParent, slotRowIndex } from "../lib/nesting.ts";
+  import { undoDelete } from "../lib/pending-delete.svelte.ts";
   import { showToast } from "../lib/toasts.svelte.ts";
-  import { openBead, ui } from "../lib/ui.svelte.ts";
+  import { focusedBeadId, openBead, ui } from "../lib/ui.svelte.ts";
   import Card from "./Card.svelte";
   import FilterBar from "./FilterBar.svelte";
   import Lane from "./Lane.svelte";
@@ -51,6 +58,7 @@
       store.beads.values(),
       opts,
       filtering ? { match: beadMatcher(filters, filterCtx), widen: searching } : null,
+      foldState.overrides,
     ),
   );
   const matches = $derived(view.lanes.reduce((n, lv) => n + lv.items.length, 0));
@@ -74,21 +82,25 @@
   });
 
   // ── Focus ────────────────────────────────────────────────────────────────
-  // ui.focusId is the logical focus. The DOM follows it while the user is
-  // working on the board (wantDomFocus), including after a card re-renders in
-  // another lane or a dialog closes.
+  // ui.focusId is the logical focus: a card's bead id, or a group header's key
+  // (hdr:<parentId>:<laneKey>). It always names a stop of a shown row; subtasks
+  // folded away have none. The DOM follows it while the user is working on the
+  // board (wantDomFocus), including after a card re-renders in another lane or a
+  // dialog closes.
 
-  const activeId = $derived(findCard(view, ui.focusId) ? ui.focusId : firstCard(view));
+  const activeId = $derived(findStop(view, ui.focusId) ? ui.focusId : firstStop(view));
   let lastPos: [number, number] | null = null;
   let wantDomFocus = false;
 
   $effect(() => {
-    const at = findCard(view, ui.focusId);
+    const at = findStop(view, ui.focusId);
     if (at) {
       lastPos = at;
     } else if (ui.focusId !== null && store.loaded && ui.openId === null) {
-      // The focused card left the board (closed out of the window, hidden, deleted).
-      const next = refocusAfter(view, lastPos);
+      // The focused card left the board (closed out of the window, hidden, deleted), or it
+      // is a subtask that was folded away: then focus goes to its group head.
+      const head = groupHead(view, ui.focusId);
+      const next = head !== null && findStop(view, head) ? head : refocusAfter(view, lastPos);
       untrack(() => (ui.focusId = next));
     }
   });
@@ -114,7 +126,7 @@
   function focusCard(id: string | null): void {
     if (id === null) return;
     ui.focusId = id;
-    if (ui.openId !== null) ui.openId = id; // the modal follows j/k
+    if (ui.openId !== null) ui.openId = headerParent(id) ?? id; // the modal follows j/k
     wantDomFocus = true;
     void tick().then(() => {
       syncDomFocus();
@@ -125,7 +137,7 @@
   // The search input hands focus back here on Enter (first match) and Esc.
   $effect(() => {
     boardFocus.to = (where) => {
-      const id = where === "first" ? firstCard(view) : activeId;
+      const id = where === "first" ? firstStop(view) : activeId;
       if (id) focusCard(id);
     };
     return () => {
@@ -139,20 +151,20 @@
 
   /** h / l: the nearest card by height in the next non-empty lane. */
   function focusLane(dir: -1 | 1): void {
-    const at = findCard(view, ui.focusId);
-    if (!at) return focusCard(firstCard(view));
+    const at = findStop(view, ui.focusId);
+    if (!at) return focusCard(firstStop(view));
     const li = neighbourLane(view, at[0], dir);
-    const items = view.lanes[li]?.items;
-    if (!items?.[0]) return;
+    const stops = view.lanes[li]?.stops;
+    if (!stops?.[0]) return;
     const cur = ui.focusId ? cardEl(ui.focusId)?.getBoundingClientRect() : undefined;
     const y = cur ? cur.top + cur.height / 2 : 0;
-    let best = items[0].id;
+    let best = stops[0];
     let bestD = Infinity;
-    for (const b of items) {
-      const r = cardEl(b.id)?.getBoundingClientRect();
+    for (const id of stops) {
+      const r = cardEl(id)?.getBoundingClientRect();
       if (!r) continue;
       const d = Math.abs(r.top + r.height / 2 - y);
-      if (d < bestD) [best, bestD] = [b.id, d];
+      if (d < bestD) [best, bestD] = [id, d];
     }
     focusCard(best);
   }
@@ -166,6 +178,12 @@
     const bead = store.beads.get(id);
     const lv = view.lanes[to];
     if (!bead || !lv || laneIndexFor(bead.status, config.board.lanes) === to) return;
+    // A subtask dropped into a folded group opens it, so you can see where it landed.
+    const parent = nestParent(bead, view.byId);
+    if (parent) {
+      const group = groupKey(parent.id, lv.lane.key);
+      if (isFolded(foldState.overrides, group, lv.lane.key)) setFolds([group], false);
+    }
     flipOverride = from ? new Map([[id, from]]) : null;
     showToast(`${id} → ${lv.lane.name}`);
     void store.mutate({ op: "status", id, status: lv.lane.write });
@@ -210,7 +228,8 @@
     const lv = view.lanes[drag.over];
     if (!lv) return null;
     const parentId = nestParent(dragBead, view.byId)?.id ?? null;
-    const index = slotRowIndex(lv.rows, dropIndex(view, dragBead, drag.over, now), parentId);
+    const at = slotRowIndex(lv.rows, dropIndex(view, dragBead, drag.over, now), parentId);
+    const index = visibleSlot(lv.rows, lv.visible, at);
     return { lane: drag.over, index, height: drag.h };
   });
 
@@ -351,11 +370,23 @@
 
   function onClick(e: MouseEvent): void {
     if (suppressClick || !(e.target instanceof Element)) return;
+    const chevron = e.target.closest<HTMLElement>("[data-fold]");
+    if (chevron) {
+      const group = chevron.dataset["fold"];
+      const at = groupAt(view, chevron.closest<HTMLElement>("[data-id]")?.dataset["id"] ?? null);
+      if (group && at) {
+        const lv = view.lanes[at.lane];
+        toggleGroup(at.lane, group);
+        focusCard(lv ? headStop(lv, group) : null);
+      }
+      return;
+    }
     if (e.target.closest("button, a")) return;
-    // A group header opens its parent; a card opens itself.
+    // A group header opens its parent (and stays focused); a card opens itself.
     const el = e.target.closest<HTMLElement>(".lanes [data-id], .lanes [data-open]");
-    const id = el?.dataset["id"] ?? el?.dataset["open"];
-    if (id) openBead(id);
+    const open = el?.dataset["open"];
+    if (open) openBead(open, el?.dataset["id"]);
+    else if (el?.dataset["id"]) openBead(el.dataset["id"]);
   }
 
   function onFocusIn(e: FocusEvent): void {
@@ -390,8 +421,33 @@
   // ── Keyboard commands (keymap in lib/keys.ts) ────────────────────────────
 
   function focusedBead(): Bead | undefined {
-    const id = ui.openId ?? ui.focusId;
+    const id = focusedBeadId();
     return id ? store.beads.get(id) : undefined;
+  }
+
+  // ── Folding subtask groups (z a / z o / z c / z R / z M) ─────────────────
+
+  function toggleGroup(lane: number, group: string): void {
+    const key = view.lanes[lane]?.lane.key ?? "";
+    setFolds([group], !isFolded(foldState.overrides, group, key));
+  }
+
+  /** The group under focus (a parent card, header or subtask): `true` closes it, `false` opens it, `null` toggles. */
+  function foldFocused(folded: boolean | null): boolean {
+    const at = groupAt(view, ui.focusId);
+    if (!at) return false;
+    if (folded === null) toggleGroup(at.lane, at.group);
+    else setFolds([at.group], folded);
+    return true;
+  }
+
+  /** Every group in the focused lane. */
+  function foldLane(folded: boolean): boolean {
+    const li = findStop(view, ui.focusId)?.[0];
+    const lv = li === undefined ? undefined : view.lanes[li];
+    if (!lv || lv.groups.size === 0) return false;
+    setFolds([...lv.groups.keys()], folded);
+    return true;
   }
 
   $effect(() =>
@@ -405,8 +461,15 @@
       "card.open": () => {
         const id = activeId;
         if (!id) return false;
-        openBead(id);
+        // A group header opens its parent and stays focused.
+        openBead(headerParent(id) ?? id, id);
       },
+      "card.undo": () => undoDelete(),
+      "fold.toggle": () => foldFocused(null),
+      "fold.open": () => foldFocused(false),
+      "fold.close": () => foldFocused(true),
+      "fold.openAll": () => foldLane(false),
+      "fold.closeAll": () => foldLane(true),
       "card.link": () => {
         const b = focusedBead();
         if (!b) return false;

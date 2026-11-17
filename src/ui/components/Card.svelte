@@ -16,6 +16,7 @@
   import { dueInfo } from "../lib/dates.ts";
   import { epicStyle } from "../lib/epic.svelte.ts";
   import { highlight, parseTerms, snippetFor } from "../lib/filter.ts";
+  import type { GroupInfo } from "../lib/folds.ts";
   import { addValue, filters } from "../lib/filters.svelte.ts";
   import { showTypeOnCard } from "../lib/type-icons.ts";
   import TypeIcon from "./TypeIcon.svelte";
@@ -32,9 +33,11 @@
     ghost?: boolean;
     /** Nested under its parent (or the parent's header): indented, and no epic tag since the parent implies it. */
     sub?: boolean;
+    /** This card heads a subtask group in its lane: shows the fold chevron. The board folds it by `data-fold`. */
+    fold?: (GroupInfo & { group: string }) | null;
   }
 
-  const { bead, now, tabindex = -1, dragging = false, ghost = false, sub = false }: Props = $props();
+  const { bead, now, tabindex = -1, dragging = false, ghost = false, sub = false, fold = null }: Props = $props();
   const { store, config } = getApp();
 
   const epic = $derived(config.board.showEpicTags && !sub ? epicOf(bead, store.index.byId) : null);
@@ -90,6 +93,22 @@
         </svg>
         <span class="sr-only">{blockedTitle}</span>
       </span>
+    {/if}
+    {#if fold}
+      <!-- Mouse affordance only: z a folds from the keyboard. The board handles the click; pointerdown must not start a drag. -->
+      <button
+        type="button"
+        class="fold"
+        tabindex="-1"
+        data-fold={fold.group}
+        aria-expanded={!fold.folded}
+        aria-label="{fold.folded ? 'Show' : 'Hide'} {fold.count} subtask{fold.count === 1 ? '' : 's'}"
+        title="{fold.folded ? `Show ${fold.count} subtask${fold.count === 1 ? '' : 's'}` : 'Hide subtasks'} (z a)"
+        onpointerdown={(e) => e.stopPropagation()}
+        ><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"
+          ><path d="M4 6l4 4 4-4" /></svg
+        >{#if fold.folded}<span>{fold.count}</span>{/if}</button
+      >
     {/if}
     {#if bucket}
       <!-- Mouse affordance only, like the epic tag: f b filters by bucket from the keyboard, so no extra tab stop per card. -->
@@ -259,6 +278,37 @@
     width: 12px;
     height: 12px;
     flex: none;
+  }
+  .fold {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+    height: 19px;
+    padding: 0 3px;
+    margin: 0 -3px;
+    border: 0;
+    border-radius: var(--radius-tag);
+    background: none;
+    color: var(--text-subtle);
+    font: inherit;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .fold:hover {
+    color: var(--text);
+    background: var(--surface-sunken);
+  }
+  .fold svg {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+  .fold[aria-expanded="false"] svg {
+    transform: rotate(-90deg);
   }
   .bucket {
     margin: 0;

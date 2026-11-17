@@ -6,13 +6,13 @@
   interface Props {
     lv: LaneView;
     now: number;
-    /** The board's one tabbable card. */
+    /** The board's one tabbable stop (a card's id or a group header's key). */
     activeId: string | null;
     /** The card being dragged, if any. */
     dragId: string | null;
     /** A drag is over this lane and would drop here. */
     over: boolean;
-    /** Where the drop slot goes (an index into the lane's rows), with the dragged card's height. */
+    /** Where the drop slot goes (an index into the lane's visible rows), with the dragged card's height. */
     slot: { index: number; height: number } | null;
     /** Text after the count, e.g. "last 7 days". */
     note?: string;
@@ -22,6 +22,12 @@
     filtering?: boolean;
     /** What an empty lane says; quiet drops the dashed box. Null shows nothing (the board says it). */
     empty: { title: string; text: string; quiet?: boolean } | null;
+  }
+
+  /** The fold chevron's state for a card that heads a group in this lane. */
+  function headFold(group: string | null, sub: boolean) {
+    const info = group !== null && !sub ? lv.groups.get(group) : undefined;
+    return group !== null && info ? { group, ...info } : null;
   }
 
   const { lv, now, activeId, dragId, over, slot, note, deferred = null, filtering = false, empty }: Props = $props();
@@ -63,21 +69,27 @@
     {/if}
   </header>
   <div class="lane-body">
-    {#each lv.rows as row, i (row.kind === "card" ? row.bead.id : row.key)}
+    {#each lv.visible as row, i (row.kind === "card" ? row.bead.id : row.key)}
       {#if slot && slot.index === i}{@render dropSlot()}{/if}
       {#if row.kind === "card"}
         <Card
           bead={row.bead}
           {now}
           sub={row.sub}
+          fold={headFold(row.group, row.sub)}
           tabindex={row.bead.id === activeId ? 0 : -1}
           dragging={row.bead.id === dragId}
         />
       {:else}
-        <GroupHeader parentId={row.parentId} flipKey={row.key} />
+        <GroupHeader
+          parentId={row.parentId}
+          flipKey={row.key}
+          tabindex={row.key === activeId ? 0 : -1}
+          fold={{ group: row.group, ...(lv.groups.get(row.group) ?? { count: 0, folded: false }) }}
+        />
       {/if}
     {/each}
-    {#if slot && slot.index >= lv.rows.length}{@render dropSlot()}{/if}
+    {#if slot && slot.index >= lv.visible.length}{@render dropSlot()}{/if}
     {#if lv.items.length === 0 && !slot && empty}
       <div class="lane-empty" class:is-quiet={empty.quiet}><strong>{empty.title}</strong>{empty.text}</div>
     {/if}

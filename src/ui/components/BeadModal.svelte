@@ -14,8 +14,7 @@
   import { registerCommands } from "../lib/keyboard.ts";
   import { scrollDelta } from "../lib/modal-scroll.ts";
   import { requestDelete, requestEdit } from "../lib/modal.svelte.ts";
-  import { undoDelete } from "../lib/pending-delete.svelte.ts";
-  import { closeBead, openBead, ui } from "../lib/ui.svelte.ts";
+  import { closeBead, focusedBeadId, openBead, ui } from "../lib/ui.svelte.ts";
   import BeadDetail from "./bead/BeadDetail.svelte";
 
   const { store } = getApp();
@@ -30,8 +29,10 @@
     else if (ui.openId === null && dialog.open) dialog.close();
   });
 
-  /** The bead the keys act on: the one shown, else the focused card. */
-  const target = () => ui.openId ?? ui.focusId;
+  /** The bead the keys act on: the one shown, else the focused card (or a focused group header's parent). */
+  const target = focusedBeadId;
+  /** Show a bead for a key; from the board, keep the focus where it is (a header stays focused). */
+  const show = (id: string): void => openBead(id, ui.openId === null ? (ui.focusId ?? id) : id);
 
   /** Scrolls the modal's main column (the description, text sections and relations). False when there is none, so the key keeps its default. */
   function scrollMain(command: string): boolean {
@@ -54,16 +55,15 @@
       "card.edit": () => {
         const id = target();
         if (id === null || !store.beads.has(id)) return false;
-        openBead(id);
+        show(id);
         requestEdit(id, "description");
       },
       "card.delete": () => {
         const id = target();
         if (id === null || !store.beads.has(id)) return false;
-        openBead(id);
+        show(id);
         requestDelete(id);
       },
-      "card.undo": () => undoDelete(),
     }),
   );
 

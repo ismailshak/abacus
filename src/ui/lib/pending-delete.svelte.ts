@@ -1,7 +1,7 @@
 /**
  * Delete with an undo window. bd deletes at once and cannot undo, so nothing is
  * sent until the window ends: the bead is only hidden locally (store.hold) and
- * a toast counts down. `z` or the toast's Undo button brings it back; starting
+ * a toast counts down. `u` or the toast's Undo button brings it back; starting
  * another delete, or the window ending, sends the real `delete` mutation.
  */
 import { UndoWindow } from "./undo-window.ts";
@@ -35,7 +35,7 @@ export function startDelete(store: BoardStore, id: string): void {
   const text = (seconds: number) => `Deleting ${what} in ${seconds}s`;
   const release = store.hold(m);
   const toastId = showToast(text(Math.ceil(UNDO_MS / 1000)), {
-    action: { label: "Undo (z)", run: () => void undoDelete() },
+    action: { label: "Undo (u)", run: () => void undoDelete() },
     ms: UNDO_MS + 2000,
     drainMs: UNDO_MS,
   });

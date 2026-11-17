@@ -96,16 +96,45 @@ describe("keymap", () => {
 });
 
 describe("bead modal bindings", () => {
-  test("e, dd and z work on the board and in the modal; o only in the modal", () => {
+  test("e, dd and u work on the board and in the modal; o only in the modal", () => {
     for (const scope of ["board", "modal"] as const) {
       const s = new KeySequencer(BINDINGS);
       expect(s.feed("e", scope, 0)).toMatchObject({ command: "card.edit" });
-      expect(s.feed("z", scope, 10)).toMatchObject({ command: "card.undo" });
+      expect(s.feed("u", scope, 10)).toMatchObject({ command: "card.undo" });
+      expect(s.feed("M-z", scope, 15)).toMatchObject({ command: "card.undo" });
       expect(s.feed("d", scope, 20)).toEqual({ kind: "pending" });
       expect(s.feed("d", scope, 30)).toMatchObject({ command: "card.delete" });
     }
     expect(new KeySequencer(BINDINGS).feed("o", "modal", 0)).toMatchObject({ command: "card.link" });
     expect(new KeySequencer(BINDINGS).feed("o", "board", 0)).toEqual({ kind: "none" });
+  });
+});
+
+describe("fold bindings", () => {
+  test("z is a prefix, not undo: z a/o/c/R/M fold on the board only", () => {
+    const want: [string, string][] = [
+      ["a", "fold.toggle"],
+      ["o", "fold.open"],
+      ["c", "fold.close"],
+      ["R", "fold.openAll"],
+      ["M", "fold.closeAll"],
+    ];
+    for (const [key, command] of want) {
+      const s = new KeySequencer(BINDINGS);
+      expect(s.feed("z", "board", 0)).toEqual({ kind: "pending" });
+      expect(s.feed(key, "board", 10)).toMatchObject({ command });
+      const m = new KeySequencer(BINDINGS);
+      expect(m.feed("z", "modal", 0)).toEqual({ kind: "none" });
+    }
+    expect(BINDINGS.some((b) => b.seq === "z")).toBe(false);
+  });
+
+  test("help lists the fold keys and u for undo", () => {
+    const groups = helpGroups();
+    const subtasks = groups.find(([g]) => g === "Subtasks")?.[1];
+    expect(subtasks?.map((r) => r.seqs)).toEqual([["z a"], ["z o"], ["z c"], ["z R"], ["z M"]]);
+    const undo = groups.find(([g]) => g === "Card")?.[1].find((r) => r.label === "Undo a delete");
+    expect(undo?.seqs).toEqual(["u", "M-z"]);
   });
 });
 

@@ -393,6 +393,8 @@ describe("subtask nesting", () => {
     const view = buildBoard(
       [bead("p", { priority: 2 }), bead("s", { parent: "p", priority: 0 }), bead("o", { priority: 1 })],
       opts(),
+      null,
+      { "p:backlog": false }, // Backlog groups start folded
     );
     expect(ids(view, 0)).toEqual(["o", "p", "s"]);
     expect(moveWithinLane(view, "p", "down")).toBe("s");

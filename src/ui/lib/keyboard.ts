@@ -39,10 +39,17 @@ function isTypingTarget(t: EventTarget | null): boolean {
   return false;
 }
 
-/** Enter and Space keep their native meaning on real controls (buttons, links, summary). Cards are not controls. */
+/**
+ * Enter and Space keep their native meaning on real controls (buttons, links, summary). Cards and
+ * group headers are not controls, and neither is the fold chevron: it is a mouse affordance (z a folds
+ * from the keyboard), so it must not swallow board keys when a click leaves it focused.
+ */
 function isNativeControl(t: EventTarget | null): boolean {
   return (
-    t instanceof HTMLElement && !t.dataset["id"] && t.closest("button, a[href], summary, [role=menuitem]") !== null
+    t instanceof HTMLElement &&
+    !t.dataset["id"] &&
+    !t.closest("[data-fold]") &&
+    t.closest("button, a[href], summary, [role=menuitem]") !== null
   );
 }
 

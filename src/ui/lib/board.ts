@@ -6,6 +6,7 @@ import { openBlockers } from "../../shared/graph.ts";
 import { isoSeconds } from "../../shared/mutations.ts";
 import type { Bead, Config, Lane } from "../../shared/types.ts";
 import { DAY_MS } from "./dates.ts";
+import { foldRows, type FoldOverrides, type GroupInfo } from "./folds.ts";
 import { groupLane, type LaneRow } from "./nesting.ts";
 
 export interface BoardOptions {
@@ -94,8 +95,14 @@ export interface LaneView {
   lane: Lane;
   /** The lane's cards in display order: subtasks directly after their parent (or its header). Navigation and counts use this. */
   items: Bead[];
-  /** What the lane renders: the same cards as `items`, in the same order, plus a header row where a group's parent is elsewhere. */
+  /** Every row in display order: the same cards as `items`, plus a header row where a group's parent is elsewhere. Includes subtasks folded away. */
   rows: LaneRow[];
+  /** What the lane renders: `rows` without the subtasks of folded groups. */
+  visible: LaneRow[];
+  /** Keyboard focus stops, in `visible` order: a card's bead id or a header's key. */
+  stops: string[];
+  /** Each group in the lane (parent card or header with subtasks here), by group key. */
+  groups: Map<string, GroupInfo>;
   /** Cards the lane would hold without the filter (equals items.length when there is none). */
   total: number;
 }
@@ -133,12 +140,25 @@ export function inScope(b: Bead, opts: BoardOptions, widen = false): boolean {
   return widen || opts.showDeferred || !isDeferred(b, opts.now);
 }
 
-export function buildBoard(beads: Iterable<Bead>, opts: BoardOptions, filter: BoardFilter | null = null): BoardView {
+export function buildBoard(
+  beads: Iterable<Bead>,
+  opts: BoardOptions,
+  filter: BoardFilter | null = null,
+  folds: FoldOverrides = {},
+): BoardView {
   const done = doneLaneIndex(opts.lanes);
   const widen = filter?.widen ?? false;
   const all = [...beads];
   const byId = new Map(all.map((b) => [b.id, b]));
-  const lanes: LaneView[] = opts.lanes.map((lane) => ({ lane, items: [], rows: [], total: 0 }));
+  const lanes: LaneView[] = opts.lanes.map((lane) => ({
+    lane,
+    items: [],
+    rows: [],
+    visible: [],
+    stops: [],
+    groups: new Map(),
+    total: 0,
+  }));
   let deferredCount = 0;
   for (const b of all) {
     if (!eligible(b, opts, done, widen)) continue;
@@ -156,6 +176,10 @@ export function buildBoard(beads: Iterable<Bead>, opts: BoardOptions, filter: Bo
     const grouped = groupLane(lv.items.sort(laneComparator(lv.lane.sort, opts.now)), lv.lane.key, byId);
     lv.items = grouped.items;
     lv.rows = grouped.rows;
+    const folded = foldRows(grouped.rows, lv.lane.key, folds);
+    lv.visible = folded.visible;
+    lv.groups = folded.groups;
+    lv.stops = folded.visible.map(stopId);
   }
   return { lanes, byId, deferredCount, deferredLane: laneIndexFor("deferred", opts.lanes), doneLane: done };
 }
@@ -188,7 +212,10 @@ export function dropIndex(view: BoardView, b: Bead, to: number, now: number): nu
   return groupLane(sorted, lv.lane.key, view.byId).items.indexOf(moved);
 }
 
-/** Locate a card: [lane index, item index], or null when it is not on the board. */
+/** The focus id of a row: a card's bead id, a header's key. */
+export const stopId = (r: LaneRow): string => (r.kind === "card" ? r.bead.id : r.key);
+
+/** Locate a card among the lane items, folded away or not: [lane index, item index], or null when it is not on the board. */
 export function findCard(view: BoardView, id: string | null): [number, number] | null {
   if (id === null) return null;
   for (let li = 0; li < view.lanes.length; li++) {
@@ -198,42 +225,84 @@ export function findCard(view: BoardView, id: string | null): [number, number] |
   return null;
 }
 
+/** Locate a focus stop, a card or a header that is shown: [lane index, stop index], or null (also for a card folded away). */
+export function findStop(view: BoardView, id: string | null): [number, number] | null {
+  if (id === null) return null;
+  for (let li = 0; li < view.lanes.length; li++) {
+    const si = view.lanes[li]?.stops.indexOf(id) ?? -1;
+    if (si >= 0) return [li, si];
+  }
+  return null;
+}
+
 export type FocusMove = "down" | "up" | "first" | "last";
 
-/** The id to focus after a move within the current lane, or null when nothing changes. */
+/** The id to focus after a move within the current lane's shown rows, or null when nothing changes. */
 export function moveWithinLane(view: BoardView, id: string | null, dir: FocusMove): string | null {
-  const at = findCard(view, id);
-  if (!at) return firstCard(view);
-  const items = view.lanes[at[0]]?.items ?? [];
-  const last = items.length - 1;
-  const ci =
+  const at = findStop(view, id);
+  if (!at) return firstStop(view);
+  const stops = view.lanes[at[0]]?.stops ?? [];
+  const last = stops.length - 1;
+  const si =
     dir === "down" ? Math.min(at[1] + 1, last) : dir === "up" ? Math.max(at[1] - 1, 0) : dir === "first" ? 0 : last;
-  return items[ci]?.id ?? null;
+  return stops[si] ?? null;
 }
 
 /** The nearest non-empty lane in direction `dir` (-1 or 1), or -1. */
 export function neighbourLane(view: BoardView, from: number, dir: -1 | 1): number {
   for (let li = from + dir; li >= 0 && li < view.lanes.length; li += dir) {
-    if ((view.lanes[li]?.items.length ?? 0) > 0) return li;
+    if ((view.lanes[li]?.stops.length ?? 0) > 0) return li;
   }
   return -1;
 }
 
-export function firstCard(view: BoardView): string | null {
-  for (const lv of view.lanes) if (lv.items[0]) return lv.items[0].id;
+export function firstStop(view: BoardView): string | null {
+  for (const lv of view.lanes) if (lv.stops[0]) return lv.stops[0];
+  return null;
+}
+
+/** The focus id of a group's head in its lane: the parent card, or the header when the parent is elsewhere. */
+export function headStop(lv: LaneView, group: string): string | null {
+  const head = lv.visible.find((r) => r.group === group && (r.kind === "header" || !r.sub));
+  return head ? stopId(head) : null;
+}
+
+/**
+ * The head a subtask belongs to, whether or not it is folded away: the focus id of its
+ * parent card or header in its lane. Null for anything that is not a subtask on the board.
+ * This is what to focus when a subtask is folded under the cursor, and the element to
+ * point at for a subtask that has no card on screen.
+ */
+export function groupHead(view: BoardView, id: string): string | null {
+  for (const lv of view.lanes) {
+    const row = lv.rows.find((r) => r.kind === "card" && r.bead.id === id);
+    if (!row) continue;
+    return row.kind === "card" && row.sub && row.group !== null ? headStop(lv, row.group) : null;
+  }
+  return null;
+}
+
+/** The group a focus id belongs to (a parent card, a header or a subtask) and the lane it is in, or null. */
+export function groupAt(view: BoardView, id: string | null): { lane: number; group: string } | null {
+  if (id === null) return null;
+  for (let li = 0; li < view.lanes.length; li++) {
+    const row = view.lanes[li]?.rows.find((r) => stopId(r) === id);
+    if (row?.group != null) return { lane: li, group: row.group };
+    if (row) return null;
+  }
   return null;
 }
 
 /**
- * A replacement focus when the focused card left the board (closed out of the
- * window, hidden, deleted): the card now at its old position in the same lane,
- * else the lane's last card, else the first card anywhere.
+ * A replacement focus when the focused stop left the board (closed out of the
+ * window, hidden, deleted): the stop now at its old position in the same lane,
+ * else the lane's last stop, else the first stop anywhere.
  */
 export function refocusAfter(view: BoardView, was: [number, number] | null): string | null {
   if (was) {
-    const items = view.lanes[was[0]]?.items ?? [];
-    const pick = items[Math.min(was[1], items.length - 1)];
-    if (pick) return pick.id;
+    const stops = view.lanes[was[0]]?.stops ?? [];
+    const pick = stops[Math.min(was[1], stops.length - 1)];
+    if (pick) return pick;
   }
-  return firstCard(view);
+  return firstStop(view);
 }
