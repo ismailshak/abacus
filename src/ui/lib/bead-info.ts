@@ -23,6 +23,11 @@ export function shortTitle(title: string): string {
   return title.replace(/^\[[A-Za-z]+-\d+\]\s*/, "");
 }
 
+/** The first whitespace-separated token of a person's name ("Ankit Rao" -> "Ankit"). */
+export function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] ?? "";
+}
+
 /** A bucket label's friendly name from config, or the raw label. */
 export function bucketName(label: string, config: Pick<Config, "buckets">): string {
   return config.buckets.names[label] ?? label;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import type { Bead } from "../src/shared/types.ts";
-import { bucketTag, epicOf, shortTitle } from "../src/ui/lib/bead-info.ts";
+import { bucketTag, epicOf, firstName, shortTitle } from "../src/ui/lib/bead-info.ts";
 import {
   blockersOf,
   boardOptions,
@@ -279,5 +279,14 @@ describe("filtered board", () => {
   test("the deferred count only includes matching beads", () => {
     const beads = [bead("x", { status: "deferred" }), bead("y", { status: "deferred" })];
     expect(buildBoard(beads, opts(), { match: only("x"), widen: false }).deferredCount).toBe(1);
+  });
+});
+
+describe("firstName", () => {
+  test("takes the first whitespace-separated token", () => {
+    expect(firstName("Ankit")).toBe("Ankit");
+    expect(firstName("Ankit Rao")).toBe("Ankit");
+    expect(firstName("  Ankit   Rao ")).toBe("Ankit");
+    expect(firstName("")).toBe("");
   });
 });

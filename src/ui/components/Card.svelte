@@ -10,7 +10,7 @@
 <script lang="ts">
   import { bucketLabels } from "../../shared/graph.ts";
   import type { Bead } from "../../shared/types.ts";
-  import { bucketTag, epicOf, shortTitle } from "../lib/bead-info.ts";
+  import { bucketTag, epicOf, firstName, shortTitle } from "../lib/bead-info.ts";
   import { blockersOf, isDeferred } from "../lib/board.ts";
   import { getApp } from "../lib/context.ts";
   import { dueInfo } from "../lib/dates.ts";
@@ -85,17 +85,6 @@
         <span class="sr-only">{blockedTitle}</span>
       </span>
     {/if}
-    {#if bucket}
-      <!-- Mouse affordance only, like the epic tag: f b filters by bucket from the keyboard, so no extra tab stop per card. -->
-      <button
-        type="button"
-        class="bucket"
-        title="Filter by bucket: {bucket.name}{bucket.extra > 0 ? ` (also ${bucket.all.slice(1).join(', ')})` : ''}"
-        tabindex="-1"
-        onclick={() => bucketKey !== null && addValue(filters.buckets, bucketKey)}
-        ><span class="bucket-name">{bucket.name}</span>{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</button
-      >
-    {/if}
     {#if epic}
       <!-- Mouse affordance only: f e filters by epic from the keyboard and the bead's modal links to the epic, so no extra tab stop per card. -->
       <button
@@ -112,8 +101,20 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
           <circle cx="8" cy="5.5" r="2.6" /><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3" />
         </svg>
+        <span class="who-name" aria-hidden="true">{firstName(bead.assignee ?? "")}</span>
         <span class="sr-only">{bead.assignee}</span>
       </span>
+    {/if}
+    {#if bucket}
+      <!-- Mouse affordance only, like the epic tag: f b filters by bucket from the keyboard, so no extra tab stop per card. -->
+      <button
+        type="button"
+        class="bucket"
+        title="Filter by bucket: {bucket.name}{bucket.extra > 0 ? ` (also ${bucket.all.slice(1).join(', ')})` : ''}"
+        tabindex="-1"
+        onclick={() => bucketKey !== null && addValue(filters.buckets, bucketKey)}
+        ><span class="bucket-name">{bucket.name}</span>{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</button
+      >
     {/if}
     {#if due}
       <span class="card-due" data-tone={due.tone} title={due.title}>{due.text}</span>
@@ -297,8 +298,17 @@
   .who {
     display: inline-flex;
     align-items: center;
-    flex: none;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 90px;
     color: var(--text-muted);
+  }
+  .who-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .card-due {
     flex: none;
