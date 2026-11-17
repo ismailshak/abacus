@@ -1,6 +1,7 @@
 <!--
   The icon of a bead's issue type, before the card title and the type in the detail modal.
-  Muted, except bugs, which take the danger token. Colours come only from var(--token).
+  Muted, except the types worth spotting on the board: bug (danger), feature and spike
+  (their own type-* theme tokens). Colours come only from var(--token).
 -->
 <script lang="ts">
   import { typeIcon } from "../lib/type-icons.ts";
@@ -15,7 +16,7 @@
 
 <svg
   class="type-icon"
-  class:is-bug={type === "bug"}
+  data-type={type}
   viewBox="0 0 16 16"
   fill="none"
   stroke="currentColor"
@@ -38,7 +39,13 @@
     vertical-align: -1px;
     color: var(--text-subtle);
   }
-  .type-icon.is-bug {
+  .type-icon[data-type="bug"] {
     color: var(--danger-text);
+  }
+  .type-icon[data-type="feature"] {
+    color: var(--type-feature);
+  }
+  .type-icon[data-type="spike"] {
+    color: var(--type-spike);
   }
 </style>
