@@ -339,7 +339,6 @@
 <div class="overlay" role="dialog" aria-modal="true" aria-label="Dependency graph{root ? `: ${root.title}` : ''}">
   <header class="bar">
     <div class="where">
-      <span class="kind label">Graph</span>
       {#if root}
         <TypeIcon type={root.issue_type} />
         <span class="title">{shortTitle(root.title)}</span>
@@ -591,10 +590,6 @@
     align-items: center;
     gap: 8px;
     font-size: 13px;
-  }
-  .kind {
-    color: var(--chrome-muted);
-    padding-right: 4px;
   }
   .where :global(.type-icon) {
     flex: none;
