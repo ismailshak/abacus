@@ -8,7 +8,8 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import { attentionColumns } from "../lib/attention.ts";
+  import type { WaitingResponse } from "../../shared/types.ts";
+  import { attentionColumns, waitingKey } from "../lib/attention.ts";
   import { firstFocus, moveAcross, moveInColumn, refocus, type DrawerFocus } from "../lib/attention-nav.ts";
   import { getApp } from "../lib/context.ts";
   import { registerCommands } from "../lib/keyboard.ts";
@@ -26,10 +27,41 @@
     return () => clearInterval(t);
   });
 
+  // When each waiting label was added. Only fetched while some open bead carries one; until it arrives (or if
+  // it fails) the column counts from updated_at.
+  const wkey = $derived(waitingKey(store.beads.values()));
+  let waitingSince = $state.raw<ReadonlyMap<string, Readonly<Record<string, string>>>>(new Map());
+  $effect(() => {
+    if (wkey === "") {
+      waitingSince = new Map();
+      return;
+    }
+    let stale = false;
+    void fetch("/api/waiting")
+      .then((r) => (r.ok ? (r.json() as Promise<WaitingResponse>) : null))
+      .then((body) => {
+        if (!stale && body) waitingSince = new Map(Object.entries(body.since));
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  });
+
   const columns = $derived(
-    attentionColumns({ beads: store.beads.values(), byId: store.index.byId, now, me: config.me }),
+    attentionColumns({
+      beads: store.beads.values(),
+      byId: store.index.byId,
+      now,
+      me: config.me,
+      settings: config.attention,
+      waitingSince,
+    }),
   );
-  const cols = $derived(columns.map((c) => c.rows.map((r) => r.id)));
+  // Focus names rows by key: the same bead can sit twice in Waiting on (once per person).
+  const cols = $derived(columns.map((c) => c.rows.map((r) => r.key)));
+  /** The bead a focus stands for. */
+  const beadOf = (f: DrawerFocus): string => columns[f.col]?.rows.find((r) => r.key === f.id)?.id ?? f.id;
 
   let focus = $state<DrawerFocus | null>(null);
   // Keep focus on a row that exists when the lists change.
@@ -48,7 +80,7 @@
   let barEl = $state<HTMLButtonElement>();
 
   function rowEl(f: DrawerFocus): HTMLElement | null {
-    return rootEl?.querySelector<HTMLElement>(`[data-col="${f.col}"] [data-id="${CSS.escape(f.id)}"]`) ?? null;
+    return rootEl?.querySelector<HTMLElement>(`[data-col="${f.col}"] [data-key="${CSS.escape(f.id)}"]`) ?? null;
   }
 
   /**
@@ -87,7 +119,7 @@
   function move(next: DrawerFocus | null): void {
     if (next === null) return;
     focus = next;
-    if (ui.openId !== null) ui.openId = next.id; // the bead modal follows j/k
+    if (ui.openId !== null) ui.openId = beadOf(next); // the bead modal follows j/k
     void tick().then(() => syncDomFocus(true));
   }
 
@@ -95,7 +127,7 @@
     focus = f;
     bigPicture.pane = "drawer";
     // Not openBead(): that moves the board's focus, which should stay where it was.
-    ui.openId = f.id;
+    ui.openId = beadOf(f);
   }
 
   onMount(() => {
@@ -120,7 +152,7 @@
       },
       "attention.graph": () => {
         if (!focus) return false;
-        graphHook.aroundBead(focus.id);
+        graphHook.aroundBead(beadOf(focus));
       },
       // With the bead modal open from a drawer row, j k h l walk the drawer like they walk the board.
       "focus.down": () => modalMove(() => focus && moveInColumn(cols, focus, 1)),
@@ -143,9 +175,9 @@
 
   /** The drawer focus a row element (or something inside it) stands for. */
   function focusOf(target: EventTarget | null): DrawerFocus | null {
-    const el = (target as HTMLElement | null)?.closest<HTMLElement>("[data-col] [data-id]");
+    const el = (target as HTMLElement | null)?.closest<HTMLElement>("[data-col] [data-key]");
     const col = Number(el?.closest<HTMLElement>("[data-col]")?.dataset["col"]);
-    const id = el?.dataset["id"];
+    const id = el?.dataset["key"];
     if (id === undefined || Number.isNaN(col)) return null;
     const row = cols[col]?.indexOf(id) ?? -1;
     return row >= 0 ? { col, row, id } : null;
@@ -216,8 +248,8 @@
           <p class="empty">{c.empty}</p>
         {:else}
           <div class="rows">
-            {#each c.rows as row (row.id)}
-              <AttentionRow {row} active={focus !== null && focus.col === ci && focus.id === row.id} />
+            {#each c.rows as row (row.key)}
+              <AttentionRow {row} active={focus !== null && focus.col === ci && focus.id === row.key} />
             {/each}
           </div>
         {/if}

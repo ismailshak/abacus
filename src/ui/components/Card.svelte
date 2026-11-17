@@ -10,6 +10,7 @@
 <script lang="ts">
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import { bucketLabels } from "../../shared/graph.ts";
+  import { waitingPeople } from "../../shared/waiting.ts";
   import type { Bead } from "../../shared/types.ts";
   import { bucketTag, epicOf, firstName, shortTitle } from "../lib/bead-info.ts";
   import { blockersOf, isDeferred } from "../lib/board.ts";
@@ -55,6 +56,9 @@
   const terms = $derived(parseTerms(filters.query));
   const titleParts = $derived(terms.length > 0 ? highlight(bead.title, terms) : null);
   const snippet = $derived(terms.length > 0 ? snippetFor(bead, terms) : null);
+  /** Who the bead waits on (waiting:<name> labels), shown as one chip; none once done. */
+  const waiting = $derived(done ? [] : waitingPeople(bead.labels));
+  const waitingNames = $derived(waiting.map((w) => w.name));
   const due = $derived(dueInfo(bead, { now, deferred, done }));
   const priorityName = $derived(config.priorities[bead.priority] ?? `P${bead.priority}`);
   const other = $derived(bead.assignee !== null && bead.assignee !== "" && bead.assignee !== config.me);
@@ -139,6 +143,17 @@
         tabindex="-1"
         onclick={() => addValue(filters.epics, epic.id)}>{epicName}</button
       >
+    {/if}
+    {#if waiting.length > 0}
+      <span class="waiting" use:tooltip={`Waiting on ${waitingNames.join(", ")}`}>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+          <circle cx="8" cy="5.5" r="2.6" /><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3" />
+        </svg>
+        <span class="waiting-text" aria-hidden="true"
+          >waiting on {waitingNames[0]}{#if waiting.length > 1}<b>+{waiting.length - 1}</b>{/if}</span
+        >
+        <span class="sr-only">Waiting on {waitingNames.join(", ")}</span>
+      </span>
     {/if}
     {#if other}
       <span class="who" use:tooltip={`Assigned to ${bead.assignee}`}>
@@ -374,6 +389,37 @@
   }
   .epic-tag:hover {
     filter: brightness(1.06);
+  }
+  .waiting {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 130px;
+    height: 19px;
+    padding: 0 6px 0 5px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-sunken);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    line-height: 19px;
+    white-space: nowrap;
+  }
+  .waiting svg {
+    width: 12px;
+    height: 12px;
+    flex: none;
+  }
+  .waiting-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .waiting b {
+    margin-left: 3px;
+    color: var(--text-subtle);
+    font-weight: inherit;
   }
   .who {
     display: inline-flex;

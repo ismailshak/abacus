@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import { bucketLabels } from "../../../shared/graph.ts";
+  import { waitingChipText } from "../../../shared/waiting.ts";
   import type { Bead } from "../../../shared/types.ts";
   import type { BeadActions } from "../../lib/bead-actions.svelte.ts";
   import { getApp } from "../../lib/context.ts";
@@ -182,8 +183,8 @@
     <dd>
       <ul class="chips">
         {#each freeLabels as l (l)}
-          <li>
-            <span>{l}</span>
+          <li class:waiting={waitingChipText(l) !== null}>
+            <span>{waitingChipText(l) ?? l}</span>
             <button
               type="button"
               aria-label="Remove label {l}"
@@ -327,6 +328,21 @@
     background: var(--surface-sunken);
     border: 1px solid var(--border);
     font-size: 12px;
+  }
+  /* A waiting:<name> label reads as a person ("waiting on Ryan"), like the card's chip. */
+  .chips li.waiting {
+    color: var(--text-muted);
+  }
+  .chips li.waiting span::before {
+    content: "";
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    margin-right: 5px;
+    vertical-align: -1px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5'%3E%3Ccircle cx='8' cy='5.5' r='2.6'/%3E%3Cpath d='M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3'/%3E%3C/svg%3E")
+      center / contain no-repeat;
   }
   .chips button {
     width: 18px;

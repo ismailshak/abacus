@@ -23,6 +23,7 @@
   role="button"
   tabindex={active ? 0 : -1}
   data-id={row.id}
+  data-key={row.key}
   aria-label="{row.title}{row.epic ? `, in ${row.epic.title}` : ''}, {row.measure.text}"
   use:tooltip={{ text: attentionTooltip(row), placement: "top" }}
 >

@@ -1,9 +1,9 @@
 /**
  * Keyboard focus in the needs-attention drawer, over the columns' row ids. Pure.
  *
- * A focus names a column and a row, plus the bead id: the same bead can sit in
- * two columns (overdue and stale), and the id lets focus follow a row when the
- * lists change under it.
+ * A focus names a column and a row, plus the row's key (AttentionRow.key, the bead id
+ * except in Waiting on): the same bead can sit in two columns (overdue and stale), and
+ * the key lets focus follow a row when the lists change under it.
  */
 
 export interface DrawerFocus {

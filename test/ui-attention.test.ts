@@ -8,6 +8,7 @@ import {
   selectOverdue,
   selectStale,
   selectWaiting,
+  waitingKey,
   type AttentionColumnDef,
   type AttentionInput,
 } from "../src/ui/lib/attention.ts";
@@ -15,9 +16,22 @@ import { firstFocus, moveAcross, moveInColumn, refocus, type DrawerCols } from "
 import type { Bead } from "../src/shared/types.ts";
 import { bead } from "./support/fakes.ts";
 
-function input(beads: Bead[]): AttentionInput {
-  return { beads, byId: new Map(beads.map((b) => [b.id, b])), now: Date.UTC(2026, 10, 17), me: "me" };
+/** Tue 17 Nov 2026, early afternoon local time. Dates below are local, as bd's due dates are. */
+const NOW = new Date(2026, 10, 17, 14, 30).getTime();
+/** An ISO instant on local day `day` of November 2026 (hour is local; due dates sit at local midnight). */
+const nov = (day: number, hour = 0): string => new Date(2026, 10, day, hour).toISOString();
+
+function input(beads: Bead[], over: Partial<AttentionInput> = {}): AttentionInput {
+  return {
+    beads,
+    byId: new Map(beads.map((b) => [b.id, b])),
+    now: NOW,
+    me: "me",
+    settings: { dueSoonDays: 7, staleActiveDays: 7, staleOpenDays: 30 },
+    ...over,
+  };
 }
+const ids = (rows: { id: string }[]): string[] => rows.map((r) => r.id);
 
 describe("attention columns", () => {
   test("four columns, left to right, with the agreed headings and empty lines", () => {
@@ -27,12 +41,6 @@ describe("attention columns", () => {
       ["waiting", "Waiting on", "waiting", "Not waiting on anyone"],
       ["stale", "Stale", "stale", "Nothing stale"],
     ]);
-  });
-
-  test("the selectors are stubs for now and list nothing", () => {
-    const i = input([bead("w-1", { due_at: "2020-01-01" })]);
-    for (const select of [selectOverdue, selectDueSoon, selectWaiting, selectStale]) expect(select(i)).toEqual([]);
-    expect(attentionColumns(i).map((c) => c.rows)).toEqual([[], [], [], []]);
   });
 
   test("attentionColumns runs each column's selector and drops the selector from the result", () => {
@@ -58,6 +66,7 @@ describe("attentionRow", () => {
   test("takes the id, title, type and nearest epic (tracker key dropped)", () => {
     const row = attentionRow(child, byId, { text: "3d late", tone: "overdue", detail: "Due 14 Nov" });
     expect(row).toEqual({
+      key: "w-c",
       id: "w-c",
       title: "Draw the drawer",
       type: "bug",
@@ -70,6 +79,7 @@ describe("attentionRow", () => {
     const row = attentionRow(bead("w-x"), byId, { text: "5d", tone: "plain" }, "Ankit");
     expect(row.epic).toBeNull();
     expect(row.person).toBe("Ankit");
+    expect(row.key).not.toBe("w-x");
     expect(attentionRow(bead("w-y"), byId, { text: "5d", tone: "plain" })).not.toHaveProperty("person");
   });
 
@@ -77,6 +87,248 @@ describe("attentionRow", () => {
     const row = attentionRow(child, byId, { text: "3d late", tone: "overdue", detail: "Due 14 Nov" });
     expect(attentionTooltip(row)).toBe("w-c · Draw the drawer\nEpic: Big Picture\nDue 14 Nov");
     expect(attentionTooltip(attentionRow(bead("w-x"), byId, { text: "1d", tone: "plain" }))).toBe("w-x · w-x");
+  });
+});
+
+describe("selectOverdue", () => {
+  test("lists open beads due before today, most late first, with Nd late in the danger tone", () => {
+    const rows = selectOverdue(
+      input([
+        bead("w-a", { due_at: nov(14) }),
+        bead("w-b", { due_at: nov(1) }),
+        bead("w-c", { due_at: nov(16) }),
+        bead("w-d", { due_at: nov(10), status: "in_progress" }),
+      ]),
+    );
+    expect(ids(rows)).toEqual(["w-b", "w-d", "w-a", "w-c"]);
+    expect(rows.map((r) => r.measure.text)).toEqual(["16d late", "7d late", "3d late", "1d late"]);
+    expect(rows.every((r) => r.measure.tone === "overdue")).toBe(true);
+    expect(rows[3]?.measure.detail).toBe("Due Nov 16, 1 day ago");
+    expect(rows[0]?.measure.detail).toBe("Due Nov 1, 16 days ago");
+  });
+
+  test("due today is not overdue, even late in the day", () => {
+    const late = new Date(2026, 10, 17, 23, 59).getTime();
+    expect(selectOverdue(input([bead("w-a", { due_at: nov(17) })], { now: late }))).toEqual([]);
+    const justAfterMidnight = new Date(2026, 10, 18, 0, 1).getTime();
+    expect(ids(selectOverdue(input([bead("w-a", { due_at: nov(17) })], { now: justAfterMidnight })))).toEqual(["w-a"]);
+  });
+
+  test("closed beads are left out; deferred ones and epics stay in", () => {
+    const rows = selectOverdue(
+      input([
+        bead("w-closed", { due_at: nov(1), status: "closed" }),
+        bead("w-def", { due_at: nov(2), status: "deferred" }),
+        bead("w-epic", { due_at: nov(3), issue_type: "epic" }),
+        bead("w-none"),
+      ]),
+    );
+    expect(ids(rows)).toEqual(["w-def", "w-epic"]);
+  });
+
+  test("equal lateness orders by priority, then id", () => {
+    const rows = selectOverdue(
+      input([
+        bead("w-b", { due_at: nov(10), priority: 2 }),
+        bead("w-a", { due_at: nov(10), priority: 2 }),
+        bead("w-c", { due_at: nov(10), priority: 0 }),
+      ]),
+    );
+    expect(ids(rows)).toEqual(["w-c", "w-a", "w-b"]);
+  });
+});
+
+describe("selectDueSoon", () => {
+  test("lists beads due today through the window, soonest first, in the soon tone", () => {
+    const rows = selectDueSoon(
+      input([
+        bead("w-far", { due_at: nov(24) }),
+        bead("w-3", { due_at: nov(20) }),
+        bead("w-today", { due_at: nov(17) }),
+        bead("w-1", { due_at: nov(18) }),
+      ]),
+    );
+    expect(ids(rows)).toEqual(["w-today", "w-1", "w-3", "w-far"]);
+    expect(rows.map((r) => r.measure.text)).toEqual(["today", "in 1d", "in 3d", "in 7d"]);
+    expect(rows.every((r) => r.measure.tone === "soon")).toBe(true);
+    expect(rows[0]?.measure.detail).toBe("Due today");
+    expect(rows[2]?.measure.detail).toBe("Due Nov 20, in 3 days");
+    expect(rows[1]?.measure.detail).toBe("Due Nov 18, in 1 day");
+  });
+
+  test("the window is inclusive of its last day and exclusive beyond it", () => {
+    const beads = [bead("w-edge", { due_at: nov(24) }), bead("w-out", { due_at: nov(25) })];
+    expect(ids(selectDueSoon(input(beads)))).toEqual(["w-edge"]);
+    expect(
+      ids(selectDueSoon(input(beads, { settings: { dueSoonDays: 8, staleActiveDays: 7, staleOpenDays: 30 } }))),
+    ).toEqual(["w-edge", "w-out"]);
+  });
+
+  test("a window of 0 days lists only what is due today", () => {
+    const beads = [bead("w-today", { due_at: nov(17) }), bead("w-tomorrow", { due_at: nov(18) })];
+    const settings = { dueSoonDays: 0, staleActiveDays: 7, staleOpenDays: 30 };
+    expect(ids(selectDueSoon(input(beads, { settings })))).toEqual(["w-today"]);
+  });
+
+  test("never overlaps Overdue; closed beads are left out", () => {
+    const beads = [
+      bead("w-late", { due_at: nov(16) }),
+      bead("w-soon", { due_at: nov(18) }),
+      bead("w-done", { due_at: nov(18), status: "closed" }),
+    ];
+    expect(ids(selectDueSoon(input(beads)))).toEqual(["w-soon"]);
+    expect(ids(selectOverdue(input(beads)))).toEqual(["w-late"]);
+  });
+
+  test("epics with due dates count", () => {
+    expect(ids(selectDueSoon(input([bead("w-e", { issue_type: "epic", due_at: nov(19) })])))).toEqual(["w-e"]);
+  });
+});
+
+describe("selectStale", () => {
+  test("in_progress and review go stale after 7 days, open after 30; oldest first", () => {
+    const rows = selectStale(
+      input([
+        bead("w-prog", { status: "in_progress", updated_at: nov(9, 12) }),
+        bead("w-rev", { status: "review", updated_at: nov(1, 12) }),
+        bead("w-open", { updated_at: new Date(2026, 9, 1, 12).toISOString() }),
+        bead("w-fresh", { status: "in_progress", updated_at: nov(15, 12) }),
+        bead("w-open-fresh", { updated_at: new Date(2026, 9, 25, 12).toISOString() }),
+      ]),
+    );
+    expect(ids(rows)).toEqual(["w-open", "w-rev", "w-prog"]);
+    expect(rows.map((r) => r.measure.text)).toEqual(["47d idle", "16d idle", "8d idle"]);
+    expect(rows.every((r) => r.measure.tone === "plain")).toBe(true);
+    expect(rows[2]?.measure.detail).toBe("No update since Nov 9, 8 days ago");
+  });
+
+  test("exactly at the threshold is stale, one day short is not", () => {
+    const beads = [
+      bead("w-7", { status: "in_progress", updated_at: nov(10, 23) }),
+      bead("w-6", { status: "in_progress", updated_at: nov(11, 1) }),
+      bead("w-30", { updated_at: new Date(2026, 9, 18, 8).toISOString() }),
+      bead("w-29", { updated_at: new Date(2026, 9, 19, 8).toISOString() }),
+    ];
+    expect(ids(selectStale(input(beads)))).toEqual(["w-30", "w-7"]);
+  });
+
+  test("thresholds come from settings", () => {
+    const beads = [
+      bead("w-a", { status: "review", updated_at: nov(15, 12) }),
+      bead("w-b", { updated_at: nov(12, 12) }),
+    ];
+    expect(ids(selectStale(input(beads)))).toEqual([]);
+    const settings = { dueSoonDays: 7, staleActiveDays: 2, staleOpenDays: 5 };
+    expect(ids(selectStale(input(beads, { settings })))).toEqual(["w-b", "w-a"]);
+  });
+
+  test("closed and deferred beads are excluded, including ones deferred by date; blocked uses the open threshold", () => {
+    const old = new Date(2026, 0, 5, 12).toISOString();
+    const rows = selectStale(
+      input([
+        bead("w-closed", { status: "closed", updated_at: old }),
+        bead("w-deferred", { status: "deferred", updated_at: old }),
+        bead("w-until", { defer_until: nov(30), updated_at: old }),
+        bead("w-past-defer", { defer_until: nov(1), updated_at: old }),
+        bead("w-blocked", { status: "blocked", updated_at: old }),
+      ]),
+    );
+    expect(ids(rows)).toEqual(["w-blocked", "w-past-defer"]);
+  });
+});
+
+describe("selectWaiting", () => {
+  const waiting = (id: string, labels: string[], over: Partial<Bead> = {}): Bead =>
+    bead(id, { labels: ["b-work", ...labels], updated_at: nov(15, 9), ...over });
+
+  test("one row per waiting label, sorted by name, with the capitalised name as the person chip", () => {
+    const rows = selectWaiting(
+      input([
+        waiting("w-1", ["waiting:ryan"]),
+        waiting("w-2", ["waiting:george"]),
+        waiting("w-3", ["waiting:ann-marie"]),
+      ]),
+    );
+    expect(rows.map((r) => [r.id, r.person])).toEqual([
+      ["w-3", "Ann Marie"],
+      ["w-2", "George"],
+      ["w-1", "Ryan"],
+    ]);
+  });
+
+  test("a bead with two waiting labels shows once per person, with distinct row keys", () => {
+    const rows = selectWaiting(input([waiting("w-1", ["waiting:ryan", "waiting:george"])]));
+    expect(rows.map((r) => r.person)).toEqual(["George", "Ryan"]);
+    expect(new Set(rows.map((r) => r.key)).size).toBe(2);
+    expect(ids(rows)).toEqual(["w-1", "w-1"]);
+  });
+
+  test("within a person, the longest wait comes first", () => {
+    const rows = selectWaiting(
+      input([
+        waiting("w-new", ["waiting:ryan"], { updated_at: nov(16, 9) }),
+        waiting("w-old", ["waiting:ryan"], { updated_at: nov(3, 9) }),
+      ]),
+    );
+    expect(ids(rows)).toEqual(["w-old", "w-new"]);
+  });
+
+  test("the wait starts at the label-add time when known, else at updated_at", () => {
+    const beads = [waiting("w-a", ["waiting:ryan"]), waiting("w-b", ["waiting:george"], { updated_at: nov(16, 9) })];
+    const waitingSince = new Map([["w-a", { "waiting:ryan": nov(10, 16) }]]);
+    const rows = selectWaiting(input(beads, { waitingSince }));
+    const byId = Object.fromEntries(rows.map((r) => [r.id, r.measure]));
+    expect(byId["w-a"]?.text).toBe("7d");
+    expect(byId["w-a"]?.detail).toBe("Waiting on Ryan. Since Nov 10, 7 days ago");
+    expect(byId["w-b"]?.text).toBe("1d");
+    expect(byId["w-b"]?.detail).toBe("Waiting on George. Last updated Nov 16, 1 day ago");
+  });
+
+  test("each label has its own start", () => {
+    const beads = [waiting("w-1", ["waiting:ryan", "waiting:george"])];
+    const waitingSince = new Map([["w-1", { "waiting:ryan": nov(7, 9), "waiting:george": nov(14, 9) }]]);
+    const rows = selectWaiting(input(beads, { waitingSince }));
+    expect(rows.map((r) => [r.person, r.measure.text])).toEqual([
+      ["George", "3d"],
+      ["Ryan", "10d"],
+    ]);
+  });
+
+  test("a wait that began today reads 'today'; a start in the future never goes negative", () => {
+    const rows = selectWaiting(
+      input([
+        waiting("w-1", ["waiting:ryan"], { updated_at: nov(17, 9) }),
+        waiting("w-2", ["waiting:ryan"], { updated_at: nov(19, 9) }),
+      ]),
+    );
+    expect(rows.map((r) => r.measure.text)).toEqual(["today", "today"]);
+  });
+
+  test("closed beads and non-waiting labels are ignored", () => {
+    const rows = selectWaiting(
+      input([
+        waiting("w-closed", ["waiting:ryan"], { status: "closed" }),
+        waiting("w-other", ["blocked-on-ryan", "waiting:"]),
+        waiting("w-ok", ["waiting:ryan"], { status: "in_progress" }),
+      ]),
+    );
+    expect(ids(rows)).toEqual(["w-ok"]);
+  });
+
+  test("waitingKey changes with the waiting labels and updated_at, and is empty when nothing waits", () => {
+    expect(waitingKey([bead("w-1")])).toBe("");
+    const a = waitingKey([waiting("w-1", ["waiting:ryan"])]);
+    expect(a).not.toBe("");
+    expect(waitingKey([waiting("w-1", ["waiting:ryan"], { updated_at: nov(16) })])).not.toBe(a);
+    expect(waitingKey([waiting("w-1", ["waiting:ryan"], { status: "closed" })])).toBe("");
+  });
+});
+
+describe("the drawer's columns", () => {
+  test("a bead can be in Overdue and Stale at once; every column counts from its selector", () => {
+    const b = bead("w-1", { due_at: nov(1), status: "in_progress", updated_at: nov(2, 12), labels: ["waiting:ryan"] });
+    const cols = attentionColumns(input([b]));
+    expect(cols.map((c) => c.rows.length)).toEqual([1, 0, 1, 1]);
   });
 });
 
