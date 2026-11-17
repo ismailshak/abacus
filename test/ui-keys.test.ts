@@ -134,3 +134,14 @@ describe("search and filter bindings", () => {
     expect(rows?.map((r) => r.seqs[0])).toEqual(["/", "f e", "f b", "f l", "f p", "f a", "f x", "f c"]);
   });
 });
+
+describe("text edit bindings", () => {
+  test("Shift+Enter saves an open edit, listed in the help dialog but never fired by the sequencer", () => {
+    const edit = BINDINGS.filter((b) => b.scopes.includes("edit"));
+    expect(edit.map((b) => b.seq)).toEqual(expect.arrayContaining(["S-Enter", "M-Enter", "C-Enter", "Escape"]));
+    for (const scope of ["board", "modal", "help"] as const)
+      expect(new KeySequencer(BINDINGS).feed("S-Enter", scope, 0)).toEqual({ kind: "none" });
+    const group = helpGroups().find(([g]) => g === "Editing text");
+    expect(group?.[1].find((r) => r.label === "Save the open edit")?.seqs).toContain("S-Enter");
+  });
+});

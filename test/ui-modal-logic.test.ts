@@ -8,6 +8,7 @@ import {
   classifyFailure,
   conflictFrom,
   isChange,
+  isSaveKey,
   normalizeDraft,
   reapply,
   textMutation,
@@ -251,6 +252,28 @@ describe("text edits and conflicts", () => {
       { kind: "toast", message: "w-1: boom" },
     );
     expect(classifyFailure(textMutation("w-1", "notes", "a", "b"), conflictError(bead("w-1"))).kind).toBe("conflict");
+  });
+});
+
+describe("save keys", () => {
+  const k = (key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "shiftKey", boolean>> = {}) => ({
+    key,
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    ...mods,
+  });
+  test("Shift+Enter, Cmd+Enter and Ctrl+Enter save any field", () => {
+    for (const f of ["title", "description", "design", "acceptance_criteria", "notes"] as const) {
+      expect(isSaveKey(f, k("Enter", { shiftKey: true }))).toBe(true);
+      expect(isSaveKey(f, k("Enter", { metaKey: true }))).toBe(true);
+      expect(isSaveKey(f, k("Enter", { ctrlKey: true }))).toBe(true);
+    }
+  });
+  test("plain Enter saves a title but inserts a newline in a section", () => {
+    expect(isSaveKey("title", k("Enter"))).toBe(true);
+    expect(isSaveKey("description", k("Enter"))).toBe(false);
+    expect(isSaveKey("notes", k("a", { shiftKey: true }))).toBe(false);
   });
 });
 

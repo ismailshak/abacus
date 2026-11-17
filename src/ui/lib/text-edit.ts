@@ -26,6 +26,15 @@ export function normalizeDraft(field: TextField, draft: string): string {
   return field === "title" ? draft.replace(/\s+/g, " ").trim() : draft.replace(/\s+$/, "");
 }
 
+/** Whether a key press in an open edit saves it: Enter saves a title; any field saves on Cmd/Ctrl+Enter or Shift+Enter. Plain Enter in a section is a newline. */
+export function isSaveKey(
+  field: TextField,
+  e: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey?: boolean },
+): boolean {
+  if (e.key !== "Enter") return false;
+  return e.metaKey || e.ctrlKey || e.shiftKey || field === "title";
+}
+
 /** Whether saving `value` over `base` (the value the edit started from) changes anything. An empty title never counts: it is invalid. */
 export function isChange(field: TextField, value: string, base: string): boolean {
   if (field === "title" && value === "") return false;

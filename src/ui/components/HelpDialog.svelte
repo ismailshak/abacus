@@ -18,14 +18,28 @@
     ArrowRight: "→",
     Enter: "↵",
     Space: "Space",
+    Escape: "Esc",
   };
+
+  const MODS: [string, string][] = [
+    ["C-", "Ctrl"],
+    ["A-", "Alt"],
+    ["M-", "⌘"],
+    ["S-", "Shift"],
+  ];
 
   /** "S-ArrowLeft" -> ["Shift", "←"]; "g x" -> ["g", "x"]. */
   function keyCaps(seq: string): string[] {
     return seq.split(" ").flatMap((k) => {
-      const shift = k.startsWith("S-");
-      const base = shift ? k.slice(2) : k;
-      return [...(shift ? ["Shift"] : []), NAMES[base] ?? base];
+      const mods: string[] = [];
+      let base = k;
+      for (const [prefix, name] of MODS) {
+        if (base.length > 2 && base.startsWith(prefix)) {
+          mods.push(name);
+          base = base.slice(2);
+        }
+      }
+      return [...mods, NAMES[base] ?? base];
     });
   }
 

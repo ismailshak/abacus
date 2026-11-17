@@ -1,6 +1,6 @@
 <!--
   One editable text field of a bead: the title, or a markdown section.
-  Click, double-click or `e` starts editing. Cmd/Ctrl+Enter or clicking away saves, Esc
+  Click, double-click or `e` starts editing. Cmd/Ctrl+Enter, Shift+Enter or clicking away saves, Esc
   cancels. Saves carry the value the edit started from, so a change made elsewhere shows
   up as a conflict (current value next to yours) instead of being overwritten.
 -->
@@ -10,7 +10,7 @@
   import type { BeadActions } from "../../lib/bead-actions.svelte.ts";
   import { renderMarkdown } from "../../lib/markdown.ts";
   import { modalRequests } from "../../lib/modal.svelte.ts";
-  import { FIELD_LABELS, normalizeDraft } from "../../lib/text-edit.ts";
+  import { FIELD_LABELS, isSaveKey, normalizeDraft } from "../../lib/text-edit.ts";
 
   interface Props {
     bead: Bead;
@@ -70,7 +70,7 @@
       e.preventDefault();
       e.stopPropagation();
       cancel();
-    } else if (e.key === "Enter" && (isTitle ? !e.shiftKey : e.metaKey || e.ctrlKey)) {
+    } else if (isSaveKey(field, e)) {
       e.preventDefault();
       e.stopPropagation();
       save();
@@ -110,9 +110,9 @@
     onblur={onBlur}></textarea>
   <div class="foot">
     {#if isTitle}
-      <kbd>↵</kbd> saves · <kbd>Esc</kbd> cancels
+      <kbd>↵</kbd> or <kbd>⇧</kbd><kbd>↵</kbd> saves · <kbd>Esc</kbd> cancels
     {:else}
-      Markdown · <kbd>⌘</kbd><kbd>↵</kbd> saves · <kbd>Esc</kbd> cancels
+      Markdown · <kbd>⌘</kbd><kbd>↵</kbd> or <kbd>⇧</kbd><kbd>↵</kbd> saves · <kbd>Esc</kbd> cancels
     {/if}
   </div>
 {/snippet}

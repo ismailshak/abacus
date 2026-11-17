@@ -9,8 +9,9 @@
  * "S-" Shift (named keys only). A sequence is key names joined by spaces: "g x".
  */
 
-/** Where a binding applies. "board": no dialog open. "modal": the bead modal is open. "help": the help dialog is open. */
-export type KeyScope = "board" | "modal" | "help";
+/** Where a binding applies. "board": no dialog open. "modal": the bead modal is open. "help": the help dialog is open. "edit": a text field is
+ * being edited; those keys are handled by the field itself (EditableText), not the sequencer, and are listed here for the help dialog. */
+export type KeyScope = "board" | "modal" | "help" | "edit";
 
 export interface Binding {
   seq: string;
@@ -34,6 +35,8 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "card.moveLeft", group: "Card", label: "Move to previous lane" },
   { command: "card.moveRight", group: "Card", label: "Move to next lane" },
   { command: "card.priority", group: "Card", label: "Set priority P0 to P4" },
+  { command: "text.save", group: "Editing text", label: "Save the open edit" },
+  { command: "text.cancel", group: "Editing text", label: "Cancel the open edit" },
   { command: "search.focus", group: "Search and filter", label: "Search beads" },
   { command: "filter.epic", group: "Search and filter", label: "Filter by epic" },
   { command: "filter.bucket", group: "Search and filter", label: "Filter by bucket" },
@@ -48,6 +51,7 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
 const BOARD: readonly KeyScope[] = ["board"];
 const MODAL: readonly KeyScope[] = ["modal"];
 const BOARD_MODAL: readonly KeyScope[] = ["board", "modal"];
+const EDIT: readonly KeyScope[] = ["edit"];
 const ALL: readonly KeyScope[] = ["board", "modal", "help"];
 
 export const BINDINGS: readonly Binding[] = [
@@ -87,6 +91,10 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "f a", command: "filter.assignee", scopes: BOARD },
   { seq: "f x", command: "filter.linked", scopes: BOARD },
   { seq: "f c", command: "filter.clear", scopes: BOARD },
+  { seq: "S-Enter", command: "text.save", scopes: EDIT },
+  { seq: "M-Enter", command: "text.save", scopes: EDIT },
+  { seq: "C-Enter", command: "text.save", scopes: EDIT },
+  { seq: "Escape", command: "text.cancel", scopes: EDIT },
   { seq: "?", command: "help.toggle", scopes: ALL },
 ];
 
