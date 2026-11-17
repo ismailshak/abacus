@@ -15,6 +15,7 @@
   import { getApp } from "../lib/context.ts";
   import { dueInfo } from "../lib/dates.ts";
   import { epicStyle } from "../lib/epic.svelte.ts";
+  import { peekAttrs, type PeekState } from "../lib/peek.ts";
   import { highlight, parseTerms, snippetFor } from "../lib/filter.ts";
   import type { GroupInfo } from "../lib/folds.ts";
   import { addValue, filters } from "../lib/filters.svelte.ts";
@@ -35,9 +36,11 @@
     sub?: boolean;
     /** This card heads a subtask group in its lane: shows the fold chevron. The board folds it by `data-fold`. */
     fold?: (GroupInfo & { group: string }) | null;
+    /** While peeking at dependencies (hold r): the anchor, dimmed, or ringed with a role label. */
+    peek?: PeekState;
   }
 
-  const { bead, now, tabindex = -1, dragging = false, ghost = false, sub = false, fold = null }: Props = $props();
+  const { bead, now, tabindex = -1, dragging = false, ghost = false, sub = false, fold = null, peek }: Props = $props();
   const { store, config } = getApp();
 
   const epic = $derived(config.board.showEpicTags && !sub ? epicOf(bead, store.index.byId) : null);
@@ -68,6 +71,7 @@
   data-id={ghost ? undefined : bead.id}
   data-flip={ghost ? undefined : bead.id}
   data-p={bead.priority}
+  {...peekAttrs(peek)}
   role="button"
   tabindex={ghost ? -1 : tabindex}
   aria-hidden={ghost ? "true" : undefined}
@@ -87,7 +91,7 @@
   <div class="card-meta">
     <span class="prio" title="P{bead.priority} · {priorityName}"><i></i>P{bead.priority}</span>
     {#if blocked.blocked}
-      <span class="blocked" title={blockedTitle}>
+      <span class="blocked" title={blocked.by.length > 0 ? `${blockedTitle} (hold r to see)` : blockedTitle}>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
           <circle cx="8" cy="8" r="5.5" /><path d="M4.2 11.8 11.8 4.2" />
         </svg>

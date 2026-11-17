@@ -30,7 +30,8 @@ export function registerCommands(map: Record<string, CommandHandler>): () => voi
   };
 }
 
-function isTypingTarget(t: EventTarget | null): boolean {
+/** A field the user types into: where keys must not trigger board commands. */
+export function isTypingTarget(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
   if (t.isContentEditable) return true;
   if (t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return true;

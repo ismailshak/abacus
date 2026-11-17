@@ -68,6 +68,9 @@
       {/each}
     </dl>
   {/each}
+  <p class="foot">
+    Hold <kbd>r</kbd>: show dependencies of the hovered (or focused) card.
+  </p>
   <p class="foot">Every drag has a key: focus a card, then <kbd>H</kbd> or <kbd>L</kbd> moves it a lane.</p>
 </dialog>
 
@@ -115,6 +118,9 @@
     margin: 0 4px;
     color: var(--text-subtle);
     font-size: 11px;
+  }
+  .foot + .foot {
+    margin-top: 6px;
   }
   .foot {
     margin: 16px 0 0;

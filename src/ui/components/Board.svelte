@@ -28,15 +28,27 @@
   import { measureCards, motionTokens, playFlip, reducedMotion, type Rects } from "../lib/flip.ts";
   import { isFolded, visibleSlot } from "../lib/folds.ts";
   import { foldState, setFolds } from "../lib/folds.svelte.ts";
-  import { registerCommands } from "../lib/keyboard.ts";
+  import { isTypingTarget, registerCommands } from "../lib/keyboard.ts";
   import { linkFor } from "../lib/links.ts";
   import { groupKey, headerParent, nestParent, slotRowIndex } from "../lib/nesting.ts";
+  import { holdKey } from "../lib/peek-hold.ts";
+  import {
+    peekAnchor,
+    peekGroups,
+    peekMarks,
+    peekRelations,
+    peekTargets,
+    type PeekTarget,
+    type PeekView,
+  } from "../lib/peek.ts";
   import { undoDelete } from "../lib/pending-delete.svelte.ts";
   import { showToast } from "../lib/toasts.svelte.ts";
   import { focusedBeadId, openBead, ui } from "../lib/ui.svelte.ts";
   import Card from "./Card.svelte";
   import FilterBar from "./FilterBar.svelte";
   import Lane from "./Lane.svelte";
+  import PeekBar from "./PeekBar.svelte";
+  import PeekLines, { type Pill } from "./PeekLines.svelte";
 
   const { store, config } = getApp();
 
@@ -223,6 +235,57 @@
   let ghostEl = $state<HTMLElement>();
   let suppressClick = false;
   const dragBead = $derived(drag?.active ? (store.beads.get(drag.id) ?? null) : null);
+
+  // ── Dependency peek: hold r (logic in lib/peek.ts, hold lifecycle in lib/peek-hold.ts) ──
+  let held = $state(false);
+  let hoverId = $state<string | null>(null);
+  let pills = $state<Record<string, Pill>>({});
+  const peekOn = $derived(held && !drag?.active && ui.openId === null && !ui.helpOpen);
+
+  $effect(() =>
+    holdKey(window, document, {
+      key: "r",
+      enabled: () => !drag?.active && ui.openId === null && !ui.helpOpen,
+      isTyping: isTypingTarget,
+      onChange: (h) => (held = h),
+    }),
+  );
+
+  const peekAnchorId = $derived(peekOn ? peekAnchor(view, hoverId, ui.focusId) : null);
+  const peekRels = $derived(peekAnchorId === null ? null : peekRelations(peekAnchorId, store.index));
+  const peekTargetList = $derived<PeekTarget[]>(peekRels ? peekTargets(view, peekRels) : []);
+  const peekView = $derived<PeekView | null>(
+    peekAnchorId !== null && peekRels
+      ? {
+          anchor: peekAnchorId,
+          marks: peekMarks(peekTargetList, peekAnchorId),
+          spotlight: peekRels.size > 0,
+        }
+      : null,
+  );
+  const peekEnds = $derived(peekView ? [...peekView.marks].map(([id, m]) => ({ id, role: m.role })) : []);
+  const peekBead = $derived(peekView ? (store.beads.get(peekView.anchor) ?? null) : null);
+
+  $effect(() => {
+    if (!peekView && Object.keys(pills).length > 0) pills = {};
+  });
+
+  /** The pointer's card is the anchor; over a lane pill or the bar it is kept so they stay clickable. */
+  function onPeekPointer(e: PointerEvent): void {
+    if (!(e.target instanceof Element)) return;
+    if (e.target.closest("[data-peek-jump]")) return;
+    hoverId = e.target.closest<HTMLElement>(".lanes [data-id]")?.dataset["id"] ?? null;
+  }
+
+  function onPeekLeave(e: PointerEvent): void {
+    if (e.relatedTarget instanceof Element && e.relatedTarget.closest(".relbar")) return;
+    hoverId = null;
+  }
+
+  function pickPeek(stop: string): void {
+    hoverId = null;
+    focusCard(stop);
+  }
   const dropSlot = $derived.by(() => {
     if (!drag?.active || !dragBead || drag.over === drag.from) return null;
     const lv = view.lanes[drag.over];
@@ -381,6 +444,15 @@
       }
       return;
     }
+    const jump = e.target.closest<HTMLElement>("[data-peek-jump]")?.dataset["peekJump"];
+    if (jump) {
+      cardEl(jump)?.scrollIntoView({
+        block: "center",
+        inline: "nearest",
+        behavior: reducedMotion() ? "auto" : "smooth",
+      });
+      return;
+    }
     if (e.target.closest("button, a")) return;
     // A group header opens its parent (and stays focused); a card opens itself.
     const el = e.target.closest<HTMLElement>(".lanes [data-id], .lanes [data-open]");
@@ -407,11 +479,17 @@
     if (!el) return;
     el.addEventListener("pointerdown", onPointerDown);
     el.addEventListener("click", onClick);
+    el.addEventListener("pointerover", onPeekPointer);
+    el.addEventListener("pointermove", onPeekPointer);
+    el.addEventListener("pointerleave", onPeekLeave);
     el.addEventListener("focusin", onFocusIn);
     el.addEventListener("focusout", onFocusOut);
     return () => {
       el.removeEventListener("pointerdown", onPointerDown);
       el.removeEventListener("click", onClick);
+      el.removeEventListener("pointerover", onPeekPointer);
+      el.removeEventListener("pointermove", onPeekPointer);
+      el.removeEventListener("pointerleave", onPeekLeave);
       el.removeEventListener("focusin", onFocusIn);
       el.removeEventListener("focusout", onFocusOut);
       if (drag) endDrag(false);
@@ -519,9 +597,14 @@
           ? { count: view.deferredCount, shown: showDeferred, toggle: () => (showDeferred = !showDeferred) }
           : null}
         empty={emptyText(li)}
+        peek={peekView}
+        pill={peekView ? (pills[lv.lane.key] ?? null) : null}
       />
     {/each}
   </div>
+  {#if boardEl && peekView}
+    <PeekLines {boardEl} anchor={peekView.anchor} ends={peekEnds} bind:pills />
+  {/if}
   {#if !store.loaded}
     <p class="loading">{store.syncError ?? "Loading beads…"}</p>
   {:else if filtering && matches === 0}
@@ -547,6 +630,9 @@
     </div>
   {/if}
 </main>
+{#if peekView && peekBead}
+  <PeekBar anchor={peekBead} groups={peekGroups(peekTargetList)} byId={store.beads} onpick={pickPeek} />
+{/if}
 
 <style>
   .board {

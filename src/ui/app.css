@@ -108,6 +108,68 @@ kbd {
   --meta-gap: 5px;
 }
 
+/*
+  Dependency peek (hold r). Cards and group headers carry data-peek: "anchor", "dim" or a role
+  (blocker, blocked, related, with the corner label in data-rel). The selectors are heavier than the
+  components' own so the ring, the dimming and the label win regardless of stylesheet order.
+*/
+.lanes .lane-body [data-peek] {
+  position: relative;
+}
+.lanes .lane-body [data-peek="blocker"] {
+  --rel: var(--rel-blocker);
+}
+.lanes .lane-body [data-peek="blocked"] {
+  --rel: var(--rel-blocked);
+}
+.lanes .lane-body [data-peek="related"] {
+  --rel: var(--rel-related);
+}
+.lanes .lane-body [data-rel] {
+  border-color: var(--rel);
+  box-shadow:
+    var(--shadow-raised),
+    0 0 0 1px var(--rel);
+}
+.lanes .lane-body .is-sub[data-rel] {
+  box-shadow:
+    var(--shadow-raised),
+    inset 2px 0 0 var(--border-strong),
+    0 0 0 1px var(--rel);
+}
+.lanes .lane-body [data-rel]::after {
+  content: attr(data-rel);
+  position: absolute;
+  top: 0;
+  right: 10px;
+  transform: translateY(-55%);
+  height: 16px;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  background: var(--rel);
+  color: var(--surface-raised);
+  font-family: var(--font-label);
+  font-size: 10.5px;
+  font-weight: var(--strong-weight);
+  line-height: 16px;
+  letter-spacing: var(--label-tracking);
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* A soft link gets a quiet label: the neutral colour has no contrast for text on a fill. */
+.lanes .lane-body [data-peek="related"][data-rel]::after {
+  border: 1px solid var(--rel);
+  background: var(--surface-sunken);
+  color: var(--text);
+  line-height: 14px;
+}
+.lanes .lane-body [data-peek="dim"]:not(:hover) {
+  opacity: var(--rel-dim);
+}
+.lanes .lane-body [data-peek="anchor"] {
+  border-color: var(--accent-line);
+}
+
 /* While dragging a card. */
 .is-dragging,
 .is-dragging * {
