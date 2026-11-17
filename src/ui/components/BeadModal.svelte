@@ -2,6 +2,7 @@
   The bead detail modal: shows the bead `ui.openId` names (see bead/BeadDetail.svelte) and
   registers the modal's keyboard commands. While it is open the key scope is "modal"
   (lib/keys.ts), so j/k/h/l/gg/G still move through cards and the modal follows.
+  The arrow, PageUp/PageDown and Ctrl-d/u keys scroll the main column instead.
 
   Esc cancels an edit first (EditableText stops it), then a delete confirm, then closes.
   The native <dialog> traps focus and puts it back on the card that opened it.
@@ -11,6 +12,7 @@
   import { BeadActions } from "../lib/bead-actions.svelte.ts";
   import { getApp } from "../lib/context.ts";
   import { registerCommands } from "../lib/keyboard.ts";
+  import { scrollDelta } from "../lib/modal-scroll.ts";
   import { requestDelete, requestEdit } from "../lib/modal.svelte.ts";
   import { undoDelete } from "../lib/pending-delete.svelte.ts";
   import { closeBead, openBead, ui } from "../lib/ui.svelte.ts";
@@ -31,8 +33,24 @@
   /** The bead the keys act on: the one shown, else the focused card. */
   const target = () => ui.openId ?? ui.focusId;
 
+  /** Scrolls the modal's main column (the description, text sections and relations). False when there is none, so the key keeps its default. */
+  function scrollMain(command: string): boolean {
+    const main = body?.querySelector<HTMLElement>(".main");
+    const delta = main ? scrollDelta(command, main.clientHeight) : null;
+    if (!main || delta === null) return false;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    main.scrollBy({ top: delta, behavior: smooth ? "smooth" : "instant" });
+    return true;
+  }
+
   onMount(() =>
     registerCommands({
+      "modal.scrollDown": () => scrollMain("modal.scrollDown"),
+      "modal.scrollUp": () => scrollMain("modal.scrollUp"),
+      "modal.halfDown": () => scrollMain("modal.halfDown"),
+      "modal.halfUp": () => scrollMain("modal.halfUp"),
+      "modal.pageDown": () => scrollMain("modal.pageDown"),
+      "modal.pageUp": () => scrollMain("modal.pageUp"),
       "card.edit": () => {
         const id = target();
         if (id === null || !store.beads.has(id)) return false;

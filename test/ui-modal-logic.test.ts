@@ -13,6 +13,7 @@ import {
   reapply,
   textMutation,
 } from "../src/ui/lib/text-edit.ts";
+import { LINE_PX, scrollDelta } from "../src/ui/lib/modal-scroll.ts";
 import { UndoWindow, type Clock } from "../src/ui/lib/undo-window.ts";
 
 function bead(id: string, extra: Partial<Bead> = {}): Bead {
@@ -274,6 +275,21 @@ describe("save keys", () => {
     expect(isSaveKey("title", k("Enter"))).toBe(true);
     expect(isSaveKey("description", k("Enter"))).toBe(false);
     expect(isSaveKey("notes", k("a", { shiftKey: true }))).toBe(false);
+  });
+});
+
+describe("modal scrolling", () => {
+  test("lines, pages and half pages scroll in the right direction and size", () => {
+    expect(scrollDelta("modal.scrollDown", 600)).toBe(LINE_PX);
+    expect(scrollDelta("modal.scrollUp", 600)).toBe(-LINE_PX);
+    expect(scrollDelta("modal.pageDown", 600)).toBe(600 - LINE_PX);
+    expect(scrollDelta("modal.pageUp", 600)).toBe(-(600 - LINE_PX));
+    expect(scrollDelta("modal.halfDown", 600)).toBe(300);
+    expect(scrollDelta("modal.halfUp", 600)).toBe(-300);
+  });
+  test("a page is at least a line in a tiny column, and other commands do not scroll", () => {
+    expect(scrollDelta("modal.pageDown", 10)).toBe(LINE_PX);
+    expect(scrollDelta("focus.down", 600)).toBeNull();
   });
 });
 

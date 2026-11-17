@@ -145,3 +145,35 @@ describe("text edit bindings", () => {
     expect(group?.[1].find((r) => r.label === "Save the open edit")?.seqs).toContain("S-Enter");
   });
 });
+
+describe("bead modal scrolling", () => {
+  test("arrows, paging and Ctrl-d/u scroll in the modal; the arrows still move cards on the board", () => {
+    const feed = (key: string, scope: "board" | "modal") => new KeySequencer(BINDINGS).feed(key, scope, 0);
+    expect(feed("ArrowDown", "modal")).toMatchObject({ command: "modal.scrollDown" });
+    expect(feed("ArrowUp", "modal")).toMatchObject({ command: "modal.scrollUp" });
+    expect(feed("PageDown", "modal")).toMatchObject({ command: "modal.pageDown" });
+    expect(feed("PageUp", "modal")).toMatchObject({ command: "modal.pageUp" });
+    expect(feed("C-d", "modal")).toMatchObject({ command: "modal.halfDown" });
+    expect(feed("C-u", "modal")).toMatchObject({ command: "modal.halfUp" });
+    expect(feed("ArrowDown", "board")).toMatchObject({ command: "focus.down" });
+    expect(feed("PageDown", "board")).toEqual({ kind: "none" });
+  });
+
+  test("j and k still move to the next and previous bead in the modal", () => {
+    expect(new KeySequencer(BINDINGS).feed("j", "modal", 0)).toMatchObject({ command: "focus.down" });
+    expect(new KeySequencer(BINDINGS).feed("k", "modal", 0)).toMatchObject({ command: "focus.up" });
+  });
+
+  test("no key is bound twice in one scope", () => {
+    for (const scope of ["board", "modal", "help", "edit"] as const) {
+      const seqs = BINDINGS.filter((b) => b.scopes.includes(scope)).map((b) => b.seq);
+      expect(new Set(seqs).size).toBe(seqs.length);
+    }
+  });
+
+  test("the help dialog lists the scroll keys", () => {
+    const rows = helpGroups().find(([g]) => g === "Bead modal")?.[1] ?? [];
+    expect(rows.find((r) => r.label === "Scroll down")?.seqs).toEqual(["ArrowDown"]);
+    expect(rows.find((r) => r.label === "Scroll up a page")?.seqs).toEqual(["PageUp"]);
+  });
+});
