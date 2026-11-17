@@ -10,8 +10,6 @@
   import { epicOf, shortTitle } from "../../lib/bead-info.ts";
   import { modalRequests } from "../../lib/modal.svelte.ts";
   import { FIELD_LABELS, SECTIONS } from "../../lib/text-edit.ts";
-  import { openGraph } from "../../lib/graph/graph.svelte.ts";
-  import { tooltip } from "../../lib/tooltip.svelte.ts";
   import { closeBead } from "../../lib/ui.svelte.ts";
   import "./bead.css";
   import EditableText from "./EditableText.svelte";
@@ -31,13 +29,6 @@
 
   const isBead = (id: string) => store.beads.has(id);
   const epic = $derived(epicOf(bead, store.beads));
-  // Temporary entry to the dependency graph (w-l71.9) until the board and Big Picture get their own.
-  const hasTree = $derived(bead.issue_type === "epic" || (store.index.children.get(bead.id)?.length ?? 0) > 0);
-  function showGraph(): void {
-    const id = bead.id;
-    closeBead();
-    openGraph({ kind: "epic", id });
-  }
   const sections = $derived(SECTIONS);
   /** Optional sections that are empty stay hidden behind an "add" button until asked for. */
   let shown = $state<Record<string, boolean>>({});
@@ -56,14 +47,6 @@
       <CopyId id={bead.id} />
       <span class="type"><TypeIcon type={bead.issue_type} />{bead.issue_type}</span>
       {#if epic}<span class="epic">in {shortTitle(epic.title)}</span>{/if}
-      {#if hasTree}
-        <button
-          type="button"
-          class="graph btn"
-          onclick={showGraph}
-          use:tooltip={{ text: "Show this epic's dependency graph" }}>Graph</button
-        >
-      {/if}
       <button type="button" class="close btn" onclick={closeBead} aria-label="Close">Esc</button>
     </div>
 
@@ -125,14 +108,6 @@
   .type {
     display: inline-flex;
     align-items: center;
-  }
-  .graph {
-    margin-left: auto;
-    height: 24px;
-    padding: 0 8px;
-  }
-  .graph + .close {
-    margin-left: 0;
   }
   .close {
     margin-left: auto;
