@@ -1,0 +1,89 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "abacus config",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "theme": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Theme file name (without .json): looked up in <config dir>/themes first, then the built-in themes."
+    },
+    "colorScheme": { "enum": ["system", "light", "dark"] },
+    "me": { "type": "string", "description": "Your assignee name, used for the 'mine' filter." },
+    "beadsDir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Directory holding the .beads database. A leading ~ is expanded."
+    },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "board": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "density": { "enum": ["comfortable", "compact"] },
+        "doneWindowDays": { "type": "integer", "minimum": 0 },
+        "showEpics": { "type": "boolean" },
+        "showBuckets": { "type": "boolean" },
+        "showDeferred": { "type": "boolean" },
+        "lanes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "name", "statuses", "write", "sort"],
+            "properties": {
+              "key": { "type": "string", "minLength": 1 },
+              "name": { "type": "string", "minLength": 1 },
+              "statuses": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+              "write": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Status written when a card is dropped into this lane."
+              },
+              "sort": { "enum": ["priority", "started", "recent"] }
+            }
+          }
+        }
+      }
+    },
+    "statusNames": { "type": "object", "additionalProperties": { "type": "string" } },
+    "priorities": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "epics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "colorFrom": { "enum": ["title", "id"] } }
+    },
+    "buckets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prefix": { "type": "string" },
+        "names": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Replaces the default names entirely when set."
+        }
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "match", "url"],
+        "properties": {
+          "from": { "enum": ["id", "external_ref"] },
+          "match": { "type": "string", "description": "Regular expression tested against the field." },
+          "url": {
+            "type": "string",
+            "description": "URL template; {1}, {2} are capture groups, {1:upper} upper-cases."
+          },
+          "label": { "type": "string" }
+        }
+      }
+    }
+  }
+}

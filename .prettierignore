@@ -1,0 +1,4 @@
+dist/
+prototype/
+src/server/generated/
+bun.lock

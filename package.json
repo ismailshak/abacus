@@ -1,0 +1,42 @@
+{
+  "name": "abacus",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A local kanban UI over the bd (beads) issue tracker",
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "build": "bun scripts/build.ts",
+    "test": "bun test",
+    "lint": "eslint . && eslint-config-prettier src/server/app.ts src/ui/App.svelte && prettier --check .",
+    "format": "prettier --write . && eslint --fix .",
+    "typecheck": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json",
+    "check": "bun run lint && bun run typecheck && bun run test",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@types/bun": "1.4.4",
+    "eslint": "10.15.0",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-svelte": "3.24.1",
+    "globals": "17.14.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.6.1",
+    "prettier": "3.10.1",
+    "prettier-plugin-svelte": "4.1.1",
+    "svelte": "5.57.3",
+    "svelte-check": "4.7.8",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0",
+    "vite": "8.3.8"
+  },
+  "dependencies": {
+    "hono": "4.13.19",
+    "ajv": "8.20.0"
+  },
+  "lint-staged": {
+    "*": "prettier --write --ignore-unknown"
+  }
+}
