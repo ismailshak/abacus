@@ -214,6 +214,26 @@ describe("layoutGraph with ELK", () => {
     for (const l of out.links) expect(l.d).toMatch(/^M[\d.-]+,[\d.-]+C/);
   });
 
+  test("a fan draws no box: every leaf gets its own drop from a bus line", async () => {
+    const out = await layoutGraph(model, elk);
+    // Only beads are placed; the fan's box is a layout device and is never drawn.
+    expect([...out.nodes.keys()].some((id) => id.startsWith("fan:"))).toBe(false);
+    const tree = out.tree.find((t) => t.parent === "e")!.d;
+    // Vertical segments "Mx,yVy2", and horizontal ones "Mx,yHx2".
+    const drops = [...tree.matchAll(/M([\d.-]+),([\d.-]+)V([\d.-]+)/g)].map((m) => m.slice(1).map(Number));
+    const buses = [...tree.matchAll(/M([\d.-]+),([\d.-]+)H([\d.-]+)/g)].map((m) => m.slice(1).map(Number));
+    for (const id of leaves) {
+      const n = out.nodes.get(id)!;
+      const cx = n.x + n.w / 2;
+      const drop = drops.find(([x, , y2]) => Math.abs(x! - cx) < 1 && Math.abs(y2! - n.y) < 1);
+      expect(drop).toBeDefined();
+      // The drop hangs from a bus that spans it.
+      const [, y1] = drop!;
+      const bus = buses.find(([x1, y, x2]) => Math.abs(y! - y1!) < 1 && x1! - 1 <= cx && cx <= x2! + 1);
+      expect(bus).toBeDefined();
+    }
+  });
+
   test("a bead neighbourhood lays out too", async () => {
     const m = buildGraph({ kind: "bead", id: "e.2", hops: 2 }, indexGraph(beads))!;
     const out = await layoutGraph(m, elk);
