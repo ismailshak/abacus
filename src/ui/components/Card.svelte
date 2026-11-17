@@ -88,6 +88,17 @@
         <span class="sr-only">{blockedTitle}</span>
       </span>
     {/if}
+    {#if bucket}
+      <!-- Mouse affordance only, like the epic tag: f b filters by bucket from the keyboard, so no extra tab stop per card. -->
+      <button
+        type="button"
+        class="bucket"
+        title="Filter by bucket: {bucket.name}{bucket.extra > 0 ? ` (also ${bucket.all.slice(1).join(', ')})` : ''}"
+        tabindex="-1"
+        onclick={() => bucketKey !== null && addValue(filters.buckets, bucketKey)}
+        ><span class="bucket-name">{bucket.name}</span>{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</button
+      >
+    {/if}
     {#if epic}
       <!-- Mouse affordance only: f e filters by epic from the keyboard and the bead's modal links to the epic, so no extra tab stop per card. -->
       <button
@@ -107,17 +118,6 @@
         <span class="who-name" aria-hidden="true">{firstName(bead.assignee ?? "")}</span>
         <span class="sr-only">{bead.assignee}</span>
       </span>
-    {/if}
-    {#if bucket}
-      <!-- Mouse affordance only, like the epic tag: f b filters by bucket from the keyboard, so no extra tab stop per card. -->
-      <button
-        type="button"
-        class="bucket"
-        title="Filter by bucket: {bucket.name}{bucket.extra > 0 ? ` (also ${bucket.all.slice(1).join(', ')})` : ''}"
-        tabindex="-1"
-        onclick={() => bucketKey !== null && addValue(filters.buckets, bucketKey)}
-        ><span class="bucket-name">{bucket.name}</span>{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</button
-      >
     {/if}
     {#if due}
       <span class="card-due" data-tone={due.tone} title={due.title}>{due.text}</span>
