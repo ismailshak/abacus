@@ -3,8 +3,9 @@
   anchor, from the anchor to each card waiting on it (arrowheads), dashed for related. It also works
   out which relatives are scrolled out of view in their lane, for the lane-header pills.
 
-  The svg sits inside the board (position: absolute, so it scrolls sideways with the lanes) and is
-  sized to the board's scroll width. The lanes scroll vertically on their own, so each end is clamped
+  The svg is fixed over the board's visible box, never inside its scroll area, so showing it cannot add
+  overflow (a scrollbar) or move anything; it clips what falls outside. The lanes scroll on their own,
+  so each end is clamped
   to the part of its card that shows in its lane; a card scrolled out of view gets no line, only a pill.
   Positions are measured from the DOM, so they are redone (once per frame) on any scroll, on resize,
   and when the anchor or the marks change.
@@ -40,8 +41,8 @@
   }
 
   let paths = $state<Path[]>([]);
-  let width = $state(0);
-  let height = $state(0);
+  /** The board's visible box (inside its borders), in viewport coordinates. */
+  let frame = $state({ left: 0, top: 0, width: 0, height: 0 });
   let raf = 0;
 
   const find = (id: string): HTMLElement | null =>
@@ -51,12 +52,11 @@
 
   function measure(): void {
     raf = 0;
-    width = boardEl.scrollWidth;
-    height = boardEl.clientHeight;
     const box = boardEl.getBoundingClientRect();
-    // Board coordinates: the board scrolls sideways, and its lanes scroll on their own.
-    const ox = box.left - boardEl.scrollLeft;
-    const oy = box.top;
+    // Frame coordinates: the svg covers the board's client box.
+    const ox = box.left + boardEl.clientLeft;
+    const oy = box.top + boardEl.clientTop;
+    frame = { left: ox, top: oy, width: boardEl.clientWidth, height: boardEl.clientHeight };
     const seen = (el: HTMLElement): Seen => {
       const r = el.getBoundingClientRect();
       const body = el.closest(".lane-body")?.getBoundingClientRect() ?? box;
@@ -148,7 +148,14 @@
   });
 </script>
 
-<svg class="peek-lines" {width} {height} aria-hidden="true">
+<svg
+  class="peek-lines"
+  width={frame.width}
+  height={frame.height}
+  style:left="{frame.left}px"
+  style:top="{frame.top}px"
+  aria-hidden="true"
+>
   <defs>
     {#each ["blocker", "blocked"] as role (role)}
       <marker
@@ -171,11 +178,9 @@
 
 <style>
   .peek-lines {
-    position: absolute;
-    top: 0;
-    left: 0;
+    position: fixed;
     z-index: 5;
-    overflow: visible;
+    overflow: hidden;
     pointer-events: none;
   }
   path {

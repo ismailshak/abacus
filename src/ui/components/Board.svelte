@@ -270,16 +270,19 @@
     if (!peekView && Object.keys(pills).length > 0) pills = {};
   });
 
-  /** The pointer's card is the anchor; over a lane pill or the bar it is kept so they stay clickable. */
+  /**
+   * The pointer's card is the anchor. While r is held, only another card replaces it: the gaps, a lane
+   * pill, the bar and leaving the board keep it, so the peek never drops out from under the pointer.
+   */
   function onPeekPointer(e: PointerEvent): void {
     if (!(e.target instanceof Element)) return;
     if (e.target.closest("[data-peek-jump]")) return;
-    hoverId = e.target.closest<HTMLElement>(".lanes [data-id]")?.dataset["id"] ?? null;
+    const id = e.target.closest<HTMLElement>(".lanes [data-id]")?.dataset["id"] ?? null;
+    if (id !== null || !held) hoverId = id;
   }
 
-  function onPeekLeave(e: PointerEvent): void {
-    if (e.relatedTarget instanceof Element && e.relatedTarget.closest(".relbar")) return;
-    hoverId = null;
+  function onPeekLeave(): void {
+    if (!held) hoverId = null;
   }
 
   function pickPeek(stop: string): void {
@@ -641,6 +644,8 @@
     min-height: 0;
     display: flex;
     overflow-x: auto;
+    /* The lanes scroll on their own; the board itself only ever scrolls sideways. */
+    overflow-y: hidden;
   }
   .lanes {
     flex: 1;
