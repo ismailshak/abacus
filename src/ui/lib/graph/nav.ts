@@ -81,29 +81,22 @@ export function reveal(v: View, r: Rect, vw: number, vh: number, margin = 48): V
 
 export type WheelIntent = "zoom" | "pan";
 
-/** The parts of a WheelEvent wheelIntent reads. `wheelDeltaY` is the legacy field Chromium and WebKit still send. */
+/** The parts of a WheelEvent wheelIntent reads. */
 export interface WheelSample {
   deltaX: number;
   deltaY: number;
-  deltaMode: number;
   ctrlKey: boolean;
-  wheelDeltaY?: number;
 }
 
 /** Events closer together than this belong to one gesture and keep its intent. */
 export const WHEEL_GESTURE_MS = 200;
 
 /**
- * Whether a wheel event zooms or pans: a mouse wheel and a pinch (which browsers
- * send as a wheel with ctrlKey) zoom; a trackpad's two-finger scroll pans. There
- * is no direct "this is a trackpad" signal, so, in order:
- *   - ctrlKey: a pinch (or Ctrl+wheel), zoom;
- *   - within a gesture (`last` under WHEEL_GESTURE_MS ago): keep its intent, so one
- *     odd event in a two-finger scroll does not flip it to a zoom;
- *   - line or page deltas: a notched wheel, zoom;
- *   - any sideways movement: a trackpad (or Shift+wheel), pan;
- *   - with `wheelDeltaY`: a wheel notch is a multiple of 120, anything else pans;
- *   - otherwise (Firefox in pixel mode): whole, large steps zoom, small ones pan.
+ * Whether a wheel event zooms or pans. Scrolling zooms, from a mouse wheel or a
+ * trackpad alike, and so does a pinch (a wheel with ctrlKey). Only a mostly
+ * sideways scroll (a trackpad swipe, or Shift+wheel) pans. Within a gesture
+ * (`last` under WHEEL_GESTURE_MS ago) the intent holds, so a diagonal swipe
+ * does not flicker between the two; a pinch always zooms.
  */
 export function wheelIntent(
   e: WheelSample,
@@ -112,8 +105,23 @@ export function wheelIntent(
 ): WheelIntent {
   if (e.ctrlKey) return "zoom";
   if (last && now - last.at < WHEEL_GESTURE_MS) return last.intent;
-  if (e.deltaMode !== 0) return "zoom";
-  if (e.deltaX !== 0) return "pan";
-  if (e.wheelDeltaY) return e.wheelDeltaY % 120 === 0 ? "zoom" : "pan";
-  return Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50 ? "zoom" : "pan";
+  return Math.abs(e.deltaX) > Math.abs(e.deltaY) ? "pan" : "zoom";
+}
+
+/** A wheel event further than this from the previous one is a lone notch and gets at least MIN_NOTCH_ZOOM. */
+export const LONE_WHEEL_MS = 60;
+/** The smallest zoom step (as a log factor, about 6%) for a lone notch: macOS mice send only ~4px per notch. */
+export const MIN_NOTCH_ZOOM = 0.06;
+
+/**
+ * The zoom factor for a wheel event of `dy` pixels (positive scrolls down, zooms
+ * out). A pinch sends small deltas, so it scales harder. A lone event gets at
+ * least MIN_NOTCH_ZOOM so one mouse notch always shows; the dense stream of a
+ * trackpad scroll is left proportional so it stays smooth.
+ */
+export function wheelZoomFactor(dy: number, pinch: boolean, sincePrevMs: number): number {
+  if (dy === 0) return 1;
+  let step = Math.abs(dy) * (pinch ? 0.01 : 0.002);
+  if (!pinch && sincePrevMs > LONE_WHEEL_MS) step = Math.max(step, MIN_NOTCH_ZOOM);
+  return Math.exp(-Math.sign(dy) * step);
 }

@@ -6,8 +6,11 @@ import {
   MIN_ZOOM,
   moveFocus,
   reveal,
+  LONE_WHEEL_MS,
+  MIN_NOTCH_ZOOM,
   WHEEL_GESTURE_MS,
   wheelIntent,
+  wheelZoomFactor,
   zoomAt,
   type WheelSample,
 } from "../src/ui/lib/graph/nav.ts";
@@ -100,28 +103,48 @@ describe("view transforms", () => {
 });
 
 describe("wheelIntent", () => {
-  const w = (o: Partial<WheelSample>): WheelSample => ({ deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, ...o });
+  const w = (o: Partial<WheelSample>): WheelSample => ({ deltaX: 0, deltaY: 0, ctrlKey: false, ...o });
 
-  test("a mouse wheel zooms: line deltas, or 120-step legacy deltas", () => {
-    expect(wheelIntent(w({ deltaY: 3, deltaMode: 1 }), null, 0)).toBe("zoom");
-    expect(wheelIntent(w({ deltaY: 100, wheelDeltaY: -120 }), null, 0)).toBe("zoom");
-    expect(wheelIntent(w({ deltaY: 4, wheelDeltaY: -240 }), null, 0)).toBe("zoom");
+  test("scrolling zooms, from a mouse or a trackpad alike", () => {
+    expect(wheelIntent(w({ deltaY: 100 }), null, 0)).toBe("zoom");
+    expect(wheelIntent(w({ deltaY: 4.000244140625 }), null, 0)).toBe("zoom");
+    expect(wheelIntent(w({ deltaY: -2 }), null, 0)).toBe("zoom");
+    expect(wheelIntent(w({ deltaX: 1, deltaY: 3 }), null, 0)).toBe("zoom");
   });
 
   test("a pinch (ctrlKey) zooms, even inside a pan gesture", () => {
     expect(wheelIntent(w({ deltaY: 2.5, ctrlKey: true }), { intent: "pan", at: 0 }, 10)).toBe("zoom");
   });
 
-  test("a two-finger scroll pans: sideways movement, or small uneven deltas", () => {
-    expect(wheelIntent(w({ deltaX: 3, deltaY: 1 }), null, 0)).toBe("pan");
-    expect(wheelIntent(w({ deltaY: 7, wheelDeltaY: -21 }), null, 0)).toBe("pan");
-    expect(wheelIntent(w({ deltaY: 2.5 }), null, 0)).toBe("pan");
-    expect(wheelIntent(w({ deltaY: 100 }), null, 0)).toBe("zoom");
+  test("a mostly sideways scroll pans (trackpad swipe, Shift+wheel)", () => {
+    expect(wheelIntent(w({ deltaX: 6, deltaY: 1 }), null, 0)).toBe("pan");
+    expect(wheelIntent(w({ deltaX: -100 }), null, 0)).toBe("pan");
   });
 
   test("events within one gesture keep its intent; a pause starts a new one", () => {
-    const notch = w({ deltaY: 40, wheelDeltaY: -120 });
-    expect(wheelIntent(notch, { intent: "pan", at: 0 }, WHEEL_GESTURE_MS - 1)).toBe("pan");
-    expect(wheelIntent(notch, { intent: "pan", at: 0 }, WHEEL_GESTURE_MS)).toBe("zoom");
+    const down = w({ deltaY: 4 });
+    expect(wheelIntent(down, { intent: "pan", at: 0 }, WHEEL_GESTURE_MS - 1)).toBe("pan");
+    expect(wheelIntent(down, { intent: "pan", at: 0 }, WHEEL_GESTURE_MS)).toBe("zoom");
+  });
+});
+
+describe("wheelZoomFactor", () => {
+  test("scrolling down zooms out, up zooms in, no movement does nothing", () => {
+    expect(wheelZoomFactor(100, false, 1000)).toBeLessThan(1);
+    expect(wheelZoomFactor(-100, false, 1000)).toBeGreaterThan(1);
+    expect(wheelZoomFactor(0, false, 1000)).toBe(1);
+  });
+
+  test("a lone small notch (macOS mouse, ~4px) still gets a visible step", () => {
+    expect(wheelZoomFactor(4, false, LONE_WHEEL_MS + 1)).toBeCloseTo(Math.exp(-MIN_NOTCH_ZOOM));
+    expect(wheelZoomFactor(-4, false, 1000)).toBeCloseTo(Math.exp(MIN_NOTCH_ZOOM));
+  });
+
+  test("a dense trackpad stream stays proportional", () => {
+    expect(wheelZoomFactor(2, false, 16)).toBeCloseTo(Math.exp(-0.004));
+  });
+
+  test("a pinch scales harder and never gets the notch floor", () => {
+    expect(wheelZoomFactor(2, true, 1000)).toBeCloseTo(Math.exp(-0.02));
   });
 });
