@@ -274,11 +274,13 @@ describe("view and needs-attention bindings", () => {
       ["Space", "attention.open"],
       ["r", "attention.graph"],
       ["Escape", "attention.close"],
+      ["w", "attention.switch"],
     ];
     for (const [k, command] of want) expect(fire([k], "attention")).toBe(command);
     // The board keeps its own meaning for the same keys.
     expect(fire(["j"], "board")).toBe("focus.down");
     expect(fire(["j"], "tree")).toBe("tree.down");
+    expect(fire(["w"], "tree")).toBe("attention.switch");
   });
 
   test("in the tree, keys move, fold, open and graph tree rows", () => {

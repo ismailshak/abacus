@@ -30,6 +30,7 @@ const HINTS: Record<HintScope, readonly { commands: readonly string[]; label: st
     { commands: ["attention.down", "attention.up", "attention.left", "attention.right"], label: "move" },
     { commands: ["attention.open"], label: "open" },
     { commands: ["attention.graph"], label: "graph" },
+    { commands: ["attention.switch"], label: "tree" },
     { commands: ["attention.close"], label: "close" },
   ],
 };

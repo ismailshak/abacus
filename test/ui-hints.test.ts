@@ -16,6 +16,7 @@ describe("top bar hints", () => {
       { keys: ["j", "k", "h", "l"], label: "move" },
       { keys: ["↵"], label: "open" },
       { keys: ["r"], label: "graph" },
+      { keys: ["w"], label: "tree" },
       { keys: ["Esc"], label: "close" },
     ]);
   });

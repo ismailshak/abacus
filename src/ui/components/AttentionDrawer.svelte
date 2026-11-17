@@ -77,23 +77,24 @@
   const active = $derived(open && bigPicture.pane === "drawer");
 
   let rootEl = $state<HTMLElement>();
-  let barEl = $state<HTMLButtonElement>();
 
   function rowEl(f: DrawerFocus): HTMLElement | null {
     return rootEl?.querySelector<HTMLElement>(`[data-col="${f.col}"] [data-key="${CSS.escape(f.id)}"]`) ?? null;
   }
 
   /**
-   * Put DOM focus on the focused row, or on the bar when every column is empty. Unless `force`, only
+   * Put DOM focus on the focused row, or on the drawer itself when every column is empty (never the
+   * bar: it is a mouse handle, and the keyboard reaches the drawer through a and w). Unless `force`, only
    * when focus is already in the drawer or nowhere, so a refresh never pulls it out of a menu.
    */
   function syncDomFocus(force = false): void {
     if (!rootEl || !active || ui.openId !== null || ui.helpOpen) return;
     const current = document.activeElement;
     if (!force && current !== document.body && current !== null && !rootEl.contains(current)) return;
-    const el = (focus && rowEl(focus)) ?? barEl;
-    if (el && current !== el) el.focus({ preventScroll: true });
-    if (el !== barEl) el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const row = focus && rowEl(focus);
+    const el = row ?? rootEl;
+    if (current !== el) el.focus({ preventScroll: true });
+    if (row) row.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   $effect(() => {
@@ -107,6 +108,12 @@
     bigPicture.pane = "drawer";
     focus ??= firstFocus(cols);
     void tick().then(() => syncDomFocus(true));
+  }
+
+  /** Hand focus back to the tree and leave the drawer open. */
+  function toTree(): void {
+    bigPicture.pane = "tree";
+    treeFocus.to();
   }
 
   /** Close the drawer and hand focus back to the tree. */
@@ -142,6 +149,10 @@
         else enterDrawer();
       },
       "attention.close": () => closeDrawer(),
+      "attention.switch": () => {
+        if (active) toTree();
+        else enterDrawer();
+      },
       "attention.down": () => move(focus && moveInColumn(cols, focus, 1)),
       "attention.up": () => move(focus && moveInColumn(cols, focus, -1)),
       "attention.left": () => move(focus && moveAcross(cols, focus, -1)),
@@ -220,11 +231,18 @@
   });
 </script>
 
-<section class="attention" class:is-open={open} bind:this={rootEl} aria-label="Needs attention" {onfocusin}>
+<section
+  class="attention"
+  class:is-open={open}
+  bind:this={rootEl}
+  tabindex="-1"
+  aria-label="Needs attention"
+  {onfocusin}
+>
   <button
     class="bar"
     type="button"
-    bind:this={barEl}
+    tabindex="-1"
     aria-expanded={open}
     aria-controls="attention-columns"
     use:tooltip={{
@@ -295,8 +313,9 @@
   .bar:hover {
     color: var(--text);
   }
-  .bar:focus-visible {
-    outline-offset: -2px;
+  .attention:focus,
+  .bar:focus {
+    outline: none;
   }
   .chevron {
     flex: none;
