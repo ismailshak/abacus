@@ -9,7 +9,9 @@
   import { getApp } from "../../lib/context.ts";
   import { epicOf, shortTitle } from "../../lib/bead-info.ts";
   import { modalRequests } from "../../lib/modal.svelte.ts";
+  import { graphHook } from "../../lib/open-graph.ts";
   import { FIELD_LABELS, SECTIONS } from "../../lib/text-edit.ts";
+  import { tooltip } from "../../lib/tooltip.svelte.ts";
   import { closeBead } from "../../lib/ui.svelte.ts";
   import "./bead.css";
   import EditableText from "./EditableText.svelte";
@@ -29,6 +31,11 @@
 
   const isBead = (id: string) => store.beads.has(id);
   const epic = $derived(epicOf(bead, store.beads));
+  function showGraph(): void {
+    const id = bead.id;
+    closeBead();
+    graphHook.aroundBead(id);
+  }
   const sections = $derived(SECTIONS);
   /** Optional sections that are empty stay hidden behind an "add" button until asked for. */
   let shown = $state<Record<string, boolean>>({});
@@ -47,6 +54,12 @@
       <CopyId id={bead.id} />
       <span class="type"><TypeIcon type={bead.issue_type} />{bead.issue_type}</span>
       {#if epic}<span class="epic">in {shortTitle(epic.title)}</span>{/if}
+      <button
+        type="button"
+        class="graph btn"
+        onclick={showGraph}
+        use:tooltip={{ text: "Show the dependency graph around this bead", command: "card.graph" }}>Graph</button
+      >
       <button type="button" class="close btn" onclick={closeBead} aria-label="Close">Esc</button>
     </div>
 
@@ -109,8 +122,12 @@
     display: inline-flex;
     align-items: center;
   }
-  .close {
+  .graph {
     margin-left: auto;
+    height: 24px;
+    padding: 0 8px;
+  }
+  .close {
     height: 24px;
     padding: 0 8px;
     color: var(--text-subtle);

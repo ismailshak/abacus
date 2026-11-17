@@ -14,6 +14,7 @@
   import { registerCommands } from "../lib/keyboard.ts";
   import { scrollDelta } from "../lib/modal-scroll.ts";
   import { requestDelete, requestEdit } from "../lib/modal.svelte.ts";
+  import { graphHook } from "../lib/open-graph.ts";
   import { closeBead, focusedBeadId, openBead, ui } from "../lib/ui.svelte.ts";
   import BeadDetail from "./bead/BeadDetail.svelte";
 
@@ -63,6 +64,13 @@
         if (id === null || !store.beads.has(id)) return false;
         show(id);
         requestDelete(id);
+      },
+      // The graph around the bead shown, in place of the modal.
+      "card.graph": () => {
+        const id = ui.openId;
+        if (id === null || !store.beads.has(id)) return false;
+        closeBead();
+        graphHook.aroundBead(id);
       },
     }),
   );
