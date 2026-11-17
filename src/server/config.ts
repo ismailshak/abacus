@@ -1,6 +1,7 @@
 import Ajv, { type ErrorObject, type ValidateFunction } from "ajv";
 import configSchema from "../../schemas/config.schema.json";
 import themeSchema from "../../schemas/theme.schema.json";
+import { unknownPlaceholders } from "../shared/reminders.ts";
 import type { Config, Theme } from "../shared/types.ts";
 import { BUILTIN_THEMES } from "./builtin-themes.ts";
 import { DEFAULT_CONFIG } from "./defaults.ts";
@@ -121,6 +122,25 @@ function checkLinkRegexes(config: Config, label: string): void {
   if (bad.length > 0) throw new ConfigError(bad.join("\n"));
 }
 
+/** Reminder keys must be lane keys, and reminder text may only use known placeholders. Runs after the merge so custom lanes count. */
+function checkReminders(config: Config, label: string): void {
+  const laneKeys = config.board.lanes.map((l) => l.key);
+  const bad: string[] = [];
+  config.links.forEach((rule, i) => {
+    for (const [key, reminder] of Object.entries(rule.reminders ?? {})) {
+      const at = `links[${i}].reminders.${key}`;
+      if (!laneKeys.includes(key)) {
+        bad.push(`${label}: ${at} is not a lane key (lanes: ${laneKeys.join(", ")})`);
+      }
+      const unknown = unknownPlaceholders(reminder.text ?? "");
+      if (unknown.length > 0) {
+        bad.push(`${label}: ${at}.text has unknown placeholders: ${unknown.map((n) => `{${n}}`).join(", ")}`);
+      }
+    }
+  });
+  if (bad.length > 0) throw new ConfigError(bad.join("\n"));
+}
+
 async function loadUserConfig(runtime: Runtime, file: string, label: string): Promise<Record<string, unknown>> {
   const text = await runtime.readTextFile(file);
   if (text === null) return {};
@@ -186,6 +206,7 @@ export async function loadConfig(runtime: Runtime): Promise<Loaded> {
   const user = await loadUserConfig(runtime, file, tildify(file, home));
   const config = merge(DEFAULT_CONFIG, user) as Config;
   config.beadsDir = expandHome(config.beadsDir, home);
+  checkReminders(config, tildify(file, home));
   const { theme, dir } = await loadTheme(runtime, configDir, config.theme);
   const themeBundle = await compileTheme(runtime, theme, dir, config.colorScheme);
   return { config, theme, themeBundle, configDir };

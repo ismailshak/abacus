@@ -11,10 +11,12 @@ import type {
   Bead,
   BeadsResponse,
   Config,
+  Lane,
   Mutation,
   MutationResponse,
   ServerEvent,
 } from "../../shared/types.ts";
+import { laneIndexFor } from "./board.ts";
 import { BeadMirror, mutationContext, NO_BEADS } from "./sync.ts";
 
 export type Connection = "connecting" | "live" | "offline";
@@ -28,6 +30,8 @@ export interface StoreOptions {
   config: Config;
   /** Called once per failed mutation (after it has been undone locally). */
   onError?: (m: Mutation, error: ApiError) => void;
+  /** Called when a status change that moved a bead to another lane has been confirmed by the server (never on rollback). */
+  onLaneChange?: (bead: Bead, lane: Lane) => void;
 }
 
 export class BoardStore {
@@ -166,6 +170,7 @@ export class BoardStore {
       if (!opts.quiet) this.#opts.onError?.(m, local);
       return { ok: false, mutationId, error: local };
     }
+    const before = m.op === "status" ? this.beads.get(m.id) : undefined;
     this.#mirror.add(mutationId, m);
     this.#publish();
     this.saving++;
@@ -196,6 +201,13 @@ export class BoardStore {
       }, PENDING_GRACE_MS);
     }
     if (!res.ok && !opts.quiet) this.#opts.onError?.(m, res.error);
+    if (res.ok && m.op === "status" && before) {
+      const lanes = this.#opts.config.board.lanes;
+      const to = laneIndexFor(m.status, lanes);
+      const lane = lanes[to];
+      if (lane && to !== laneIndexFor(before.status, lanes))
+        this.#opts.onLaneChange?.(this.beads.get(m.id) ?? before, lane);
+    }
     return res;
   }
 }

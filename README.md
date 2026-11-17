@@ -51,6 +51,28 @@ Custom tokens are allowed. Token and palette names must match `[A-Za-z][A-Za-z0-
 
 Fonts go in the theme's `fonts` array. A string is an `@import` stylesheet URL. An object declares an `@font-face` with `family`, optional `weight`, `style` and `display`, and either `src` (an https URL) or `file` (a font file next to a theme in `~/.config/abacus/themes/`, served at `/theme-fonts/<file>`). `file` is for local themes only; a missing file logs a warning and the font stack falls back.
 
+## Link rules and reminders
+
+`links` in `config.json` turn a bead id or `external_ref` into a link to an item in another tracker (shown in the detail modal, opened with `gx` or `o`). Each rule has `from` (`id` or `external_ref`), `match` (a regex), `url` and optional `label` templates (`{1}`, `{2}` capture groups, `{1:upper}`, `{1:lower}`).
+
+A rule can also carry `reminders`, keyed by lane key (`board.lanes[].key`). abacus never writes to the other tracker; it only reminds you. When a bead matching the rule moves into a configured lane and the server has confirmed the change (drag, keyboard move, status select, claim or close; not a rolled-back one), a reminder appears naming the external item and the status it should move to, with a link. It stays until dismissed, in a stack at the bottom right of the board and as a banner under the links in that bead's modal. There is one reminder per bead (a newer move replaces it). A lane with no entry, such as Backlog, gets none. Dismissed state is kept in `localStorage` (key `abacus.reminders`), so reminders survive a reload; if storage is blocked they live in memory only.
+
+```json
+{
+  "from": "id",
+  "match": "^jx-([a-z]+)(\\d+)$",
+  "url": "https://tracker.example.com/browse/{1:upper}-{2}",
+  "label": "{1:upper}-{2}",
+  "reminders": {
+    "progress": { "status": "Doing" },
+    "review": { "status": "In review", "text": "{label} is in review: set it to {status}." },
+    "done": { "status": "Done" }
+  }
+}
+```
+
+`status` is required (the external tracker's status name). `text` is optional and defaults to `Move {label} to {status} in the tracker.` Placeholders: `{label}` or `{key}` (the link label), `{status}`, `{lane}` (the lane's name), `{id}` (the bead id) and `{0}` to `{9}` (regex groups, with `:upper` or `:lower`). Startup fails with a message naming the key if a reminder key is not a lane key, `status` is missing, or `text` uses an unknown placeholder.
+
 ## Data layer API
 
 The server loads every bead once (`bd list --all -n 0 --json` in `beadsDir`) and serves it from memory. Types are in `src/shared/types.ts`; pure validation and optimistic apply (reusable in the UI) are in `src/shared/mutations.ts`.

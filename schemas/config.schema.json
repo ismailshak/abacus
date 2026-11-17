@@ -81,7 +81,24 @@
             "type": "string",
             "description": "URL template; {1}, {2} are capture groups, {1:upper} upper-cases."
           },
-          "label": { "type": "string" }
+          "label": { "type": "string" },
+          "reminders": {
+            "type": "object",
+            "description": "Keyed by lane key (board.lanes[].key). When a matching bead moves into that lane, remind to move the external item to `status`.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status"],
+              "properties": {
+                "status": { "type": "string", "minLength": 1, "description": "Status name in the external tracker." },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Message template. Placeholders: {label} {key} {status} {lane} {id}, and {0}..{9} regex groups ({1:upper}, {1:lower})."
+                }
+              }
+            }
+          }
         }
       }
     }

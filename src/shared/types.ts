@@ -6,11 +6,21 @@ export interface Lane {
   sort: "priority" | "started" | "recent";
 }
 
+/** What to remind about when a bead matching a link rule moves into a lane. */
+export interface LinkReminder {
+  /** The status name in the external tracker the item should move to. */
+  status: string;
+  /** Message template (see src/shared/reminders.ts); defaults to a neutral sentence. */
+  text?: string;
+}
+
 export interface LinkRule {
   from: "id" | "external_ref";
   match: string;
   url: string;
   label?: string;
+  /** Per lane key (`board.lanes[].key`): remind to update the external item. A lane without an entry gets no reminder. */
+  reminders?: Record<string, LinkReminder>;
 }
 
 export interface Config {

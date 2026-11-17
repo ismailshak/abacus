@@ -137,6 +137,40 @@ describe("validation errors name the file and key", () => {
     expect(msg).toContain("links[0].match is not a valid regular expression");
   });
 
+  test("reminders: accepted, with lane keys from the merged lanes", async () => {
+    const link = {
+      from: "id",
+      match: "^x",
+      url: "u",
+      reminders: { done: { status: "Done", text: "{label} {1:upper}" } },
+    };
+    const { config } = await loadConfig(fakeRuntime({ [CFG]: JSON.stringify({ links: [link] }) }));
+    expect(config.links[0]?.reminders?.done?.status).toBe("Done");
+  });
+
+  test("reminders: missing status, unknown key and bad lane key name the key", async () => {
+    const rule = (reminders: unknown) => JSON.stringify({ links: [{ from: "id", match: "^x", url: "u", reminders }] });
+    expect(await failure(fakeRuntime({ [CFG]: rule({ done: { text: "t" } }) }))).toContain(
+      "links[0].reminders.done.status is required",
+    );
+    expect(await failure(fakeRuntime({ [CFG]: rule({ done: { status: "Done", bogus: 1 } }) }))).toContain(
+      "links[0].reminders.done.bogus is not a known key",
+    );
+    const lane = await failure(fakeRuntime({ [CFG]: rule({ shipped: { status: "Done" } }) }));
+    expect(lane).toContain("links[0].reminders.shipped is not a lane key (lanes: backlog, progress, review, done)");
+  });
+
+  test("reminders: unknown placeholder in text", async () => {
+    const link = {
+      from: "id",
+      match: "^x",
+      url: "u",
+      reminders: { done: { status: "Done", text: "{lable} {status}" } },
+    };
+    const msg = await failure(fakeRuntime({ [CFG]: JSON.stringify({ links: [link] }) }));
+    expect(msg).toContain("links[0].reminders.done.text has unknown placeholders: {lable}");
+  });
+
   test("theme file with a bad token type names the theme file", async () => {
     const rt = fakeRuntime({
       [CFG]: JSON.stringify({ theme: "mine" }),

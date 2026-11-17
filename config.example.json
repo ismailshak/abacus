@@ -66,7 +66,12 @@
       "from": "id",
       "match": "^jira-([a-z]+)(\\d+)$",
       "url": "https://jira.example.com/browse/{1:upper}-{2}",
-      "label": "{1:upper}-{2}"
+      "label": "{1:upper}-{2}",
+      "reminders": {
+        "progress": { "status": "Doing" },
+        "review": { "status": "In review", "text": "{label} ({id}) is in review: set it to {status} in the tracker." },
+        "done": { "status": "Done" }
+      }
     },
     {
       "from": "external_ref",

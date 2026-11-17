@@ -3,6 +3,7 @@
   import type { ApiError, Config, ConfigResponse, Mutation } from "../shared/types.ts";
   import Shell from "./components/Shell.svelte";
   import { BoardStore } from "./lib/store.svelte.ts";
+  import { remindLaneChange } from "./lib/reminders.svelte.ts";
   import { showToast } from "./lib/toasts.svelte.ts";
 
   type Boot =
@@ -28,7 +29,11 @@
       const res = await fetch("/api/config");
       if (!res.ok) throw new Error(`Could not load the config (HTTP ${res.status})`);
       const { config } = (await res.json()) as ConfigResponse;
-      const s: BoardStore = new BoardStore({ config, onError: (m, e) => reportError(s, m, e) });
+      const s: BoardStore = new BoardStore({
+        config,
+        onError: (m, e) => reportError(s, m, e),
+        onLaneChange: (b, lane) => remindLaneChange(b, lane, config.links),
+      });
       store = s;
       s.start();
       boot = { kind: "ready", store: s, config };

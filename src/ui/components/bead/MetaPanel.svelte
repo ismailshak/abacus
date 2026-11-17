@@ -15,6 +15,8 @@
   import { startDelete, UNDO_MS } from "../../lib/pending-delete.svelte.ts";
   import { closeBead } from "../../lib/ui.svelte.ts";
 
+  import ReminderBanner from "./ReminderBanner.svelte";
+
   interface Props {
     bead: Bead;
     actions: BeadActions;
@@ -217,6 +219,8 @@
       </dd>
     {/if}
   </dl>
+
+  <ReminderBanner beadId={bead.id} />
 
   <div class="actions">
     {#if closed}

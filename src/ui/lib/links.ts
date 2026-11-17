@@ -13,6 +13,8 @@ export interface ResolvedLink {
   label: string;
   /** The rule that produced it (lets callers carry extra per-rule settings). */
   rule: LinkRule;
+  /** The rule's regex match (index 0 is the whole match), for templates that reuse its groups. */
+  groups: readonly (string | undefined)[];
 }
 
 const compiled = new Map<string, RegExp | null>();
@@ -38,17 +40,23 @@ export function fillTemplate(template: string, match: readonly (string | undefin
   });
 }
 
+/** The link one rule produces for a bead, or null when the rule does not match. Invalid regexes never match. */
+export function matchRule(bead: Pick<Bead, "id" | "external_ref">, rule: LinkRule): ResolvedLink | null {
+  const source = rule.from === "id" ? bead.id : bead.external_ref;
+  if (!source) return null;
+  const m = regexFor(rule.match)?.exec(source);
+  if (!m) return null;
+  const url = fillTemplate(rule.url, m);
+  if (!url) return null;
+  return { url, label: fillTemplate(rule.label ?? "{0}", m), rule, groups: [...m] };
+}
+
 /** Every link the rules produce for a bead, in rule order, without duplicate URLs. Invalid regexes are skipped. */
 export function linksFor(bead: Pick<Bead, "id" | "external_ref">, rules: readonly LinkRule[]): ResolvedLink[] {
   const out: ResolvedLink[] = [];
   for (const rule of rules) {
-    const source = rule.from === "id" ? bead.id : bead.external_ref;
-    if (!source) continue;
-    const m = regexFor(rule.match)?.exec(source);
-    if (!m) continue;
-    const url = fillTemplate(rule.url, m);
-    if (!url || out.some((l) => l.url === url)) continue;
-    out.push({ url, label: fillTemplate(rule.label ?? "{0}", m), rule });
+    const link = matchRule(bead, rule);
+    if (link && !out.some((l) => l.url === link.url)) out.push(link);
   }
   return out;
 }
