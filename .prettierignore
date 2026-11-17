@@ -3,3 +3,4 @@ prototype/
 src/server/generated/
 bun.lock
 pnpm-lock.yaml
+.claude/

@@ -10,7 +10,7 @@ import ts from "typescript-eslint";
 const runtimeOnly = "Runtime-specific; only src/server/main.ts may use it. Add it to the Runtime interface.";
 
 export default ts.config(
-  { ignores: ["node_modules/", "dist/", "prototype/", "src/server/generated/"] },
+  { ignores: ["node_modules/", "dist/", "prototype/", "src/server/generated/", ".claude/"] },
   js.configs.recommended,
   ts.configs.recommended,
   svelte.configs.recommended,
