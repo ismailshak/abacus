@@ -23,7 +23,7 @@ import { daysBetween, fmtDay, localDay, startOfLocalDay } from "./dates.ts";
 
 export type AttentionKind = "overdue" | "dueSoon" | "waiting" | "stale";
 
-/** How a row's measure is coloured: "overdue" danger, "soon" normal text, "plain" muted. */
+/** How a row's measure is coloured: "overdue" danger, "soon" warning amber, "plain" muted. */
 export type MeasureTone = "overdue" | "soon" | "plain";
 
 export interface AttentionMeasure {
@@ -122,14 +122,14 @@ export const selectDueSoon: AttentionSelector = (input) =>
 const ACTIVE_STATUSES: ReadonlySet<string> = new Set(["in_progress", "review"]);
 
 /**
- * Not closed, not deferred beads idle for at least the threshold (calendar days since updated_at, so a bead
+ * Not closed, not deferred beads (epics excluded: their activity shows through their children) idle for at least the threshold (calendar days since updated_at, so a bead
  * exactly `staleActiveDays` or `staleOpenDays` old is in), longest idle first.
  */
 export const selectStale: AttentionSelector = ({ beads, byId, now, settings }) => {
   const today = startOfLocalDay(now);
   const out: { b: Bead; idle: number; day: Date }[] = [];
   for (const b of beads) {
-    if (b.status === "closed" || isDeferred(b, now)) continue;
+    if (b.status === "closed" || b.issue_type === "epic" || isDeferred(b, now)) continue;
     const day = localDay(b.updated_at);
     if (!day) continue;
     const idle = daysBetween(day, today);

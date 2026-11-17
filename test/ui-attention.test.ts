@@ -212,6 +212,14 @@ describe("selectStale", () => {
     expect(ids(selectStale(input(beads)))).toEqual(["w-30", "w-7"]);
   });
 
+  test("epics are excluded; their activity shows through their children", () => {
+    const beads = [
+      bead("w-epic", { issue_type: "epic", updated_at: nov(1, 9) }),
+      bead("w-task", { updated_at: new Date(2026, 8, 1, 9).toISOString() }),
+    ];
+    expect(ids(selectStale(input(beads)))).toEqual(["w-task"]);
+  });
+
   test("thresholds come from settings", () => {
     const beads = [
       bead("w-a", { status: "review", updated_at: nov(15, 12) }),
