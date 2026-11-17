@@ -64,11 +64,11 @@ describe("KeySequencer", () => {
   });
 
   test("new bindings extend the map, including longer sequences", () => {
-    const extra: Binding[] = [...BINDINGS, { seq: "d d", command: "card.delete", scopes: ["modal"] }];
+    const extra: Binding[] = [...BINDINGS, { seq: "x x", command: "card.extra", scopes: ["modal"] }];
     const s = new KeySequencer(extra);
-    expect(s.feed("d", "modal", 0)).toEqual({ kind: "pending" });
-    expect(s.feed("d", "modal", 10)).toMatchObject({ command: "card.delete" });
-    expect(s.feed("d", "board", 20)).toEqual({ kind: "none" });
+    expect(s.feed("x", "modal", 0)).toEqual({ kind: "pending" });
+    expect(s.feed("x", "modal", 10)).toMatchObject({ command: "card.extra" });
+    expect(s.feed("x", "board", 20)).toEqual({ kind: "none" });
   });
 });
 
@@ -92,5 +92,19 @@ describe("keymap", () => {
   test("help lists the priority keys as a range", () => {
     const card = helpGroups().find(([g]) => g === "Card")?.[1];
     expect(card?.find((r) => r.range)).toEqual({ label: "Set priority P0 to P4", seqs: ["0", "4"], range: true });
+  });
+});
+
+describe("bead modal bindings", () => {
+  test("e, dd and z work on the board and in the modal; o only in the modal", () => {
+    for (const scope of ["board", "modal"] as const) {
+      const s = new KeySequencer(BINDINGS);
+      expect(s.feed("e", scope, 0)).toMatchObject({ command: "card.edit" });
+      expect(s.feed("z", scope, 10)).toMatchObject({ command: "card.undo" });
+      expect(s.feed("d", scope, 20)).toEqual({ kind: "pending" });
+      expect(s.feed("d", scope, 30)).toMatchObject({ command: "card.delete" });
+    }
+    expect(new KeySequencer(BINDINGS).feed("o", "modal", 0)).toMatchObject({ command: "card.link" });
+    expect(new KeySequencer(BINDINGS).feed("o", "board", 0)).toEqual({ kind: "none" });
   });
 });

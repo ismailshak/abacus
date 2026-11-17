@@ -23,7 +23,7 @@ export const toasts = $state<{ current: Toast | null }>({ current: null });
 export function showToast(
   message: string,
   opts: { tone?: Toast["tone"]; action?: ToastAction; ms?: number } = {},
-): void {
+): number {
   clearTimeout(timer);
   const toast: Toast = {
     id: ++seq,
@@ -34,6 +34,12 @@ export function showToast(
   toasts.current = toast;
   const ms = opts.ms ?? (opts.action || toast.tone === "error" ? 6000 : 2600);
   timer = setTimeout(() => dismissToast(toast.id), ms);
+  return toast.id;
+}
+
+/** Change the text of the toast with this id in place (a countdown); does nothing once it is gone. */
+export function updateToast(id: number, message: string): void {
+  if (toasts.current?.id === id) toasts.current.message = message;
 }
 
 export function dismissToast(id?: number): void {

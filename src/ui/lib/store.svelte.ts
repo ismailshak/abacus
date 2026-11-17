@@ -124,6 +124,20 @@ export class BoardStore {
     }
   }
 
+  /**
+   * Show a change locally without sending it (the undo window before a
+   * delete). Returns a function that takes it back; call it after `mutate`
+   * has sent the real change, or to cancel.
+   */
+  hold(m: Mutation): () => void {
+    const id = `hold-${crypto.randomUUID()}`;
+    this.#mirror.add(id, m);
+    this.#publish();
+    return () => {
+      if (this.#mirror.drop(id)) this.#publish();
+    };
+  }
+
   /** Re-read everything over HTTP (used when the WebSocket is down). */
   async refetch(): Promise<void> {
     try {
@@ -142,13 +156,14 @@ export class BoardStore {
 
   /**
    * Apply a change at once and send it. Resolves with the server's answer.
-   * Failures are undone locally and reported through `onError`.
+   * Failures are undone locally and reported through `onError`, unless the
+   * caller passes `quiet` and presents the failure itself.
    */
-  async mutate(m: Mutation): Promise<MutationResponse> {
+  async mutate(m: Mutation, opts: { quiet?: boolean } = {}): Promise<MutationResponse> {
     const mutationId = crypto.randomUUID();
     const local = checkMutation(m, this.beads, this.ctx);
     if (local) {
-      this.#opts.onError?.(m, local);
+      if (!opts.quiet) this.#opts.onError?.(m, local);
       return { ok: false, mutationId, error: local };
     }
     this.#mirror.add(mutationId, m);
@@ -180,7 +195,7 @@ export class BoardStore {
         if (this.#mirror.drop(mutationId)) this.#publish();
       }, PENDING_GRACE_MS);
     }
-    if (!res.ok) this.#opts.onError?.(m, res.error);
+    if (!res.ok && !opts.quiet) this.#opts.onError?.(m, res.error);
     return res;
   }
 }

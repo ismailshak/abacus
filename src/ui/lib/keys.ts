@@ -28,6 +28,9 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "focus.last", group: "Move focus", label: "Last card in lane" },
   { command: "card.open", group: "Card", label: "Open bead" },
   { command: "card.link", group: "Card", label: "Open external link" },
+  { command: "card.edit", group: "Card", label: "Edit description" },
+  { command: "card.delete", group: "Card", label: "Delete bead (asks first)" },
+  { command: "card.undo", group: "Card", label: "Undo a delete" },
   { command: "card.moveLeft", group: "Card", label: "Move to previous lane" },
   { command: "card.moveRight", group: "Card", label: "Move to next lane" },
   { command: "card.priority", group: "Card", label: "Set priority P0 to P4" },
@@ -35,6 +38,7 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
 ];
 
 const BOARD: readonly KeyScope[] = ["board"];
+const MODAL: readonly KeyScope[] = ["modal"];
 const BOARD_MODAL: readonly KeyScope[] = ["board", "modal"];
 const ALL: readonly KeyScope[] = ["board", "modal", "help"];
 
@@ -54,6 +58,10 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "Enter", command: "card.open", scopes: BOARD },
   { seq: "Space", command: "card.open", scopes: BOARD },
   { seq: "g x", command: "card.link", scopes: BOARD_MODAL },
+  { seq: "o", command: "card.link", scopes: MODAL },
+  { seq: "e", command: "card.edit", scopes: BOARD_MODAL },
+  { seq: "d d", command: "card.delete", scopes: BOARD_MODAL },
+  { seq: "z", command: "card.undo", scopes: BOARD_MODAL },
   { seq: "H", command: "card.moveLeft", scopes: BOARD },
   { seq: "S-ArrowLeft", command: "card.moveLeft", scopes: BOARD },
   { seq: "L", command: "card.moveRight", scopes: BOARD },

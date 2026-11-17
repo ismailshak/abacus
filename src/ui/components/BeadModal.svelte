@@ -1,17 +1,26 @@
 <!--
-  PLACEHOLDER bead modal (id + title). w-ao8.6 replaces this file with the real detail
-  view. Contract: show the bead `ui.openId` names; close with closeBead() (Esc, backdrop
-  click). While it is open the key scope is "modal" (lib/keys.ts), so j/k/h/l/gg/G move
-  through cards and the modal follows; register modal-only commands with
-  registerCommands from lib/keyboard.ts.
+  The bead detail modal: shows the bead `ui.openId` names (see bead/BeadDetail.svelte) and
+  registers the modal's keyboard commands. While it is open the key scope is "modal"
+  (lib/keys.ts), so j/k/h/l/gg/G still move through cards and the modal follows.
+
+  Esc cancels an edit first (EditableText stops it), then a delete confirm, then closes.
+  The native <dialog> traps focus and puts it back on the card that opened it.
 -->
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { BeadActions } from "../lib/bead-actions.svelte.ts";
   import { getApp } from "../lib/context.ts";
-  import { closeBead, ui } from "../lib/ui.svelte.ts";
+  import { registerCommands } from "../lib/keyboard.ts";
+  import { requestDelete, requestEdit } from "../lib/modal.svelte.ts";
+  import { undoDelete } from "../lib/pending-delete.svelte.ts";
+  import { closeBead, openBead, ui } from "../lib/ui.svelte.ts";
+  import BeadDetail from "./bead/BeadDetail.svelte";
 
   const { store } = getApp();
+  const actions = new BeadActions(store);
   let dialog = $state<HTMLDialogElement>();
-  const bead = $derived(ui.openId === null ? undefined : store.index.byId.get(ui.openId));
+  let body = $state<HTMLDivElement>();
+  const bead = $derived(ui.openId === null ? undefined : store.beads.get(ui.openId));
 
   $effect(() => {
     if (!dialog) return;
@@ -19,27 +28,70 @@
     else if (ui.openId === null && dialog.open) dialog.close();
   });
 
+  /** The bead the keys act on: the one shown, else the focused card. */
+  const target = () => ui.openId ?? ui.focusId;
+
+  onMount(() =>
+    registerCommands({
+      "card.edit": () => {
+        const id = target();
+        if (id === null || !store.beads.has(id)) return false;
+        openBead(id);
+        requestEdit(id, "description");
+      },
+      "card.delete": () => {
+        const id = target();
+        if (id === null || !store.beads.has(id)) return false;
+        openBead(id);
+        requestDelete(id);
+      },
+      "card.undo": () => undoDelete(),
+    }),
+  );
+
+  function refocus(): void {
+    body?.focus({ preventScroll: true });
+  }
+
   function onclick(e: MouseEvent): void {
-    if (e.target === dialog) closeBead(); // backdrop
+    if (e.target === dialog) {
+      closeBead(); // backdrop
+      return;
+    }
+    const open = (e.target as HTMLElement).closest<HTMLElement>("[data-open]")?.dataset["open"];
+    if (open) openBead(open); // a bead reference in rendered text
+  }
+
+  /** Esc inside a field is handled there; this is Esc on the dialog itself. */
+  function oncancel(e: Event): void {
+    e.preventDefault();
+    closeBead();
   }
 </script>
 
-<dialog class="modal" bind:this={dialog} onclose={closeBead} {onclick} aria-labelledby="bead-modal-title">
+<dialog class="modal" bind:this={dialog} onclose={closeBead} {onclick} {oncancel} aria-labelledby="bead-modal-title">
   {#if ui.openId !== null}
-    <div class="inner">
-      <div class="top">
-        <span class="id">{ui.openId}</span>
-        <button type="button" class="close" onclick={closeBead} aria-label="Close">Esc</button>
+    {#if bead}
+      {#key bead.id}
+        <div class="body" bind:this={body} tabindex="-1">
+          <BeadDetail {bead} {actions} {refocus} />
+        </div>
+      {/key}
+    {:else}
+      <div class="gone">
+        <p id="bead-modal-title">{ui.openId} no longer exists.</p>
+        <button type="button" onclick={closeBead}>Close <kbd>Esc</kbd></button>
       </div>
-      <h2 id="bead-modal-title">{bead?.title ?? "This bead no longer exists."}</h2>
-    </div>
+    {/if}
   {/if}
 </dialog>
 
 <style>
   .modal {
-    width: min(640px, calc(100vw - 64px));
+    width: min(1040px, calc(100vw - 48px));
+    max-height: calc(100vh - 48px);
     padding: 0;
+    overflow: hidden;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--surface-overlay);
@@ -49,33 +101,19 @@
   .modal::backdrop {
     background: var(--scrim);
   }
-  .inner {
-    padding: 18px 24px 28px;
+  .body:focus {
+    outline: none;
   }
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    color: var(--text-subtle);
-    font-size: 12px;
-  }
-  .id {
-    font-family: var(--font-mono);
+  .gone {
+    padding: 28px;
     color: var(--text-muted);
   }
-  .close {
-    padding: 2px 8px;
+  .gone button {
+    padding: 4px 10px;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-control);
     background: none;
-    color: var(--text-subtle);
-    font-size: 12px;
+    color: var(--text);
     cursor: pointer;
-  }
-  h2 {
-    margin: 10px 0 0;
-    font-size: 21px;
-    line-height: 1.3;
-    font-weight: var(--strong-weight);
   }
 </style>
