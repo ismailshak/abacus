@@ -1,0 +1,96 @@
+import { describe, expect, test } from "bun:test";
+import { BINDINGS, helpGroups, KeySequencer, normalizeKey, type Binding } from "../src/ui/lib/keys.ts";
+
+const key = (
+  k: string,
+  mods: Partial<{ ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey: boolean }> = {},
+) => normalizeKey({ key: k, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, ...mods });
+
+describe("normalizeKey", () => {
+  test("printable keys keep their character; shift is already in it", () => {
+    expect(key("j")).toBe("j");
+    expect(key("G", { shiftKey: true })).toBe("G");
+    expect(key("?", { shiftKey: true })).toBe("?");
+    expect(key(" ")).toBe("Space");
+  });
+
+  test("named keys and modifiers get prefixes", () => {
+    expect(key("ArrowLeft", { shiftKey: true })).toBe("S-ArrowLeft");
+    expect(key("k", { ctrlKey: true })).toBe("C-k");
+    expect(key("Enter", { metaKey: true })).toBe("M-Enter");
+  });
+
+  test("bare modifiers are ignored", () => {
+    expect(key("Shift", { shiftKey: true })).toBeNull();
+    expect(key("Meta", { metaKey: true })).toBeNull();
+  });
+});
+
+describe("KeySequencer", () => {
+  test("single keys fire at once", () => {
+    const s = new KeySequencer();
+    expect(s.feed("j", "board", 0)).toEqual({ kind: "command", command: "focus.down", seq: "j" });
+    expect(s.feed("L", "board", 10)).toEqual({ kind: "command", command: "card.moveRight", seq: "L" });
+  });
+
+  test("g waits for the next key: gg and gx", () => {
+    const s = new KeySequencer();
+    expect(s.feed("g", "board", 0)).toEqual({ kind: "pending" });
+    expect(s.pending).toBe("g");
+    expect(s.feed("g", "board", 100)).toEqual({ kind: "command", command: "focus.first", seq: "g g" });
+    expect(s.feed("g", "board", 200)).toEqual({ kind: "pending" });
+    expect(s.feed("x", "board", 300)).toEqual({ kind: "command", command: "card.link", seq: "g x" });
+  });
+
+  test("a prefix times out", () => {
+    const s = new KeySequencer(BINDINGS, 900);
+    s.feed("g", "board", 0);
+    expect(s.feed("x", "board", 1000)).toEqual({ kind: "none" });
+  });
+
+  test("a key ending a dead prefix is tried on its own", () => {
+    const s = new KeySequencer();
+    s.feed("g", "board", 0);
+    expect(s.feed("j", "board", 50)).toEqual({ kind: "command", command: "focus.down", seq: "j" });
+    expect(s.pending).toBe("");
+  });
+
+  test("scopes limit bindings", () => {
+    const s = new KeySequencer();
+    expect(s.feed("Enter", "modal", 0)).toEqual({ kind: "none" });
+    expect(s.feed("j", "modal", 0)).toMatchObject({ command: "focus.down" });
+    expect(s.feed("j", "help", 0)).toEqual({ kind: "none" });
+    expect(s.feed("?", "help", 0)).toMatchObject({ command: "help.toggle" });
+  });
+
+  test("new bindings extend the map, including longer sequences", () => {
+    const extra: Binding[] = [...BINDINGS, { seq: "d d", command: "card.delete", scopes: ["modal"] }];
+    const s = new KeySequencer(extra);
+    expect(s.feed("d", "modal", 0)).toEqual({ kind: "pending" });
+    expect(s.feed("d", "modal", 10)).toMatchObject({ command: "card.delete" });
+    expect(s.feed("d", "board", 20)).toEqual({ kind: "none" });
+  });
+});
+
+describe("keymap", () => {
+  test("every drag has a keyboard equivalent", () => {
+    const commands = new Set(BINDINGS.filter((b) => b.scopes.includes("board")).map((b) => b.command));
+    expect(commands.has("card.moveLeft")).toBe(true);
+    expect(commands.has("card.moveRight")).toBe(true);
+  });
+
+  test("no sequence is bound twice in one scope", () => {
+    const seen = new Set<string>();
+    for (const b of BINDINGS)
+      for (const scope of b.scopes) {
+        const k = `${scope}:${b.seq}`;
+        expect(seen.has(k)).toBe(false);
+        seen.add(k);
+      }
+  });
+
+  test("help lists the priority keys as a range", () => {
+    const card = helpGroups().find(([g]) => g === "Card")?.[1];
+    expect(card?.find((r) => r.range)).toEqual({ label: "Set priority P0 to P4", seqs: ["0", "4"], range: true });
+  });
+});

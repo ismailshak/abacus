@@ -1,21 +1,125 @@
-:root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+/* Global base styles. Colours, fonts, radii, shadows and motion come only from var(--token);
+   the tokens are set by the theme (lib/theme.ts today, /theme.css later). Component styles
+   live in each component. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
 }
 
 body {
   margin: 0;
-  padding: 2rem;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-.status {
-  margin-top: 0.5rem;
+#app {
+  height: 100%;
 }
 
-.ok {
-  color: green;
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
 }
 
-.err {
-  color: crimson;
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 15px;
+  text-align: center;
+}
+
+.label {
+  font-family: var(--font-label);
+  font-size: var(--label-size);
+  font-weight: var(--label-weight);
+  letter-spacing: var(--label-tracking);
+  text-transform: var(--label-transform);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Priority colour as --p, for any element with data-p. */
+[data-p="0"] {
+  --p: var(--priority-0);
+}
+[data-p="1"] {
+  --p: var(--priority-1);
+}
+[data-p="2"] {
+  --p: var(--priority-2);
+}
+[data-p="3"] {
+  --p: var(--priority-3);
+}
+[data-p="4"] {
+  --p: var(--priority-4);
+}
+
+/* Density (config board.density). */
+.app {
+  --card-gap: 6px;
+  --card-pad: 13px 12px 12px;
+  --title-lines: 2;
+  --meta-gap: 9px;
+}
+.app[data-density="compact"] {
+  --card-gap: 3px;
+  --card-pad: 7px 10px;
+  --title-lines: 1;
+  --meta-gap: 5px;
+}
+
+/* While dragging a card. */
+.is-dragging,
+.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
 }

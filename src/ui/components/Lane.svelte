@@ -1,0 +1,180 @@
+<script lang="ts">
+  import type { LaneView } from "../lib/board.ts";
+  import Card from "./Card.svelte";
+
+  interface Props {
+    lv: LaneView;
+    now: number;
+    /** The board's one tabbable card. */
+    activeId: string | null;
+    /** The card being dragged, if any. */
+    dragId: string | null;
+    /** A drag is over this lane and would drop here. */
+    over: boolean;
+    /** Where the drop slot goes, with the dragged card's height. */
+    slot: { index: number; height: number } | null;
+    /** Text after the count, e.g. "last 7 days". */
+    note?: string;
+    /** The deferred toggle, shown on the lane that holds deferred beads. */
+    deferred?: { count: number; shown: boolean; toggle: () => void } | null;
+    empty: { title: string; text: string };
+  }
+
+  const { lv, now, activeId, dragId, over, slot, note, deferred = null, empty }: Props = $props();
+</script>
+
+{#snippet dropSlot()}
+  <div class="drop-slot" style:height="{slot?.height ?? 0}px" aria-hidden="true"></div>
+{/snippet}
+
+<section
+  class="lane"
+  class:is-drop-target={over}
+  data-lane={lv.lane.key}
+  style:--lane-color="var(--lane-{lv.lane.key}, var(--text-subtle))"
+  aria-label={lv.lane.name}
+>
+  <header class="lane-head">
+    <span class="lane-dot"></span>
+    <h2 class="label">{lv.lane.name}</h2>
+    <span class="lane-count">{lv.items.length}</span>
+    {#if deferred && (deferred.count > 0 || deferred.shown)}
+      <button
+        class="lane-chip"
+        type="button"
+        aria-pressed={deferred.shown}
+        title={deferred.shown ? "Hide deferred beads" : "Show deferred beads"}
+        onclick={deferred.toggle}
+      >
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+          <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" /><circle cx="8" cy="8" r="2" />
+          {#if !deferred.shown}<path d="M2.5 13.5 13.5 2.5" />{/if}
+        </svg>
+        Deferred <b>{deferred.count}</b>
+      </button>
+    {:else if note}
+      <span class="lane-note">{note}</span>
+    {/if}
+  </header>
+  <div class="lane-body">
+    {#each lv.items as bead, i (bead.id)}
+      {#if slot && slot.index === i}{@render dropSlot()}{/if}
+      <Card {bead} {now} tabindex={bead.id === activeId ? 0 : -1} dragging={bead.id === dragId} />
+    {/each}
+    {#if slot && slot.index >= lv.items.length}{@render dropSlot()}{/if}
+    {#if lv.items.length === 0 && !slot}
+      <div class="lane-empty"><strong>{empty.title}</strong>{empty.text}</div>
+    {/if}
+  </div>
+</section>
+
+<style>
+  .lane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--surface-sunken);
+    border-radius: var(--radius);
+    border-top: var(--lane-rule-width) solid var(--lane-color);
+    transition: box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .lane.is-drop-target {
+    box-shadow: inset 0 0 0 1px var(--accent-line);
+  }
+  .lane-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 9px 10px 7px 14px;
+  }
+  .lane-head h2 {
+    margin: 0;
+    color: var(--text);
+  }
+  .lane-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-dot);
+    background: var(--lane-color);
+    flex: none;
+  }
+  .lane-count {
+    color: var(--text-subtle);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .lane-note {
+    margin-left: auto;
+    padding-right: 4px;
+    color: var(--text-subtle);
+    font-size: 12px;
+  }
+  .lane-chip {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--surface-raised);
+    color: var(--text-muted);
+    font-size: 12px;
+    cursor: pointer;
+    transition:
+      border-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+  .lane-chip:hover {
+    border-color: var(--text-subtle);
+    color: var(--text);
+  }
+  .lane-chip b {
+    font-family: var(--font-mono);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+  .lane-chip svg {
+    width: 13px;
+    height: 13px;
+  }
+  .lane-chip[aria-pressed="false"] {
+    border-style: dashed;
+    background: none;
+  }
+  .lane-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--card-gap);
+    padding: 2px 8px 12px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  .lane-empty {
+    margin: 4px 0;
+    padding: 18px 14px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-card);
+    color: var(--text-subtle);
+    font-size: 13px;
+    text-align: center;
+  }
+  .lane-empty strong {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--text-muted);
+    font-weight: var(--strong-weight);
+  }
+  .drop-slot {
+    flex: none;
+    border: 1px dashed var(--accent-line);
+    border-radius: var(--radius-card);
+    background: var(--accent-subtle);
+  }
+</style>

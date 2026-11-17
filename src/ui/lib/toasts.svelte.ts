@@ -1,0 +1,44 @@
+/**
+ * One unobtrusive toast at a time, optionally with an action (Undo, Retry).
+ * Toasts.svelte renders it.
+ */
+
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
+export interface Toast {
+  id: number;
+  message: string;
+  tone: "info" | "error";
+  action?: ToastAction;
+}
+
+let seq = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+export const toasts = $state<{ current: Toast | null }>({ current: null });
+
+export function showToast(
+  message: string,
+  opts: { tone?: Toast["tone"]; action?: ToastAction; ms?: number } = {},
+): void {
+  clearTimeout(timer);
+  const toast: Toast = {
+    id: ++seq,
+    message,
+    tone: opts.tone ?? "info",
+    ...(opts.action ? { action: opts.action } : {}),
+  };
+  toasts.current = toast;
+  const ms = opts.ms ?? (opts.action || toast.tone === "error" ? 6000 : 2600);
+  timer = setTimeout(() => dismissToast(toast.id), ms);
+}
+
+export function dismissToast(id?: number): void {
+  if (id === undefined || toasts.current?.id === id) {
+    clearTimeout(timer);
+    toasts.current = null;
+  }
+}

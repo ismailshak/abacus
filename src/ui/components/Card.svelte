@@ -1,0 +1,227 @@
+<!--
+  One bead on the board. Functional v1; w-ao8.5 owns the visual design (epic colours,
+  final layout). Keep it presentational: the board delegates pointer, click and focus
+  handling by `data-id`, so the card needs no event props.
+-->
+<script lang="ts">
+  import type { Bead } from "../../shared/types.ts";
+  import { bucketTag, epicOf, shortTitle } from "../lib/bead-info.ts";
+  import { blockersOf, isDeferred } from "../lib/board.ts";
+  import { getApp } from "../lib/context.ts";
+  import { dueInfo } from "../lib/dates.ts";
+
+  interface Props {
+    bead: Bead;
+    /** ms since epoch (ticks once a minute). */
+    now: number;
+    /** 0 for the board's one tabbable card (roving tabindex), else -1. */
+    tabindex?: number;
+    /** The card is being dragged (this is the copy left in the lane). */
+    dragging?: boolean;
+    /** The floating copy under the pointer while dragging. */
+    ghost?: boolean;
+  }
+
+  const { bead, now, tabindex = -1, dragging = false, ghost = false }: Props = $props();
+  const { store, config } = getApp();
+
+  const epic = $derived(epicOf(bead, store.index.byId));
+  const blocked = $derived(blockersOf(bead, store.index.byId));
+  const deferred = $derived(isDeferred(bead, now));
+  const done = $derived(bead.status === "closed");
+  const bucket = $derived(config.board.showBuckets ? bucketTag(bead, config) : null);
+  const due = $derived(dueInfo(bead, { now, deferred, done }));
+  const priorityName = $derived(config.priorities[bead.priority] ?? `P${bead.priority}`);
+  const other = $derived(bead.assignee !== null && bead.assignee !== "" && bead.assignee !== config.me);
+  const blockedTitle = $derived(
+    blocked.by.length > 0 ? `Blocked by ${blocked.by.join(", ")}` : blocked.blocked ? "Blocked" : "",
+  );
+</script>
+
+<div
+  class="card"
+  class:is-drag-source={dragging}
+  class:is-ghost={ghost}
+  class:is-deferred={deferred}
+  data-id={ghost ? undefined : bead.id}
+  data-flip={ghost ? undefined : bead.id}
+  data-p={bead.priority}
+  role="button"
+  tabindex={ghost ? -1 : tabindex}
+  aria-hidden={ghost ? "true" : undefined}
+  aria-label="{bead.id}: {bead.title}"
+>
+  <div class="card-title">{bead.title}</div>
+  <div class="card-meta">
+    <span class="prio" title="P{bead.priority} · {priorityName}"><i></i>P{bead.priority}</span>
+    {#if blocked.blocked}
+      <span class="blocked" title={blockedTitle}>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <circle cx="8" cy="8" r="5.5" /><path d="M4.2 11.8 11.8 4.2" />
+        </svg>
+        <span class="sr-only">{blockedTitle}</span>
+      </span>
+    {/if}
+    {#if epic}
+      <span class="epic-tag" title={epic.title}>{shortTitle(epic.title)}</span>
+    {/if}
+    {#if bucket}
+      <span class="bucket" title={bucket.all.join(", ")}
+        >{bucket.name}{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</span
+      >
+    {/if}
+    {#if other}
+      <span class="who" title="Assigned to {bead.assignee}">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+          <circle cx="8" cy="5.5" r="2.6" /><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3" />
+        </svg>
+        <span class="sr-only">{bead.assignee}</span>
+      </span>
+    {/if}
+    {#if due}
+      <span class="card-due" data-tone={due.tone} title={due.title}>{due.text}</span>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .card {
+    position: relative;
+    flex: none;
+    padding: var(--card-pad);
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-raised);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    transition:
+      border-color var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out);
+  }
+  .card:hover {
+    border-color: var(--card-hover-border);
+  }
+  .card:focus {
+    outline: none;
+  }
+  .card:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .card.is-deferred {
+    opacity: 0.55;
+  }
+  .card.is-deferred:hover,
+  .card.is-deferred:focus-visible {
+    opacity: 1;
+  }
+  .card.is-drag-source {
+    opacity: 0.3;
+  }
+  .card.is-ghost {
+    border-color: var(--accent-line);
+    box-shadow: var(--shadow-drag);
+    opacity: 1;
+  }
+  .card-title {
+    color: var(--text);
+    font-weight: var(--title-weight);
+    font-size: 13.5px;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: var(--title-lines);
+    line-clamp: var(--title-lines);
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  .card-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: var(--meta-gap);
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text-subtle);
+  }
+  .prio {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .prio i {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-dot);
+    background: var(--p);
+  }
+  .blocked {
+    display: inline-flex;
+    flex: none;
+    color: var(--text-subtle);
+  }
+  .blocked svg,
+  .who svg {
+    width: 12px;
+    height: 12px;
+    flex: none;
+  }
+  .epic-tag {
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 19px;
+    padding: 0 7px;
+    border-radius: var(--radius-tag);
+    background: var(--epic-bg, var(--surface-sunken));
+    color: var(--epic-fg, var(--text-muted));
+    font-size: 11.5px;
+    font-weight: var(--title-weight);
+    line-height: 19px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bucket {
+    flex: none;
+    height: 19px;
+    padding: 0 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-tag);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    line-height: 17px;
+    white-space: nowrap;
+  }
+  .bucket b {
+    font-weight: inherit;
+    color: var(--text-subtle);
+    margin-left: 3px;
+  }
+  .who {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    color: var(--text-muted);
+  }
+  .card-due {
+    flex: none;
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .card-due[data-tone="soon"] {
+    color: var(--text-muted);
+  }
+  .card-due[data-tone="overdue"] {
+    color: var(--danger-text);
+  }
+</style>

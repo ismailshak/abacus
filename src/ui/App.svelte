@@ -1,45 +1,55 @@
 <script lang="ts">
-  import type { ApiError, BeadsResponse, ConfigResponse, HealthResponse } from "../shared/types.ts";
+  import { onMount } from "svelte";
+  import type { ApiError, Config, ConfigResponse, Mutation } from "../shared/types.ts";
+  import Shell from "./components/Shell.svelte";
+  import { BoardStore } from "./lib/store.svelte.ts";
+  import { applyTheme } from "./lib/theme.ts";
+  import { showToast } from "./lib/toasts.svelte.ts";
 
-  let health = $state<HealthResponse | null>(null);
-  let cfg = $state<ConfigResponse | null>(null);
-  let loadError = $state<string | null>(null);
-  let beads = $state<string>("loading...");
+  type Boot =
+    { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; store: BoardStore; config: Config };
 
-  async function getJson<T>(url: string): Promise<T> {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-    return (await res.json()) as T;
+  let boot = $state.raw<Boot>({ kind: "loading" });
+
+  /** Errors are undone already; say so quietly, and offer force where bd allows it. */
+  function reportError(store: BoardStore, m: Mutation, error: ApiError): void {
+    const forced: Mutation | null =
+      (error.code === "claimed" || error.code === "blocked") && (m.op === "status" || m.op === "assignee")
+        ? { ...m, force: true }
+        : null;
+    const action = forced
+      ? { label: error.code === "claimed" ? "Take over" : "Close anyway", run: () => void store.mutate(forced) }
+      : undefined;
+    showToast(`${m.id}: ${error.message}`, { tone: "error", ...(action ? { action } : {}) });
   }
 
-  $effect(() => {
-    Promise.all([getJson<HealthResponse>("/api/health"), getJson<ConfigResponse>("/api/config")])
-      .then(([h, c]) => {
-        health = h;
-        cfg = c;
-      })
-      .catch((e: unknown) => {
-        loadError = e instanceof Error ? e.message : String(e);
-      });
-    fetch("/api/beads")
-      .then(async (res) => {
-        const body = (await res.json()) as BeadsResponse | { error: ApiError };
-        beads = "beads" in body ? `${body.beads.length} loaded` : `unavailable (${body.error.message})`;
-      })
-      .catch((e: unknown) => {
-        beads = `unavailable (${e instanceof Error ? e.message : String(e)})`;
-      });
+  onMount(() => {
+    let store: BoardStore | undefined;
+    (async () => {
+      const res = await fetch("/api/config");
+      if (!res.ok) throw new Error(`Could not load the config (HTTP ${res.status})`);
+      const { config, theme } = (await res.json()) as ConfigResponse;
+      applyTheme(theme, config.colorScheme);
+      const s: BoardStore = new BoardStore({ config, onError: (m, e) => reportError(s, m, e) });
+      store = s;
+      s.start();
+      boot = { kind: "ready", store: s, config };
+    })().catch((e: unknown) => {
+      boot = { kind: "error", message: e instanceof Error ? e.message : String(e) };
+    });
+    return () => store?.stop();
   });
 </script>
 
-<h1>abacus</h1>
-
-{#if loadError}
-  <p class="status err">API unreachable: {loadError}</p>
-{:else if health && cfg}
-  <p class="status ok">API reachable (v{health.version})</p>
-  <p class="status">Theme: {cfg.theme.name}, beads dir: {cfg.config.beadsDir}</p>
-  <p class="status">Beads: {beads}</p>
-{:else}
-  <p class="status">Connecting...</p>
+{#if boot.kind === "ready"}
+  <Shell store={boot.store} config={boot.config} />
+{:else if boot.kind === "error"}
+  <p class="boot">{boot.message}</p>
 {/if}
+
+<style>
+  .boot {
+    margin: 2rem;
+    color: var(--danger-text);
+  }
+</style>

@@ -1,0 +1,162 @@
+/**
+ * The keymap and multi-key sequence parsing. Pure; the DOM side lives in
+ * keyboard.ts. To add a key, add a binding here and register a handler for its
+ * command with `registerCommands` (see keyboard.ts).
+ *
+ * Key names: the KeyboardEvent `key` for printable characters (so "G" already
+ * means Shift+g), "Space" for the space bar, and named keys ("Enter",
+ * "ArrowLeft") with modifier prefixes: "C-" Ctrl, "A-" Alt, "M-" Meta, and
+ * "S-" Shift (named keys only). A sequence is key names joined by spaces: "g x".
+ */
+
+/** Where a binding applies. "board": no dialog open. "modal": the bead modal is open. "help": the help dialog is open. */
+export type KeyScope = "board" | "modal" | "help";
+
+export interface Binding {
+  seq: string;
+  command: string;
+  scopes: readonly KeyScope[];
+}
+
+/** Help-dialog section and description per command, in display order. */
+export const COMMAND_HELP: readonly { command: string; group: string; label: string }[] = [
+  { command: "focus.down", group: "Move focus", label: "Next card in lane" },
+  { command: "focus.up", group: "Move focus", label: "Previous card in lane" },
+  { command: "focus.left", group: "Move focus", label: "Lane to the left" },
+  { command: "focus.right", group: "Move focus", label: "Lane to the right" },
+  { command: "focus.first", group: "Move focus", label: "First card in lane" },
+  { command: "focus.last", group: "Move focus", label: "Last card in lane" },
+  { command: "card.open", group: "Card", label: "Open bead" },
+  { command: "card.link", group: "Card", label: "Open external link" },
+  { command: "card.moveLeft", group: "Card", label: "Move to previous lane" },
+  { command: "card.moveRight", group: "Card", label: "Move to next lane" },
+  { command: "card.priority", group: "Card", label: "Set priority P0 to P4" },
+  { command: "help.toggle", group: "Other", label: "Show or hide this help" },
+];
+
+const BOARD: readonly KeyScope[] = ["board"];
+const BOARD_MODAL: readonly KeyScope[] = ["board", "modal"];
+const ALL: readonly KeyScope[] = ["board", "modal", "help"];
+
+export const BINDINGS: readonly Binding[] = [
+  { seq: "j", command: "focus.down", scopes: BOARD_MODAL },
+  { seq: "ArrowDown", command: "focus.down", scopes: BOARD },
+  { seq: "k", command: "focus.up", scopes: BOARD_MODAL },
+  { seq: "ArrowUp", command: "focus.up", scopes: BOARD },
+  { seq: "h", command: "focus.left", scopes: BOARD_MODAL },
+  { seq: "ArrowLeft", command: "focus.left", scopes: BOARD },
+  { seq: "l", command: "focus.right", scopes: BOARD_MODAL },
+  { seq: "ArrowRight", command: "focus.right", scopes: BOARD },
+  { seq: "g g", command: "focus.first", scopes: BOARD_MODAL },
+  { seq: "Home", command: "focus.first", scopes: BOARD },
+  { seq: "G", command: "focus.last", scopes: BOARD_MODAL },
+  { seq: "End", command: "focus.last", scopes: BOARD },
+  { seq: "Enter", command: "card.open", scopes: BOARD },
+  { seq: "Space", command: "card.open", scopes: BOARD },
+  { seq: "g x", command: "card.link", scopes: BOARD_MODAL },
+  { seq: "H", command: "card.moveLeft", scopes: BOARD },
+  { seq: "S-ArrowLeft", command: "card.moveLeft", scopes: BOARD },
+  { seq: "L", command: "card.moveRight", scopes: BOARD },
+  { seq: "S-ArrowRight", command: "card.moveRight", scopes: BOARD },
+  { seq: "0", command: "card.priority", scopes: BOARD_MODAL },
+  { seq: "1", command: "card.priority", scopes: BOARD_MODAL },
+  { seq: "2", command: "card.priority", scopes: BOARD_MODAL },
+  { seq: "3", command: "card.priority", scopes: BOARD_MODAL },
+  { seq: "4", command: "card.priority", scopes: BOARD_MODAL },
+  { seq: "?", command: "help.toggle", scopes: ALL },
+];
+
+/** Every sequence bound to a command, for the help dialog. */
+export function sequencesFor(command: string, bindings: readonly Binding[] = BINDINGS): string[] {
+  return bindings.filter((b) => b.command === command).map((b) => b.seq);
+}
+
+export interface HelpRow {
+  label: string;
+  /** Sequences bound to the command; for a range (priority) the first and last key. */
+  seqs: string[];
+  range: boolean;
+}
+
+/** The help dialog's sections, in COMMAND_HELP order. */
+export function helpGroups(bindings: readonly Binding[] = BINDINGS): [group: string, rows: HelpRow[]][] {
+  const out: [string, HelpRow[]][] = [];
+  for (const h of COMMAND_HELP) {
+    const all = sequencesFor(h.command, bindings);
+    if (all.length === 0) continue;
+    const range = h.command === "card.priority";
+    const row: HelpRow = { label: h.label, seqs: range ? [all[0] ?? "", all.at(-1) ?? ""] : all, range };
+    const group = out.find(([g]) => g === h.group);
+    if (group) group[1].push(row);
+    else out.push([h.group, [row]]);
+  }
+  return out;
+}
+
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn", "FnLock", "Hyper", "Super", "OS"]);
+
+export interface KeyLike {
+  key: string;
+  ctrlKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+}
+
+/** The key name for an event (see the module comment), or null for a bare modifier press. */
+export function normalizeKey(e: KeyLike): string | null {
+  if (MODIFIER_KEYS.has(e.key) || e.key === "Dead" || e.key === "Unidentified") return null;
+  const key = e.key === " " ? "Space" : e.key;
+  const named = key.length > 1;
+  return (
+    (e.ctrlKey ? "C-" : "") + (e.altKey ? "A-" : "") + (e.metaKey ? "M-" : "") + (named && e.shiftKey ? "S-" : "") + key
+  );
+}
+
+export type FeedResult = { kind: "command"; command: string; seq: string } | { kind: "pending" } | { kind: "none" };
+
+/**
+ * Turns single keys into commands, holding a prefix ("g") until the next key
+ * or until `timeoutMs` passes. An exact match fires at once; a key that ends
+ * a dead prefix is tried again on its own (so "g j" still moves down).
+ */
+export class KeySequencer {
+  #buffer: string[] = [];
+  #last = 0;
+
+  constructor(
+    private readonly bindings: readonly Binding[] = BINDINGS,
+    private readonly timeoutMs = 900,
+  ) {}
+
+  get pending(): string {
+    return this.#buffer.join(" ");
+  }
+
+  reset(): void {
+    this.#buffer = [];
+  }
+
+  feed(key: string, scope: KeyScope, now: number): FeedResult {
+    if (this.#buffer.length > 0 && now - this.#last > this.timeoutMs) this.#buffer = [];
+    this.#last = now;
+    const active = this.bindings.filter((b) => b.scopes.includes(scope));
+    const tryKeys = (keys: string[]): FeedResult => {
+      const seq = keys.join(" ");
+      const exact = active.find((b) => b.seq === seq);
+      if (exact) {
+        this.#buffer = [];
+        return { kind: "command", command: exact.command, seq };
+      }
+      if (active.some((b) => b.seq.startsWith(seq + " "))) {
+        this.#buffer = keys;
+        return { kind: "pending" };
+      }
+      this.#buffer = [];
+      return { kind: "none" };
+    };
+    if (this.#buffer.length === 0) return tryKeys([key]);
+    const r = tryKeys([...this.#buffer, key]);
+    return r.kind === "none" ? tryKeys([key]) : r;
+  }
+}

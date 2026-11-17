@@ -1,0 +1,200 @@
+/**
+ * Pure board logic: which beads are cards, which lane each sits in, and the
+ * order within a lane. No DOM, no Svelte; unit tested in test/ui-board.test.ts.
+ */
+import { openBlockers } from "../../shared/graph.ts";
+import { isoSeconds } from "../../shared/mutations.ts";
+import type { Bead, Config, Lane } from "../../shared/types.ts";
+import { DAY_MS } from "./dates.ts";
+
+export interface BoardOptions {
+  lanes: readonly Lane[];
+  doneWindowDays: number;
+  showEpics: boolean;
+  showDeferred: boolean;
+  /** ms since epoch; drives the Done window and defer dates. */
+  now: number;
+}
+
+export function boardOptions(config: Config, showDeferred: boolean, now: number): BoardOptions {
+  const { lanes, doneWindowDays, showEpics } = config.board;
+  return { lanes, doneWindowDays, showEpics, showDeferred, now };
+}
+
+export const isEpic = (b: Pick<Bead, "issue_type">): boolean => b.issue_type === "epic";
+
+/** Index of the lane showing a status: the first lane listing it, else the first lane. */
+export function laneIndexFor(status: string, lanes: readonly Lane[]): number {
+  const i = lanes.findIndex((l) => l.statuses.includes(status));
+  return i < 0 ? 0 : i;
+}
+
+/** The lane that holds closed beads (writes "closed"), or -1. Only it gets the Done window. */
+export function doneLaneIndex(lanes: readonly Lane[]): number {
+  const byWrite = lanes.findIndex((l) => l.write === "closed");
+  return byWrite >= 0 ? byWrite : lanes.findIndex((l) => l.statuses.includes("closed"));
+}
+
+/** Deferred: status "deferred", or a defer date still in the future. Closed beads never are. */
+export function isDeferred(b: Pick<Bead, "status" | "defer_until">, now: number): boolean {
+  if (b.status === "closed") return false;
+  if (b.status === "deferred") return true;
+  return b.defer_until !== null && Date.parse(b.defer_until) > now;
+}
+
+/** Closed within the last `days` days. */
+export function inDoneWindow(b: Pick<Bead, "closed_at">, days: number, now: number): boolean {
+  if (!b.closed_at) return false;
+  return now - Date.parse(b.closed_at) <= days * DAY_MS;
+}
+
+/** Blocked: status "blocked", or an open "blocks" dependency. Returns the open blocker ids (may be empty for status-only). */
+export function blockersOf(b: Bead, byId: ReadonlyMap<string, Bead>): { blocked: boolean; by: string[] } {
+  if (b.status === "closed") return { blocked: false, by: [] };
+  const by = openBlockers(b, byId);
+  return { blocked: by.length > 0 || b.status === "blocked", by };
+}
+
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Due date ascending, beads without one last. */
+const byDue = (a: Bead, b: Bead): number =>
+  a.due_at === b.due_at
+    ? 0
+    : a.due_at === null
+      ? 1
+      : b.due_at === null
+        ? -1
+        : Date.parse(a.due_at) - Date.parse(b.due_at);
+
+/**
+ * Comparator for a lane's `sort`:
+ * - recent: most recently closed first.
+ * - priority / started: deferred beads first (soonest defer date first), then
+ *   priority, then due date (none last), then oldest (created_at, or
+ *   started_at for "started").
+ */
+export function laneComparator(sort: Lane["sort"], now: number): (a: Bead, b: Bead) => number {
+  if (sort === "recent") return (a, b) => cmp(b.closed_at ?? "", a.closed_at ?? "") || cmp(a.id, b.id);
+  const since = (b: Bead) => (sort === "started" ? (b.started_at ?? b.created_at) : b.created_at);
+  return (a, b) => {
+    const da = isDeferred(a, now);
+    const db = isDeferred(b, now);
+    if (da !== db) return da ? -1 : 1;
+    if (da) {
+      const byDefer = cmp(a.defer_until ?? "", b.defer_until ?? "");
+      if (byDefer) return byDefer;
+    }
+    return a.priority - b.priority || byDue(a, b) || cmp(since(a), since(b)) || cmp(a.id, b.id);
+  };
+}
+
+export interface LaneView {
+  lane: Lane;
+  items: Bead[];
+}
+
+export interface BoardView {
+  lanes: LaneView[];
+  /** Deferred beads that would be cards, whether or not they are shown. */
+  deferredCount: number;
+  /** Index of the lane that carries the deferred toggle (the lane for status "deferred"). */
+  deferredLane: number;
+  doneLane: number;
+}
+
+/** Would this bead be a card at all (ignoring the deferred toggle)? */
+function eligible(b: Bead, opts: BoardOptions, done: number): boolean {
+  if (isEpic(b) && !opts.showEpics) return false;
+  if (laneIndexFor(b.status, opts.lanes) === done && !inDoneWindow(b, opts.doneWindowDays, opts.now)) return false;
+  return true;
+}
+
+export function buildBoard(beads: Iterable<Bead>, opts: BoardOptions): BoardView {
+  const done = doneLaneIndex(opts.lanes);
+  const lanes: LaneView[] = opts.lanes.map((lane) => ({ lane, items: [] }));
+  let deferredCount = 0;
+  for (const b of beads) {
+    if (!eligible(b, opts, done)) continue;
+    if (isDeferred(b, opts.now)) {
+      deferredCount++;
+      if (!opts.showDeferred) continue;
+    }
+    lanes[laneIndexFor(b.status, opts.lanes)]?.items.push(b);
+  }
+  for (const lv of lanes) lv.items.sort(laneComparator(lv.lane.sort, opts.now));
+  return { lanes, deferredCount, deferredLane: laneIndexFor("deferred", opts.lanes), doneLane: done };
+}
+
+/** The bead as it would look right after moving into `lane` (what the server's optimistic apply does to sort keys). */
+export function asMovedTo(b: Bead, lane: Lane, now: number): Bead {
+  const iso = isoSeconds(new Date(now));
+  const status = lane.write;
+  return {
+    ...b,
+    status,
+    closed_at: status === "closed" ? (b.status === "closed" ? b.closed_at : iso) : null,
+    started_at: status === "in_progress" ? (b.started_at ?? iso) : b.started_at,
+  };
+}
+
+/** Where a bead dropped into lane `to` would land, as an index into that lane's items. */
+export function dropIndex(view: BoardView, b: Bead, to: number, now: number): number {
+  const lv = view.lanes[to];
+  if (!lv) return 0;
+  const moved = asMovedTo(b, lv.lane, now);
+  const compare = laneComparator(lv.lane.sort, now);
+  const items = lv.items.filter((x) => x.id !== b.id);
+  const i = items.findIndex((x) => compare(moved, x) < 0);
+  return i < 0 ? items.length : i;
+}
+
+/** Locate a card: [lane index, item index], or null when it is not on the board. */
+export function findCard(view: BoardView, id: string | null): [number, number] | null {
+  if (id === null) return null;
+  for (let li = 0; li < view.lanes.length; li++) {
+    const ci = view.lanes[li]?.items.findIndex((b) => b.id === id) ?? -1;
+    if (ci >= 0) return [li, ci];
+  }
+  return null;
+}
+
+export type FocusMove = "down" | "up" | "first" | "last";
+
+/** The id to focus after a move within the current lane, or null when nothing changes. */
+export function moveWithinLane(view: BoardView, id: string | null, dir: FocusMove): string | null {
+  const at = findCard(view, id);
+  if (!at) return firstCard(view);
+  const items = view.lanes[at[0]]?.items ?? [];
+  const last = items.length - 1;
+  const ci =
+    dir === "down" ? Math.min(at[1] + 1, last) : dir === "up" ? Math.max(at[1] - 1, 0) : dir === "first" ? 0 : last;
+  return items[ci]?.id ?? null;
+}
+
+/** The nearest non-empty lane in direction `dir` (-1 or 1), or -1. */
+export function neighbourLane(view: BoardView, from: number, dir: -1 | 1): number {
+  for (let li = from + dir; li >= 0 && li < view.lanes.length; li += dir) {
+    if ((view.lanes[li]?.items.length ?? 0) > 0) return li;
+  }
+  return -1;
+}
+
+export function firstCard(view: BoardView): string | null {
+  for (const lv of view.lanes) if (lv.items[0]) return lv.items[0].id;
+  return null;
+}
+
+/**
+ * A replacement focus when the focused card left the board (closed out of the
+ * window, hidden, deleted): the card now at its old position in the same lane,
+ * else the lane's last card, else the first card anywhere.
+ */
+export function refocusAfter(view: BoardView, was: [number, number] | null): string | null {
+  if (was) {
+    const items = view.lanes[was[0]]?.items ?? [];
+    const pick = items[Math.min(was[1], items.length - 1)];
+    if (pick) return pick.id;
+  }
+  return firstCard(view);
+}
