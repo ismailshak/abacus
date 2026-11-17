@@ -7,9 +7,21 @@
  *
  * `focus` picks the node focused on open (default: the scope's bead).
  */
+import { readPref, writePref } from "../prefs.ts";
 import type { GraphScope } from "./model.ts";
 
 export const graph = $state<{ scope: GraphScope | null; focus: string | null }>({ scope: null, focus: null });
+
+const SHOW_CLOSED_KEY = "abacus.graph.showClosed";
+
+/** Whether the graph shows closed beads; its "Closed" toggle, remembered across sessions. Shown by default. */
+export const graphClosed = $state<{ shown: boolean }>({ shown: readPref(SHOW_CLOSED_KEY) !== false });
+
+/** Show (true) or hide (false) closed beads in the graph, and remember the choice. */
+export function setGraphShowClosed(shown: boolean): void {
+  graphClosed.shown = shown;
+  writePref(SHOW_CLOSED_KEY, shown);
+}
 
 export function openGraph(scope: GraphScope, focus?: string): void {
   graph.scope = scope;

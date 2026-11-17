@@ -9,7 +9,7 @@
 
   Keys (scope "graph", lib/keys.ts): hjkl/arrows move focus spatially, Enter opens the bead
   modal, c centres on the focused bead, e goes to its epic, u goes up a scope, f fits,
-  +/- zoom, 1/2 show one or two hops around a bead. Mouse: scrolling (wheel or trackpad) and a pinch zoom at the pointer; a sideways scroll,
+  +/- zoom, 1/2 show one or two hops around a bead, x shows or hides closed beads. Mouse: scrolling (wheel or trackpad) and a pinch zoom at the pointer; a sideways scroll,
   Shift+wheel, middle-button drag (or dragging the empty canvas) pan. With the bead modal open on top, hjkl keep moving through the graph.
 -->
 <script lang="ts">
@@ -17,7 +17,7 @@
   import { epicOf as epicBeadOf, shortTitle } from "../../lib/bead-info.ts";
   import { getApp } from "../../lib/context.ts";
   import { elkRunner } from "../../lib/graph/elk.ts";
-  import { closeGraph, graph, openGraph } from "../../lib/graph/graph.svelte.ts";
+  import { closeGraph, graph, graphClosed, openGraph, setGraphShowClosed } from "../../lib/graph/graph.svelte.ts";
   import { aroundCounts, aroundRoles, layoutFor, roleLabel } from "../../lib/graph/around.ts";
   import type { GraphLayout, Rect } from "../../lib/graph/layout.ts";
   import {
@@ -51,7 +51,7 @@
 
   const keyOf = (s: GraphScope | null) => (s ? `${s.kind}:${s.id}:${s.kind === "bead" ? (s.hops ?? 1) : ""}` : "");
 
-  const model = $derived(graph.scope ? buildGraph(graph.scope, store.index) : null);
+  const model = $derived(graph.scope ? buildGraph(graph.scope, store.index, { showClosed: graphClosed.shown }) : null);
   const root = $derived(model ? store.index.byId.get(model.root) : undefined);
   const up = $derived(model ? parentScope(model, store.index) : null);
   const upBead = $derived(up ? store.index.byId.get(up.id) : undefined);
@@ -177,6 +177,13 @@
     return true;
   }
 
+  /** Show or hide closed beads; the graph changes, so refit once it is laid out again. */
+  function toggleClosed(): boolean {
+    setGraphShowClosed(!graphClosed.shown);
+    shownKey = "";
+    return true;
+  }
+
   function toEpic(): boolean {
     const id = graph.focus;
     const epic = id === null ? null : epicOf(id, store.index);
@@ -205,6 +212,7 @@
       "graph.centre": centre,
       "graph.epic": toEpic,
       "graph.scopeUp": scopeUp,
+      "graph.toggleClosed": toggleClosed,
       "graph.fit": fit,
       "graph.hops1": () => setHops(1),
       "graph.hops2": () => setHops(2),
@@ -337,7 +345,12 @@
         <span class="title">{shortTitle(root.title)}</span>
         <span class="id">{root.id}</span>
       {/if}
-      {#if laidOut}<span class="count">{laidOut.nodes.length} beads</span>{/if}
+      {#if laidOut}
+        <span class="count">
+          {laidOut.nodes.length} beads{#if laidOut.hiddenClosed > 0}
+            · {laidOut.hiddenClosed} closed hidden{/if}
+        </span>
+      {/if}
       {#if aroundBead && counts.length > 0}
         <span class="count links">
           {#each counts as c (c)}<span>{c}</span>{/each}
@@ -363,6 +376,18 @@
           {/each}
         </div>
       {/if}
+      <button
+        type="button"
+        class="tool"
+        class:is-on={graphClosed.shown}
+        aria-pressed={graphClosed.shown}
+        onclick={toggleClosed}
+        use:tooltip={{
+          text: graphClosed.shown ? "Hide closed beads" : "Show closed beads",
+          command: "graph.toggleClosed",
+          placement: "bottom",
+        }}>Closed</button
+      >
       <button
         type="button"
         class="tool"
@@ -523,6 +548,7 @@
           <span><kbd>e</kbd> epic</span>
           <span><kbd>u</kbd> up</span>
           {#if hops !== null}<span><kbd>1</kbd><kbd>2</kbd> hops</span>{/if}
+          <span><kbd>x</kbd> closed</span>
           <span><kbd>?</kbd> all keys</span>
         </p>
       {/if}

@@ -49,6 +49,17 @@ export interface GraphModel {
   /** Root first, then breadth first by tree; ghosts last. */
   nodes: GraphNode[];
   edges: GraphEdge[];
+  /** Closed beads left out because closed beads are hidden (see GraphOptions), else 0. */
+  hiddenClosed: number;
+}
+
+export interface GraphOptions {
+  /**
+   * Show closed beads (default true). Hidden, closed beads and their edges drop out, except the
+   * scope's root, and in an epic a closed bead with a shown descendant (so the tree stays
+   * connected). Around a bead, a hidden bead is not walked through, so it reaches nothing further.
+   */
+  showClosed?: boolean;
 }
 
 function linkKind(type: string): Exclude<EdgeKind, "child"> {
@@ -84,13 +95,21 @@ function linksOf(id: string, index: GraphIndex): GraphEdge[] {
 /** Natural order for ids like w-ao8.2 and w-ao8.10. */
 export const compareIds = (a: string, b: string): number => a.localeCompare(b, undefined, { numeric: true });
 
-export function buildGraph(scope: GraphScope, index: GraphIndex): GraphModel | null {
+export function buildGraph(scope: GraphScope, index: GraphIndex, options: GraphOptions = {}): GraphModel | null {
   const root = index.byId.get(scope.id);
   if (!root) return null;
-  return scope.kind === "epic" ? epicGraph(scope, root, index) : beadGraph(scope, root, index);
+  const showClosed = options.showClosed ?? true;
+  const build = (show: boolean) =>
+    scope.kind === "epic" ? epicGraph(scope, root, index, show) : beadGraph(scope, root, index, show);
+  const model = build(showClosed);
+  if (!showClosed) {
+    const shown = new Set(model.nodes.map((n) => n.id));
+    model.hiddenClosed = build(true).nodes.filter((n) => !shown.has(n.id) && n.bead.status === "closed").length;
+  }
+  return model;
 }
 
-function epicGraph(scope: GraphScope, root: Bead, index: GraphIndex): GraphModel {
+function epicGraph(scope: GraphScope, root: Bead, index: GraphIndex, showClosed: boolean): GraphModel {
   const nodes: GraphNode[] = [{ id: root.id, bead: root, ghost: false, parent: null }];
   const members = new Set([root.id]);
   // Breadth first so a parent always precedes its children.
@@ -104,12 +123,27 @@ function epicGraph(scope: GraphScope, root: Bead, index: GraphIndex): GraphModel
       nodes.push({ id, bead, ghost: false, parent: parent.id });
     }
   }
+  if (!showClosed) {
+    // A closed bead stays only while something under it does; parents precede children, so walk backwards.
+    const keep = new Set([root.id]);
+    for (let i = nodes.length - 1; i > 0; i--) {
+      const n = nodes[i]!;
+      if (n.bead.status !== "closed" || keep.has(n.id)) {
+        keep.add(n.id);
+        if (n.parent) keep.add(n.parent);
+      }
+    }
+    for (let i = nodes.length - 1; i > 0; i--) if (!keep.has(nodes[i]!.id)) nodes.splice(i, 1);
+    members.clear();
+    for (const n of nodes) members.add(n.id);
+  }
   const edges = new Map<string, GraphEdge>();
   for (const n of nodes) if (n.parent) edges.set(`child:${n.id}`, childEdge(n.parent, n.id));
   const ghosts = new Set<string>();
   for (const id of members) {
     for (const e of linksOf(id, index)) {
       const other = e.from === id ? e.to : e.from;
+      if (!showClosed && !members.has(other) && index.byId.get(other)?.status === "closed") continue;
       if (!members.has(other)) ghosts.add(other);
       edges.set(e.id, e);
     }
@@ -117,14 +151,19 @@ function epicGraph(scope: GraphScope, root: Bead, index: GraphIndex): GraphModel
   for (const id of [...ghosts].sort(compareIds)) {
     nodes.push({ id, bead: index.byId.get(id)!, ghost: true, parent: null });
   }
-  return { scope, root: root.id, nodes, edges: [...edges.values()] };
+  return { scope, root: root.id, nodes, edges: [...edges.values()], hiddenClosed: 0 };
 }
 
 function childEdge(parent: string, child: string): GraphEdge {
   return { id: `child:${child}`, kind: "child", from: parent, to: child };
 }
 
-function beadGraph(scope: GraphScope & { kind: "bead" }, centre: Bead, index: GraphIndex): GraphModel {
+function beadGraph(
+  scope: GraphScope & { kind: "bead" },
+  centre: Bead,
+  index: GraphIndex,
+  showClosed: boolean,
+): GraphModel {
   const hops = scope.hops ?? 1;
   const dist = new Map([[centre.id, 0]]);
   // How each bead was reached, which decides the tree steps it may take next.
@@ -144,6 +183,7 @@ function beadGraph(scope: GraphScope & { kind: "bead" }, centre: Bead, index: Gr
       ];
       for (const [other, step] of around) {
         if (dist.has(other) || !index.byId.has(other)) continue;
+        if (!showClosed && index.byId.get(other)!.status === "closed") continue;
         dist.set(other, hop);
         how.set(other, step);
         next.push(other);
@@ -162,7 +202,7 @@ function beadGraph(scope: GraphScope & { kind: "bead" }, centre: Bead, index: Gr
     if (n.parent) edges.set(`child:${n.id}`, childEdge(n.parent, n.id));
     for (const e of linksOf(n.id, index)) if (dist.has(e.from) && dist.has(e.to)) edges.set(e.id, e);
   }
-  return { scope, root: centre.id, nodes, edges: [...edges.values()] };
+  return { scope, root: centre.id, nodes, edges: [...edges.values()], hiddenClosed: 0 };
 }
 
 /** Whether the bead has children, so centring on it gives a tree rather than a neighbourhood. */

@@ -159,3 +159,55 @@ describe("scope helpers", () => {
     expect(epicOf("a", loop)).toBeNull();
   });
 });
+
+describe("buildGraph: showClosed", () => {
+  const closed = { status: "closed" };
+  const beads = [
+    bead("e", { issue_type: "epic", ...closed }),
+    bead("e.1", { parent: "e", ...closed }), // closed leaf: hidden
+    bead("e.2", { parent: "e", ...closed }), // closed, but has an open child: kept
+    bead("e.2.1", { parent: "e.2" }),
+    bead("e.3", { parent: "e", ...closed, dependencies: [dep("g", "related")] }),
+    bead("g", { ...closed }), // closed ghost: hidden
+    bead("h", { dependencies: [dep("e.2.1", "blocks")] }), // open ghost
+  ];
+  const idx = index(...beads);
+  const scope = { kind: "epic", id: "e" } as const;
+
+  test("default shows everything", () => {
+    expect(ids(buildGraph(scope, idx))).toEqual(ids(buildGraph(scope, idx, { showClosed: true })));
+    expect(ids(buildGraph(scope, idx))).toContain("e.1");
+    expect(buildGraph(scope, idx)?.hiddenClosed).toBe(0);
+  });
+
+  test("hidden: root kept even when closed, closed leaves and closed ghosts dropped", () => {
+    const m = buildGraph(scope, idx, { showClosed: false });
+    expect(ids(m)).toEqual(["e", "e.2", "e.2.1", "h"]);
+    expect(edgeIds(m)).toEqual(["blocks:e.2.1>h", "child:e.2", "child:e.2.1"]);
+    expect(m?.hiddenClosed).toBe(3); // e.1, e.3, g
+  });
+
+  test("a closed bead with an open descendant stays so the tree stays connected", () => {
+    const m = buildGraph(scope, idx, { showClosed: false });
+    expect(m?.nodes.find((n) => n.id === "e.2.1")?.parent).toBe("e.2");
+  });
+
+  test("bead scope: a hidden closed bead is not walked through at 2 hops", () => {
+    const hood = index(
+      bead("c"),
+      bead("a", { ...closed, dependencies: [dep("c", "blocks")] }), // a blocked by c, closed
+      bead("b", { dependencies: [dep("a", "blocks")] }), // b blocked by a: only reachable through a
+      bead("d", { dependencies: [dep("c", "related")] }),
+    );
+    const bs = { kind: "bead", id: "c", hops: 2 } as const;
+    expect(ids(buildGraph(bs, hood))).toContain("b");
+    const m = buildGraph(bs, hood, { showClosed: false });
+    expect(ids(m)).toEqual(["c", "d"]);
+    expect(m?.hiddenClosed).toBe(1);
+  });
+
+  test("bead scope: the centre stays when closed", () => {
+    const m = buildGraph({ kind: "bead", id: "z" }, index(bead("z", closed), bead("y", closed)), { showClosed: false });
+    expect(ids(m)).toEqual(["z"]);
+  });
+});
