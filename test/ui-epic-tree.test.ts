@@ -1,0 +1,303 @@
+import { describe, expect, test } from "bun:test";
+import { indexGraph } from "../src/shared/graph.ts";
+import type { Bead } from "../src/shared/types.ts";
+import {
+  buildEpicTree,
+  bucketKey,
+  firstChild,
+  foldTarget,
+  foldableKeys,
+  looseKey,
+  moveInTree,
+  rollup,
+  rollupLines,
+  segmentOf,
+  visibleRow,
+  type EpicTreeView,
+  type TreeRow,
+} from "../src/ui/lib/epic-tree.ts";
+import { bead } from "./support/fakes.ts";
+
+const NOW = Date.parse("2026-11-17T12:00:00Z");
+const CONFIG = { buckets: { prefix: "b-", names: { "b-work": "Work", "b-kb": "Knowledge base" } } };
+
+const epic = (id: string, over: Partial<Bead> = {}) => bead(id, { issue_type: "epic", ...over });
+const task = (id: string, parent: string | null, over: Partial<Bead> = {}) => bead(id, { parent, labels: [], ...over });
+const blocks = (on: string) => [{ issue_id: "", depends_on_id: on, type: "blocks" as const }];
+
+function tree(beads: Bead[], over: { showClosed?: boolean; folds?: Record<string, boolean> } = {}): EpicTreeView {
+  return buildEpicTree(indexGraph(beads), CONFIG, {
+    now: NOW,
+    showClosed: over.showClosed ?? false,
+    folds: over.folds ?? {},
+  });
+}
+
+const show = (r: TreeRow): string =>
+  "  ".repeat(r.depth) + (r.kind === "bucket" ? `[${r.name}]` : r.kind === "loose" ? "(no epic)" : r.key);
+const shape = (view: EpicTreeView): string[] => view.visible.map(show);
+const epicRow = (view: EpicTreeView, id: string) => {
+  const r = view.byKey.get(id);
+  if (r?.kind !== "epic") throw new Error(`no epic row ${id}`);
+  return r;
+};
+
+describe("segments", () => {
+  test("each status lands in its segment; blocked and custom statuses count as open", () => {
+    expect(segmentOf(bead("a", { status: "closed" }), NOW)).toBe("closed");
+    expect(segmentOf(bead("a", { status: "review" }), NOW)).toBe("review");
+    expect(segmentOf(bead("a", { status: "in_progress" }), NOW)).toBe("progress");
+    expect(segmentOf(bead("a", { status: "deferred" }), NOW)).toBe("deferred");
+    expect(segmentOf(bead("a", { defer_until: "2026-12-01T00:00:00Z" }), NOW)).toBe("deferred");
+    expect(segmentOf(bead("a", { defer_until: "2026-11-01T00:00:00Z" }), NOW)).toBe("open");
+    expect(segmentOf(bead("a", { status: "blocked" }), NOW)).toBe("open");
+    expect(segmentOf(bead("a", { status: "triage" }), NOW)).toBe("open");
+  });
+});
+
+describe("roll-ups", () => {
+  test("an epic counts every non-epic descendant, through sub-epics", () => {
+    const view = tree([
+      epic("e"),
+      task("t1", "e", { status: "closed" }),
+      task("t2", "e", { status: "in_progress" }),
+      epic("s", { parent: "e" }),
+      task("t3", "s", { status: "review" }),
+      task("t3a", "t3", { status: "open" }),
+      task("t4", "s", { status: "deferred" }),
+    ]);
+    const e = epicRow(view, "e").rollup;
+    expect(e.total).toBe(5);
+    expect(e.done).toBe(1);
+    expect(e.counts).toEqual({ closed: 1, review: 1, progress: 1, open: 1, deferred: 1 });
+    expect(epicRow(view, "s").rollup.total).toBe(3);
+  });
+
+  test("blocked counts open blockers and status blocked, never closed beads", () => {
+    const view = tree([
+      epic("e"),
+      task("x", null),
+      task("a", "e", { dependencies: blocks("x") }),
+      task("b", "e", { status: "blocked" }),
+      task("c", "e", { status: "closed", dependencies: blocks("x") }),
+      task("d", "e", { dependencies: blocks("gone") }),
+    ]);
+    expect(epicRow(view, "e").rollup.blocked).toBe(2);
+  });
+
+  test("a closed blocker does not block", () => {
+    const view = tree([
+      epic("e"),
+      task("x", null, { status: "closed" }),
+      task("a", "e", { dependencies: blocks("x") }),
+    ]);
+    const r = epicRow(view, "e").rollup;
+    expect(r.blocked).toBe(0);
+    expect(r.next?.id).toBe("a");
+  });
+
+  test("an epic with no work rolls up to zero", () => {
+    const r = epicRow(tree([epic("e")]), "e").rollup;
+    expect(r).toMatchObject({ total: 0, done: 0, blocked: 0, ready: 0, next: null });
+  });
+});
+
+describe("next ready child", () => {
+  test("follows bd ready: open, not deferred, not blocked; by priority then oldest", () => {
+    const beads = [
+      epic("e"),
+      task("x", null),
+      task("busy", "e", { status: "in_progress", priority: 0 }),
+      task("held", "e", { priority: 0, dependencies: blocks("x") }),
+      task("later", "e", { priority: 0, defer_until: "2026-12-01T00:00:00Z" }),
+      task("parked", "e", { status: "deferred", priority: 0 }),
+      task("old", "e", { priority: 1, created_at: "2026-01-01T00:00:00Z" }),
+      task("young", "e", { priority: 1, created_at: "2026-06-01T00:00:00Z" }),
+      task("low", "e", { priority: 3, created_at: "2025-01-01T00:00:00Z" }),
+    ];
+    const r = rollup(
+      beads.filter((b) => b.parent === "e"),
+      indexGraph(beads).byId,
+      NOW,
+    );
+    expect(r.next?.id).toBe("old");
+    expect(r.ready).toBe(3);
+  });
+
+  test("reaches into sub-epics", () => {
+    const view = tree([epic("e"), epic("s", { parent: "e" }), task("deep", "s", { priority: 0 }), task("top", "e")]);
+    expect(epicRow(view, "e").rollup.next?.id).toBe("deep");
+  });
+});
+
+describe("tree shape", () => {
+  test("bucket, epic, sub-epic, then the bucket's No epic row; buckets by friendly name", () => {
+    const view = tree([
+      epic("w1", { labels: ["b-work"] }),
+      epic("w1s", { parent: "w1", labels: [] }),
+      epic("k1", { labels: ["b-kb"] }),
+      task("loose", null, { labels: ["b-work"] }),
+    ]);
+    expect(shape(view)).toEqual(["[Knowledge base]", "  k1", "[Work]", "  w1", "    w1s", "  (no epic)"]);
+  });
+
+  test("an epic without a bucket label takes its ancestor's; none at all goes last", () => {
+    const view = tree([
+      bead("holder", { labels: ["b-kb"], status: "closed" }),
+      epic("e", { parent: "holder", labels: [] }),
+      epic("orphan", { labels: [] }),
+      epic("w", { labels: ["b-work"] }),
+    ]);
+    expect(shape(view)).toEqual(["[Knowledge base]", "  e", "[Work]", "  w", "[No bucket]", "  orphan"]);
+  });
+
+  test("epics sort by priority, then age", () => {
+    const view = tree([
+      epic("b", { priority: 2, created_at: "2026-02-01T00:00:00Z" }),
+      epic("a", { priority: 2, created_at: "2026-03-01T00:00:00Z" }),
+      epic("c", { priority: 1 }),
+    ]);
+    expect(shape(view)).toEqual(["[Work]", "  c", "  b", "  a"]);
+  });
+
+  test("a bucket row counts its epics, sub-epics included", () => {
+    const view = tree([epic("e"), epic("s", { parent: "e" }), epic("f")]);
+    const b = view.byKey.get(bucketKey("b-work"));
+    expect(b?.kind === "bucket" && b.epics).toBe(3);
+  });
+});
+
+describe("the No epic row", () => {
+  test("counts open work with no epic above it, in its bucket", () => {
+    const view = tree([
+      epic("e"),
+      task("under", "e", { labels: ["b-work"] }),
+      task("a", null, { labels: ["b-work"], status: "in_progress" }),
+      task("b", null, { labels: ["b-work"] }),
+      task("sub", "b"),
+      task("done", null, { labels: ["b-work"], status: "closed" }),
+      task("kb", null, { labels: ["b-kb"] }),
+    ]);
+    const row = view.byKey.get(looseKey("b-work"));
+    expect(row?.kind).toBe("loose");
+    if (row?.kind !== "loose") return;
+    expect(row.rollup.total).toBe(3);
+    expect(row.rollup.done).toBe(0);
+    expect(row.rollup.counts.progress).toBe(1);
+    expect(row.rollup.next?.id).toBe("b");
+    expect(view.byKey.get(looseKey("b-kb"))?.kind).toBe("loose");
+  });
+
+  test("is left out when a bucket has no loose open work", () => {
+    const view = tree([epic("e"), task("t", "e"), task("old", null, { labels: ["b-work"], status: "closed" })]);
+    expect(view.byKey.has(looseKey("b-work"))).toBe(false);
+    expect(shape(view)).toEqual(["[Work]", "  e"]);
+  });
+
+  test("a bucket with only loose work still shows", () => {
+    expect(shape(tree([task("t", null, { labels: ["b-kb"] })]))).toEqual(["[Knowledge base]", "  (no epic)"]);
+  });
+});
+
+describe("closed epics", () => {
+  const beads = [
+    epic("open"),
+    epic("shut", { status: "closed" }),
+    epic("shutKid", { parent: "shut", labels: [] }),
+    epic("doneSub", { parent: "open", status: "closed", labels: [] }),
+  ];
+
+  test("are hidden by default, and counted", () => {
+    const view = tree(beads);
+    expect(shape(view)).toEqual(["[Work]", "  open", "  shutKid"]);
+    expect(view.hiddenClosed).toBe(2);
+  });
+
+  test("show when asked, after the open ones", () => {
+    const view = tree(beads, { showClosed: true });
+    expect(shape(view)).toEqual(["[Work]", "  open", "    doneSub", "  shut", "    shutKid"]);
+    expect(view.hiddenClosed).toBe(0);
+  });
+});
+
+describe("folding and moving", () => {
+  const beads = [
+    epic("e", { priority: 1 }),
+    epic("s", { parent: "e" }),
+    epic("f", { priority: 2 }),
+    task("t", null, { labels: ["b-kb"] }),
+  ];
+
+  test("a folded row hides everything under it; leaf epics cannot fold", () => {
+    expect(shape(tree(beads, { folds: { e: true } }))).toEqual([
+      "[Knowledge base]",
+      "  (no epic)",
+      "[Work]",
+      "  e",
+      "  f",
+    ]);
+    expect(shape(tree(beads, { folds: { [bucketKey("b-work")]: true } }))).toEqual([
+      "[Knowledge base]",
+      "  (no epic)",
+      "[Work]",
+    ]);
+    const leaf = tree(beads, { folds: { f: true } });
+    expect(leaf.byKey.get("f")?.folded).toBe(false);
+    expect(foldableKeys(leaf)).toEqual([bucketKey("b-kb"), bucketKey("b-work"), "e"]);
+  });
+
+  test("moves clamp at the ends; an unknown row starts at the top", () => {
+    const view = tree(beads);
+    expect(moveInTree(view, "s", "down")).toBe("f");
+    expect(moveInTree(view, "f", "down")).toBe("f");
+    expect(moveInTree(view, bucketKey("b-kb"), "up")).toBe(bucketKey("b-kb"));
+    expect(moveInTree(view, "gone", "down")).toBe(bucketKey("b-kb"));
+    expect(moveInTree(view, "e", "last")).toBe("f");
+    expect(moveInTree(tree([]), null, "down")).toBeNull();
+  });
+
+  test("a fold key acts on the row, or on the row holding a leaf", () => {
+    const view = tree(beads);
+    expect(foldTarget(view, "e")?.key).toBe("e");
+    expect(foldTarget(view, "s")?.key).toBe("e");
+    expect(foldTarget(view, looseKey("b-kb"))?.key).toBe(bucketKey("b-kb"));
+    expect(foldTarget(view, "gone")).toBeNull();
+  });
+
+  test("a hidden row hands focus to its nearest shown ancestor", () => {
+    const view = tree(beads, { folds: { [bucketKey("b-work")]: true } });
+    expect(visibleRow(view, "s")).toBe(bucketKey("b-work"));
+    expect(visibleRow(view, "gone")).toBe(bucketKey("b-kb"));
+  });
+
+  test("firstChild finds the first shown row under a row", () => {
+    expect(firstChild(tree(beads), "e")).toBe("s");
+    expect(firstChild(tree(beads), "f")).toBeNull();
+    expect(firstChild(tree(beads, { folds: { e: true } }), "e")).toBeNull();
+  });
+});
+
+describe("tooltip lines", () => {
+  test("spell out the breakdown, blocked and ready", () => {
+    const view = tree([
+      epic("e"),
+      task("x", null),
+      task("a", "e", { status: "closed" }),
+      task("b", "e", { status: "review" }),
+      task("c", "e", { dependencies: blocks("x") }),
+      task("d", "e"),
+    ]);
+    expect(rollupLines(epicRow(view, "e").rollup)).toEqual(["1 of 4 done; 1 in review, 2 open", "1 blocked, 1 ready"]);
+  });
+
+  test("open-only and empty variants", () => {
+    const view = tree([
+      task("a", null, { labels: ["b-work"] }),
+      task("b", null, { labels: ["b-work"], status: "in_progress" }),
+    ]);
+    const row = view.byKey.get(looseKey("b-work"));
+    if (row?.kind !== "loose") throw new Error("no loose row");
+    expect(rollupLines(row.rollup, { openOnly: true })).toEqual(["2 open beads: 1 in progress, 1 open", "1 ready"]);
+    expect(rollupLines(epicRow(tree([epic("e")]), "e").rollup)).toEqual(["No work yet"]);
+  });
+});

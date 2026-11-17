@@ -15,3 +15,15 @@ export function setFolds(groups: readonly string[], folded: boolean): void {
   foldState.overrides = withFolds(foldState.overrides, groups, folded);
   writePref(STORE_KEY, foldState.overrides);
 }
+
+const TREE_KEY = "abacus.treeFolds";
+
+/** The epic tree's fold overrides, by row key (lib/epic-tree.ts), kept apart from the board's. */
+export const treeFoldState = $state<{ overrides: FoldOverrides }>({ overrides: parseFolds(readPref(TREE_KEY)) });
+
+/** Fold (true) or open (false) tree rows, and remember the choice. */
+export function setTreeFolds(keys: readonly string[], folded: boolean): void {
+  if (keys.length === 0) return;
+  treeFoldState.overrides = withFolds(treeFoldState.overrides, keys, folded);
+  writePref(TREE_KEY, treeFoldState.overrides);
+}

@@ -278,7 +278,31 @@ describe("view and needs-attention bindings", () => {
     for (const [k, command] of want) expect(fire([k], "attention")).toBe(command);
     // The board keeps its own meaning for the same keys.
     expect(fire(["j"], "board")).toBe("focus.down");
-    expect(fire(["j"], "tree")).toBe("none");
+    expect(fire(["j"], "tree")).toBe("tree.down");
+  });
+
+  test("in the tree, keys move, fold, open and graph tree rows", () => {
+    const want: [string[], string][] = [
+      [["j"], "tree.down"],
+      [["ArrowUp"], "tree.up"],
+      [["g", "g"], "tree.first"],
+      [["G"], "tree.last"],
+      [["h"], "tree.collapse"],
+      [["ArrowRight"], "tree.expand"],
+      [["Enter"], "tree.open"],
+      [["n"], "tree.openNext"],
+      [["r"], "tree.graph"],
+      [["z", "a"], "tree.foldToggle"],
+      [["z", "o"], "tree.foldOpen"],
+      [["z", "c"], "tree.foldClose"],
+      [["z", "R"], "tree.foldOpenAll"],
+      [["z", "M"], "tree.foldCloseAll"],
+      [["a"], "attention.toggle"],
+    ];
+    for (const [keys, command] of want) expect(fire(keys, "tree")).toBe(command);
+    // The tree's keys stay out of the drawer and the board.
+    expect(fire(["z", "a"], "board")).toBe("fold.toggle");
+    expect(fire(["j"], "attention")).toBe("attention.down");
   });
 
   test("help, tooltip and theme keys work in the Big Picture too", () => {

@@ -19,7 +19,13 @@ const HINTS: Record<HintScope, readonly { commands: readonly string[]; label: st
     { commands: ["card.moveLeft", "card.moveRight"], label: "change lane" },
     { commands: ["card.open"], label: "open" },
   ],
-  tree: [{ commands: ["attention.toggle"], label: "needs attention" }],
+  tree: [
+    { commands: ["tree.down", "tree.up"], label: "move" },
+    { commands: ["tree.open"], label: "open" },
+    { commands: ["tree.foldToggle"], label: "fold" },
+    { commands: ["tree.graph"], label: "graph" },
+    { commands: ["attention.toggle"], label: "needs attention" },
+  ],
   attention: [
     { commands: ["attention.down", "attention.up", "attention.left", "attention.right"], label: "move" },
     { commands: ["attention.open"], label: "open" },

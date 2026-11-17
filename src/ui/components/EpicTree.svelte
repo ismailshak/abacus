@@ -1,39 +1,353 @@
 <!--
-  The Big Picture's main area: open epics as a tree. A placeholder for now; w-l71.3 builds the tree here.
+  The Big Picture's main area: buckets, their epics and sub-epics as a tree, one line per epic, laid
+  out as a table: progress by child status, done/total, due date, the next ready bead and the blocked
+  count. The data comes from lib/epic-tree.ts; this component renders it and handles keys and clicks.
 
-  What the tree inherits from this shell:
   - It sits in BigPicture's tree pane, which scrolls on its own above the drawer and sets
-    bigPicture.pane = "tree" when anything inside it takes focus.
-  - Its keys run in the "tree" scope (lib/keys.ts); `a` there already opens the needs-attention drawer.
-  - It sets treeFocus.to (lib/view.svelte.ts) while mounted, so the drawer can hand focus back to the
-    row that had it. This placeholder focuses the region itself.
+    bigPicture.pane = "tree" when anything inside it takes focus. Its keys run in the "tree" scope.
+  - Focus is roving, like the board and the drawer: `focusKey` is the logical row, the row with it has
+    tabindex 0, and clicks are delegated. treeFocus.to (lib/view.svelte.ts) lets the drawer hand focus
+    back to that row.
+  - Fold state is kept per browser (treeFoldState in lib/folds.svelte.ts).
 -->
 <script lang="ts">
+  import { tick, untrack } from "svelte";
+  import { shortTitle } from "../lib/bead-info.ts";
+  import { laneIndexFor } from "../lib/board.ts";
   import { getApp } from "../lib/context.ts";
-  import { treeFocus } from "../lib/view.svelte.ts";
+  import { dueInfo } from "../lib/dates.ts";
+  import { epicStyle } from "../lib/epic.svelte.ts";
+  import {
+    SEGMENTS,
+    SEGMENT_WORDS,
+    buildEpicTree,
+    firstChild,
+    foldTarget,
+    foldableKeys,
+    moveInTree,
+    rollupLines,
+    visibleRow,
+    type Rollup,
+    type Segment,
+    type TreeMove,
+    type TreeRow,
+  } from "../lib/epic-tree.ts";
+  import { setTreeFolds, treeFoldState } from "../lib/folds.svelte.ts";
+  import { registerCommands } from "../lib/keyboard.ts";
+  import { graphHook } from "../lib/open-graph.ts";
+  import { tooltip } from "../lib/tooltip.svelte.ts";
+  import { ui } from "../lib/ui.svelte.ts";
+  import { bigPicture, treeFocus } from "../lib/view.svelte.ts";
+  import TypeIcon from "./TypeIcon.svelte";
 
-  const { store } = getApp();
+  const { store, config } = getApp();
 
-  let el = $state<HTMLElement>();
+  let now = $state(Date.now());
+  $effect(() => {
+    const t = setInterval(() => (now = Date.now()), 60_000);
+    return () => clearInterval(t);
+  });
 
-  const openEpics = $derived.by(() => {
-    let n = 0;
-    for (const b of store.beads.values()) if (b.issue_type === "epic" && b.status !== "closed") n++;
-    return n;
+  let showClosed = $state(false);
+  const view = $derived(buildEpicTree(store.index, config, { now, showClosed, folds: treeFoldState.overrides }));
+  const epicCount = $derived(view.rows.reduce((n, r) => n + (r.kind === "epic" ? 1 : 0), 0));
+
+  /** Each segment takes the colour of the board lane that holds its status. */
+  const SEGMENT_STATUS: Record<Segment, string> = {
+    closed: "closed",
+    review: "review",
+    progress: "in_progress",
+    open: "open",
+    deferred: "deferred",
+  };
+  const segColor = $derived(
+    Object.fromEntries(
+      SEGMENTS.map((s) => {
+        const lane = config.board.lanes[laneIndexFor(SEGMENT_STATUS[s], config.board.lanes)];
+        return [s, lane ? `var(--lane-${lane.key}, var(--text-subtle))` : "var(--text-subtle)"];
+      }),
+    ) as Record<Segment, string>,
+  );
+
+  // ---- Focus ----
+
+  let focusKey = $state<string | null>(null);
+  // Keep focus on a shown row when the data or the folds change: a hidden row hands it to its ancestor.
+  $effect(() => {
+    const next = visibleRow(
+      view,
+      untrack(() => focusKey),
+    );
+    untrack(() => (focusKey = next));
+  });
+
+  let rootEl = $state<HTMLElement>();
+
+  function rowEl(key: string): HTMLElement | null {
+    return rootEl?.querySelector<HTMLElement>(`[data-id="${CSS.escape(key)}"]`) ?? null;
+  }
+
+  /**
+   * Put DOM focus on the focused row. Unless `force`, only while the tree is the active pane and focus
+   * is already in it or nowhere, so a refresh never pulls focus out of a menu or the drawer.
+   */
+  function syncDomFocus(force = false): void {
+    if (!rootEl || ui.openId !== null || ui.helpOpen) return;
+    const current = document.activeElement;
+    const idle = current === null || current === document.body;
+    if (!force && (bigPicture.pane !== "tree" || !(idle || rootEl.contains(current)))) return;
+    const el = (focusKey !== null ? rowEl(focusKey) : null) ?? rootEl;
+    if (current !== el) el.focus({ preventScroll: true });
+    if (el !== rootEl) el.scrollIntoView({ block: "nearest" });
+  }
+
+  $effect(() => {
+    void [focusKey, bigPicture.pane, ui.openId, ui.helpOpen];
+    void tick().then(() => syncDomFocus());
   });
 
   $effect(() => {
-    treeFocus.to = () => el?.focus({ preventScroll: true });
+    treeFocus.to = () => {
+      focusKey ??= view.visible[0]?.key ?? null;
+      void tick().then(() => syncDomFocus(true));
+    };
     return () => {
       treeFocus.to = () => {};
     };
   });
+
+  function focusRow(key: string | null): boolean {
+    if (key === null) return false;
+    focusKey = key;
+    void tick().then(() => syncDomFocus(true));
+    return true;
+  }
+
+  // ---- Actions ----
+
+  const current = (): TreeRow | null => (focusKey === null ? null : (view.byKey.get(focusKey) ?? null));
+
+  /** Open a bead in the modal. Not openBead(): that moves the board's focus, which should stay put. */
+  function open(id: string): void {
+    ui.openId = id;
+  }
+
+  /**
+   * Fold or unfold rows. Folding away the focused row first moves focus to the outermost row being
+   * folded above it, so DOM focus never sits on a row as it is removed (its tooltip's blur would write
+   * state mid-render).
+   */
+  function setFolds(keys: readonly string[], folded: boolean): void {
+    if (folded && focusKey !== null) {
+      const folding = new Set(keys);
+      let target: string | null = null;
+      for (let k = view.byKey.get(focusKey)?.parent ?? null; k !== null; k = view.byKey.get(k)?.parent ?? null) {
+        if (folding.has(k)) target = k;
+      }
+      if (target !== null) {
+        const hadFocus = rootEl?.contains(document.activeElement) ?? false;
+        focusKey = target;
+        if (hadFocus) rowEl(target)?.focus({ preventScroll: true });
+      }
+    }
+    setTreeFolds(keys, folded);
+  }
+
+  function fold(row: TreeRow, folded: boolean): void {
+    if (!row.foldable || row.folded === folded) return;
+    setFolds([row.key], folded);
+  }
+
+  function openRow(row: TreeRow): boolean {
+    if (row.kind === "epic") open(row.bead.id);
+    else if (row.kind === "bucket") fold(row, !row.folded);
+    else return false;
+    return true;
+  }
+
+  const move = (dir: TreeMove) => () => focusRow(moveInTree(view, focusKey, dir));
+
+  $effect(() =>
+    registerCommands({
+      "tree.down": move("down"),
+      "tree.up": move("up"),
+      "tree.first": move("first"),
+      "tree.last": move("last"),
+      "tree.collapse": () => {
+        const row = current();
+        if (!row) return false;
+        if (row.foldable && !row.folded) fold(row, true);
+        else return focusRow(row.parent);
+      },
+      "tree.expand": () => {
+        const row = current();
+        if (!row) return false;
+        if (row.foldable && row.folded) fold(row, false);
+        else return focusRow(firstChild(view, row.key));
+      },
+      "tree.open": () => {
+        const row = current();
+        return row ? openRow(row) : false;
+      },
+      "tree.openNext": () => {
+        const row = current();
+        const next = row && row.kind !== "bucket" ? row.rollup.next : null;
+        if (!next) return false;
+        open(next.id);
+      },
+      "tree.graph": () => {
+        const row = current();
+        if (row?.kind !== "epic") return false;
+        graphHook.forEpic(row.bead.id);
+      },
+      "tree.foldToggle": () => {
+        const row = foldTarget(view, focusKey);
+        if (!row) return false;
+        fold(row, !row.folded);
+      },
+      "tree.foldOpen": () => {
+        const row = foldTarget(view, focusKey);
+        if (!row) return false;
+        fold(row, false);
+      },
+      "tree.foldClose": () => {
+        const row = foldTarget(view, focusKey);
+        if (!row) return false;
+        fold(row, true);
+      },
+      "tree.foldOpenAll": () => setFolds(foldableKeys(view), false),
+      "tree.foldCloseAll": () => setFolds(foldableKeys(view), true),
+    }),
+  );
+
+  // Clicks are delegated, like the board's and the drawer's: rows are focus stops, not buttons, and
+  // Enter reaches them through the keymap (tree.open). The chevron and the next-ready link are mouse
+  // affordances with keys of their own (z a, n), so they are not tab stops.
+  function onclick(e: MouseEvent): void {
+    const target = e.target as HTMLElement;
+    const rowNode = target.closest<HTMLElement>("[data-id]");
+    const row = rowNode?.dataset["id"] === undefined ? undefined : view.byKey.get(rowNode.dataset["id"]);
+    if (!row) return;
+    focusRow(row.key);
+    const next = target.closest<HTMLElement>("[data-next]")?.dataset["next"];
+    if (next !== undefined) open(next);
+    else if (target.closest("[data-fold]")) fold(row, !row.folded);
+    else openRow(row);
+  }
+
+  function onfocusin(e: FocusEvent): void {
+    // A closing dialog puts focus back on the row that opened it; the logical focus is the same row.
+    const key = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-id]")?.dataset["id"];
+    if (key !== undefined && view.byKey.has(key)) focusKey = key;
+  }
+
+  // ---- Text ----
+
+  function rowTip(row: TreeRow): string | null {
+    if (row.kind === "bucket") return null;
+    if (row.kind === "loose") {
+      const lines = ["Work in this bucket with no epic", ...rollupLines(row.rollup, { openOnly: true })];
+      if (row.rollup.next) lines.push(`Next ready: ${row.rollup.next.id} ${row.rollup.next.title} (n)`);
+      return lines.join("\n");
+    }
+    const b = row.bead;
+    const lines = [`${b.title} (${b.id})`, ...rollupLines(row.rollup)];
+    const due = dueOf(row);
+    if (due) lines.push(due.title);
+    if (row.rollup.next) lines.push(`Next ready: ${row.rollup.next.id} ${row.rollup.next.title} (n)`);
+    return lines.join("\n");
+  }
+
+  function dueOf(row: TreeRow) {
+    return row.kind === "epic" ? dueInfo(row.bead, { now, deferred: false, done: row.bead.status === "closed" }) : null;
+  }
+
+  function ariaLabel(row: TreeRow): string {
+    if (row.kind === "bucket") return `${row.name}, ${row.epics} ${row.epics === 1 ? "epic" : "epics"}`;
+    const r = row.rollup;
+    if (row.kind === "loose") return `No epic, ${r.total} open, ${r.blocked} blocked`;
+    return `${shortTitle(row.bead.title)}, ${r.done} of ${r.total} done, ${r.blocked} blocked`;
+  }
+
+  const barLabel = (r: Rollup): string =>
+    SEGMENTS.filter((s) => r.counts[s] > 0)
+      .map((s) => `${r.counts[s]} ${SEGMENT_WORDS[s]}`)
+      .join(", ") || "No work";
 </script>
 
-<section class="epic-tree" bind:this={el} tabindex="-1" aria-label="Epic tree">
+{#snippet chevron(row: TreeRow)}
+  {#if row.foldable}
+    <button
+      type="button"
+      class="fold"
+      tabindex="-1"
+      data-fold={row.key}
+      aria-expanded={!row.folded}
+      aria-label={row.folded ? "Unfold" : "Fold"}
+      use:tooltip={{ text: row.folded ? "Unfold" : "Fold", command: "tree.foldToggle" }}
+    >
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"
+        ><path d="M4 6l4 4 4-4" /></svg
+      >
+    </button>
+  {:else}
+    <span class="fold-gap"></span>
+  {/if}
+{/snippet}
+
+{#snippet measures(row: TreeRow & { rollup: Rollup })}
+  {@const r = row.rollup}
+  <span class="bar" role="img" aria-label={barLabel(r)}>
+    {#each SEGMENTS as s (s)}
+      {#if r.counts[s] > 0}
+        <span class="seg" data-seg={s} style:flex-grow={r.counts[s]} style:--seg={segColor[s]}></span>
+      {/if}
+    {/each}
+  </span>
+  <span class="num">
+    {#if row.kind === "loose"}
+      {r.total}<span class="of unit">open</span>
+    {:else if r.total === 0}
+      <span class="of">–</span>
+    {:else}
+      {r.done}<span class="of">/{r.total}</span>
+    {/if}
+  </span>
+  <span class="due">
+    {#if row.kind === "epic"}
+      {@const due = dueOf(row)}
+      {#if due}<span data-tone={due.tone}>{due.text}</span>{/if}
+    {/if}
+  </span>
+  <span class="next">
+    {#if r.next}
+      <button
+        type="button"
+        class="next-link"
+        tabindex="-1"
+        data-next={r.next.id}
+        use:tooltip={{ text: `Open ${r.next.id}: ${r.next.title}`, command: "tree.openNext" }}
+        onmousedown={(e) => e.preventDefault()}
+      >
+        <TypeIcon type={r.next.issue_type} />
+        <span class="next-title">{r.next.title}</span>
+      </button>
+    {/if}
+  </span>
+  <span class="blocked">
+    {#if r.blocked > 0}
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+        <circle cx="8" cy="8" r="5.5" /><path d="M4.2 11.8 11.8 4.2" />
+      </svg>
+      {r.blocked}
+    {/if}
+  </span>
+{/snippet}
+
+<section class="epic-tree" bind:this={rootEl} tabindex="-1" aria-label="Epic tree">
   {#if !store.loaded}
     <p class="state">{store.syncError ?? "Loading beads…"}</p>
-  {:else}
+  {:else if view.rows.length === 0 && view.hiddenClosed === 0}
     <div class="state empty">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
         <rect x="3" y="3.5" width="7" height="4" rx="1" />
@@ -41,13 +355,93 @@
         <rect x="9" y="16.5" width="7" height="4" rx="1" />
         <path d="M6.5 7.5v10.5H9M6.5 12H9" stroke-linecap="round" />
       </svg>
-      {#if openEpics === 0}
-        <strong>No open epics</strong>
-        <span>Epics and the work under them show up here.</span>
-      {:else}
-        <strong>The epic tree is on its way</strong>
-        <span>{openEpics} open {openEpics === 1 ? "epic" : "epics"} will be laid out here with their progress.</span>
-      {/if}
+      <strong>No open epics</strong>
+      <span>Epics and the work under them show up here.</span>
+    </div>
+  {:else}
+    <div class="sheet">
+      <header class="head">
+        <div class="bar-head">
+          <h2 class="label">Epics</h2>
+          <span class="count">{epicCount}</span>
+          {#if view.hiddenClosed > 0 || showClosed}
+            <button
+              class="chip"
+              type="button"
+              aria-pressed={showClosed}
+              use:tooltip={{ text: showClosed ? "Hide closed epics" : "Show closed epics", placement: "bottom" }}
+              onclick={() => (showClosed = !showClosed)}
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+                <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" /><circle
+                  cx="8"
+                  cy="8"
+                  r="2"
+                />
+                {#if !showClosed}<path d="M2.5 13.5 13.5 2.5" />{/if}
+              </svg>
+              Closed
+              {#if !showClosed}<b>{view.hiddenClosed}</b>{/if}
+            </button>
+          {/if}
+        </div>
+        <div class="cols" aria-hidden="true">
+          <span class="label">Epic</span>
+          <span class="label">Progress</span>
+          <span class="label num">Done</span>
+          <span class="label">Due</span>
+          <span class="label">Next ready</span>
+          <span class="label num">Blocked</span>
+        </div>
+      </header>
+
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <div class="rows" role="tree" aria-label="Epics by bucket" tabindex="-1" {onclick} {onfocusin}>
+        {#each view.visible as row (row.key)}
+          <div
+            class="row"
+            data-kind={row.kind}
+            data-id={row.key}
+            class:is-closed={row.kind === "epic" && row.bead.status === "closed"}
+            role="treeitem"
+            aria-level={row.depth + 1}
+            aria-expanded={row.foldable ? !row.folded : undefined}
+            aria-selected={row.key === focusKey}
+            aria-label={ariaLabel(row)}
+            tabindex={row.key === focusKey ? 0 : -1}
+            style:--depth={row.depth}
+            use:tooltip={{ text: rowTip(row), placement: "top" }}
+          >
+            {#if row.kind === "bucket"}
+              <span class="name">
+                {@render chevron(row)}
+                <span class="bucket-name">{row.name}</span>
+                {#if row.epics > 0}
+                  <span class="bucket-count">{row.epics} {row.epics === 1 ? "epic" : "epics"}</span>
+                {/if}
+              </span>
+            {:else if row.kind === "epic"}
+              <span class="name">
+                {@render chevron(row)}
+                <span class="swatch" style={epicStyle(shortTitle(row.bead.title))}></span>
+                <span class="title">{shortTitle(row.bead.title)}</span>
+                <span class="id">{row.bead.id}</span>
+              </span>
+              {@render measures(row)}
+            {:else}
+              <span class="name">
+                {@render chevron(row)}
+                <span class="swatch is-none"></span>
+                <span class="title loose">No epic</span>
+              </span>
+              {@render measures(row)}
+            {/if}
+          </div>
+        {/each}
+        {#if view.rows.length === 0}
+          <p class="all-closed">Every epic is closed.</p>
+        {/if}
+      </div>
     </div>
   {/if}
 </section>
@@ -56,10 +450,361 @@
   .epic-tree {
     position: relative;
     min-height: 100%;
+    container-type: inline-size;
   }
-  .epic-tree:focus {
+  .epic-tree:focus,
+  .rows:focus {
     outline: none;
   }
+
+  /* One column template for the header and every row, so the tree reads as a table. */
+  .sheet {
+    --cols: minmax(0, 1fr) 156px 64px 72px minmax(0, 240px) 64px;
+    --indent: 18px;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 20px 24px;
+  }
+
+  .head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-top: 14px;
+    background: var(--surface);
+  }
+  .bar-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 10px;
+  }
+  .bar-head h2 {
+    margin: 0;
+  }
+  .count {
+    color: var(--text-subtle);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .chip {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--surface-raised);
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition:
+      border-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+  .chip:hover {
+    border-color: var(--text-subtle);
+    color: var(--text);
+  }
+  .chip:focus {
+    outline: none;
+  }
+  .chip:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .chip b {
+    font-family: var(--font-mono);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+  .chip svg {
+    width: 13px;
+    height: 13px;
+  }
+  .chip[aria-pressed="false"] {
+    border-style: dashed;
+    background: none;
+  }
+
+  .cols,
+  .row:not([data-kind="bucket"]) {
+    display: grid;
+    grid-template-columns: var(--cols);
+    align-items: center;
+    column-gap: 16px;
+  }
+  .cols {
+    height: 30px;
+    margin-top: 6px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-subtle);
+  }
+  .num {
+    text-align: right;
+  }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    padding-top: 4px;
+  }
+  .row {
+    position: relative;
+    min-width: 0;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius-control);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    /* Room for the sticky header when a keyboard move scrolls a row into view. */
+    scroll-margin-top: 84px;
+    scroll-margin-bottom: 8px;
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  .row:hover {
+    background: var(--surface-sunken);
+  }
+  .row:focus {
+    outline: none;
+  }
+  .row:focus-visible {
+    background: var(--surface-selected);
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+
+  .row[data-kind="bucket"] {
+    display: flex;
+    align-items: center;
+    height: 34px;
+    margin-top: 10px;
+  }
+  .row[data-kind="bucket"]:first-child {
+    margin-top: 0;
+  }
+  .bucket-name {
+    font-weight: var(--strong-weight);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bucket-count {
+    flex: none;
+    color: var(--text-subtle);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    padding-left: calc(var(--depth) * var(--indent));
+  }
+  .fold,
+  .fold-gap {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-right: -3px;
+  }
+  .fold {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--text-subtle);
+    cursor: pointer;
+  }
+  .fold:hover {
+    background: var(--surface-sunken);
+    color: var(--text);
+  }
+  .row:hover .fold:hover {
+    background: var(--border);
+  }
+  .fold:focus {
+    outline: none;
+  }
+  .fold svg {
+    width: 12px;
+    height: 12px;
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+  .fold[aria-expanded="false"] svg {
+    transform: rotate(-90deg);
+  }
+
+  .swatch {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-dot);
+    background: var(--epic-bg, var(--text-subtle));
+  }
+  .swatch.is-none {
+    border: 1px dashed var(--border-strong);
+    background: none;
+  }
+  .title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .title.loose {
+    color: var(--text-muted);
+    font-style: italic;
+  }
+  .id {
+    flex: none;
+    color: var(--text-subtle);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+  .is-closed .title {
+    color: var(--text-muted);
+  }
+  .is-closed .swatch {
+    opacity: 0.5;
+  }
+
+  /* Progress: one segment per child status, in the colour of the board lane that holds it. */
+  .bar {
+    display: flex;
+    gap: 1.5px;
+    height: 6px;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    background: var(--surface-sunken);
+  }
+  .seg {
+    min-width: 2px;
+    background: var(--seg);
+  }
+  .seg[data-seg="deferred"] {
+    background: repeating-linear-gradient(-45deg, var(--seg) 0 1.5px, transparent 1.5px 3.5px);
+  }
+  .row:hover .bar,
+  .row:focus-visible .bar {
+    background: var(--border);
+  }
+
+  .row .num,
+  .row .due,
+  .row .blocked {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .row .num {
+    color: var(--text);
+  }
+  .of {
+    color: var(--text-subtle);
+  }
+  .unit {
+    margin-left: 1ch;
+  }
+  .due {
+    color: var(--text-subtle);
+  }
+  .due [data-tone="soon"] {
+    color: var(--text-muted);
+  }
+  .due [data-tone="overdue"] {
+    color: var(--danger-text);
+  }
+
+  .next {
+    min-width: 0;
+  }
+  .next-link {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    height: 22px;
+    padding: 0 6px;
+    margin-left: -6px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .next-link:hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-color: var(--text-subtle);
+    text-underline-offset: 2px;
+  }
+  .next-link :global(.type-icon) {
+    flex: none;
+  }
+  .next-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .blocked {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    color: var(--text-muted);
+  }
+  .blocked svg {
+    width: 12px;
+    height: 12px;
+    color: var(--rel-blocked, var(--danger-text));
+  }
+
+  .all-closed {
+    margin: 24px 0 0;
+    color: var(--text-subtle);
+    text-align: center;
+  }
+
+  /* Narrow panes drop the next-ready column, then the due column. */
+  @container (max-width: 760px) {
+    .sheet {
+      --cols: minmax(0, 1fr) 120px 64px 72px 56px;
+      padding: 0 8px 16px;
+    }
+    .next,
+    .cols > :nth-child(5) {
+      display: none;
+    }
+  }
+  @container (max-width: 520px) {
+    .sheet {
+      --cols: minmax(0, 1fr) 80px 56px 48px;
+    }
+    .due,
+    .cols > :nth-child(4) {
+      display: none;
+    }
+  }
+
   .state {
     position: absolute;
     inset: 32% 0 auto;

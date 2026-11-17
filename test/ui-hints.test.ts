@@ -20,8 +20,14 @@ describe("top bar hints", () => {
     ]);
   });
 
-  test("the tree pane points at the drawer", () => {
-    expect(hintsFor("tree")).toEqual([{ keys: ["a"], label: "needs attention" }]);
+  test("the tree pane shows its own keys and points at the drawer", () => {
+    expect(hintsFor("tree")).toEqual([
+      { keys: ["j", "k"], label: "move" },
+      { keys: ["↵"], label: "open" },
+      { keys: ["z", "a"], label: "fold" },
+      { keys: ["r"], label: "graph" },
+      { keys: ["a"], label: "needs attention" },
+    ]);
   });
 
   test("keys come from the keymap; an unbound command drops out", () => {
