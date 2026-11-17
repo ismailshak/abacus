@@ -108,3 +108,29 @@ describe("bead modal bindings", () => {
     expect(new KeySequencer(BINDINGS).feed("o", "board", 0)).toEqual({ kind: "none" });
   });
 });
+
+describe("search and filter bindings", () => {
+  test("/ and the f sequences work on the board only", () => {
+    const want: [string[], string][] = [
+      [["/"], "search.focus"],
+      [["f", "e"], "filter.epic"],
+      [["f", "b"], "filter.bucket"],
+      [["f", "l"], "filter.labels"],
+      [["f", "p"], "filter.priority"],
+      [["f", "a"], "filter.assignee"],
+      [["f", "x"], "filter.linked"],
+      [["f", "c"], "filter.clear"],
+    ];
+    for (const [keys, command] of want) {
+      const s = new KeySequencer(BINDINGS);
+      const last = keys.map((k, i) => s.feed(k, "board", i * 10)).at(-1);
+      expect(last).toMatchObject({ kind: "command", command });
+      expect(new KeySequencer(BINDINGS).feed(keys[0] ?? "", "modal", 0)).toEqual({ kind: "none" });
+    }
+  });
+
+  test("help has a Search and filter group", () => {
+    const rows = helpGroups().find(([g]) => g === "Search and filter")?.[1];
+    expect(rows?.map((r) => r.seqs[0])).toEqual(["/", "f e", "f b", "f l", "f p", "f a", "f x", "f c"]);
+  });
+});

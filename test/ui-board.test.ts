@@ -242,3 +242,42 @@ describe("bead info", () => {
     expect(bucketTag({ labels: ["x"] }, config)).toBeNull();
   });
 });
+
+describe("filtered board", () => {
+  const only =
+    (...keep: string[]) =>
+    (b: Bead) =>
+      keep.includes(b.id);
+
+  test("lanes keep the matches as items and count everything in scope as total", () => {
+    const view = buildBoard([bead("a"), bead("b"), bead("c", { status: "in_progress" })], opts(), {
+      match: only("a"),
+      widen: false,
+    });
+    expect(ids(view, 0)).toEqual(["a"]);
+    expect(view.lanes[0]?.total).toBe(2);
+    expect(ids(view, 1)).toEqual([]);
+    expect(view.lanes[1]?.total).toBe(1);
+  });
+
+  test("a search widens past the Done window and the deferred toggle; a plain filter does not", () => {
+    const beads = [
+      bead("old", { status: "closed", closed_at: daysAgo(30) }),
+      bead("later", { status: "deferred" }),
+      bead("now"),
+    ];
+    const all = () => true;
+    const searched = buildBoard(beads, opts(), { match: all, widen: true });
+    expect(ids(searched, 3)).toEqual(["old"]);
+    expect(ids(searched, 0)?.sort()).toEqual(["later", "now"]);
+    const filtered = buildBoard(beads, opts(), { match: all, widen: false });
+    expect(ids(filtered, 3)).toEqual([]);
+    expect(ids(filtered, 0)).toEqual(["now"]);
+    expect(filtered.deferredCount).toBe(1);
+  });
+
+  test("the deferred count only includes matching beads", () => {
+    const beads = [bead("x", { status: "deferred" }), bead("y", { status: "deferred" })];
+    expect(buildBoard(beads, opts(), { match: only("x"), widen: false }).deferredCount).toBe(1);
+  });
+});
