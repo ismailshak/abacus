@@ -1,7 +1,8 @@
 /**
  * Reactive epic tag colours. Reads --epic-saturation, --epic-lightness and the
  * two --epic-text-* colours from the page (set by /theme.css, so they already
- * follow light/dark), and recomputes when the OS colour scheme flips.
+ * follow light/dark), and recomputes when the OS colour scheme flips or the
+ * theme is switched (refreshEpicColors).
  */
 import { epicColor, parseColor, type EpicColor, type EpicParams, type RGB } from "./theme.ts";
 
@@ -36,12 +37,15 @@ function readParams(): EpicParams {
   return out;
 }
 
+/** Re-read the theme's epic tokens and recompute every colour. Call after the stylesheet or the colour scheme changes. */
+export function refreshEpicColors(): void {
+  params = null;
+  cache = {};
+  epoch++;
+}
+
 if (typeof matchMedia === "function") {
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    params = null;
-    cache = {};
-    epoch++;
-  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", refreshEpicColors);
 }
 
 /** An epic's name without a leading tracker key ("[ABC-12] ") is what gets hashed, so renaming the key keeps the colour. */

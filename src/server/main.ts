@@ -3,6 +3,7 @@
  * Runtime and injects it into createApp. Everything else stays web-standard.
  */
 import { watch as fsWatch } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { upgradeWebSocket, websocket } from "hono/bun";
 import { createApp } from "./app.ts";
@@ -26,6 +27,14 @@ export function bunRuntime(assets: EmbeddedAssets = {}): Runtime {
     async readFile(path) {
       const file = Bun.file(path);
       return (await file.exists()) ? new Uint8Array(await file.arrayBuffer()) : null;
+    },
+    async listDir(path) {
+      try {
+        return await readdir(path);
+      } catch (e) {
+        if ((e as { code?: string }).code === "ENOENT" || (e as { code?: string }).code === "ENOTDIR") return [];
+        throw e;
+      }
     },
     async staticAsset(pathname) {
       const path = assets[pathname];
@@ -101,7 +110,7 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
     onConfirmed: (m, before, after) => hooks.onConfirmed(m, before, after),
   });
   void store.start();
-  for (const warning of loaded.themeBundle.warnings) console.warn(`abacus: ${warning}`);
+  for (const warning of [...loaded.themes.warnings, ...loaded.themeBundle.warnings]) console.warn(`abacus: ${warning}`);
   const app = createApp({ runtime, loaded, store, hooks });
   const server = Bun.serve({ port, hostname: "127.0.0.1", fetch: app.fetch, websocket, idleTimeout: 60 });
   console.log(`abacus listening on http://${server.hostname}:${server.port} (config: ${loaded.configDir})`);

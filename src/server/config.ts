@@ -17,8 +17,10 @@ export class ConfigError extends Error {
 export interface Loaded {
   config: Config;
   theme: Theme;
-  /** The selected theme compiled for serving: /theme.css, warnings, local font files. */
+  /** The configured theme compiled for serving: /theme.css, warnings, local font files. */
   themeBundle: ThemeBundle;
+  /** Every theme the browser can choose, including the configured one. */
+  themes: ThemeCatalog;
   configDir: string;
 }
 
@@ -177,6 +179,8 @@ function builtinTheme(name: string): Theme | undefined {
   return builtin === undefined ? undefined : validate<Theme>(validateThemeSchema, builtin, `built-in theme "${name}"`);
 }
 
+const THEME_NAME = /^[A-Za-z0-9_-]+$/;
+
 async function loadTheme(runtime: Runtime, configDir: string, name: string): Promise<LoadedTheme> {
   const home = runtime.homeDir();
   const dir = `${configDir}/themes`;
@@ -196,6 +200,7 @@ async function loadTheme(runtime: Runtime, configDir: string, name: string): Pro
 /** Read the theme's local font files, then build its stylesheet against the default theme. */
 async function compileTheme(
   runtime: Runtime,
+  id: string,
   theme: Theme,
   dir: string | null,
   scheme: Config["colorScheme"],
@@ -209,8 +214,78 @@ async function compileTheme(
   }
   const fallback = builtinTheme("default");
   if (fallback === undefined) throw new ConfigError("the built-in default theme is missing");
-  const { css, warnings } = buildTheme(theme, fallback, scheme, dir === null ? null : new Set(fonts.keys()));
+  const { css, warnings } = buildTheme(theme, fallback, scheme, dir === null ? null : new Set(fonts.keys()), id);
   return { css, warnings, fonts };
+}
+
+/**
+ * Every theme that can be served: the built-ins and the `*.json` files in the themes directory (a local theme
+ * replaces a built-in of the same name). Loaded and validated up front; stylesheets are compiled on first use and
+ * cached per (theme, scheme).
+ */
+export class ThemeCatalog {
+  /** Local themes that failed to load and were left out. Each line is user-facing. */
+  readonly warnings: string[] = [];
+  readonly #entries = new Map<string, { loaded: LoadedTheme; source: "builtin" | "local" }>();
+  readonly #bundles = new Map<string, Promise<ThemeBundle>>();
+
+  private constructor(private readonly runtime: Runtime) {}
+
+  /** `configured` was already loaded by the caller (it must not be skipped, and is not read twice). */
+  static async discover(
+    runtime: Runtime,
+    configDir: string,
+    configured: { name: string; loaded: LoadedTheme },
+  ): Promise<ThemeCatalog> {
+    const catalog = new ThemeCatalog(runtime);
+    for (const name of Object.keys(BUILTIN_THEMES)) {
+      const theme = builtinTheme(name);
+      if (theme) catalog.#entries.set(name, { loaded: { theme, dir: null }, source: "builtin" });
+    }
+    const home = runtime.homeDir();
+    const dir = `${configDir}/themes`;
+    const files = (await runtime.listDir(dir)).filter((f) => f.endsWith(".json")).sort();
+    for (const file of files) {
+      const name = file.slice(0, -".json".length);
+      if (name === configured.name || !THEME_NAME.test(name)) continue;
+      // A local theme replaces a built-in of the same name, even when it is broken (then the name is left out).
+      catalog.#entries.delete(name);
+      try {
+        catalog.#entries.set(name, { loaded: await loadTheme(runtime, configDir, name), source: "local" });
+      } catch (e) {
+        if (!(e instanceof ConfigError)) throw e;
+        catalog.warnings.push(`skipping theme "${name}" (${tildify(`${dir}/${file}`, home)}):\n${e.message}`);
+      }
+    }
+    const source = configured.loaded.dir === null ? "builtin" : "local";
+    catalog.#entries.set(configured.name, { loaded: configured.loaded, source });
+    return catalog;
+  }
+
+  /** Sorted by name. */
+  list(): { name: string; source: "builtin" | "local" }[] {
+    return [...this.#entries]
+      .map(([name, e]) => ({ name, source: e.source }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  has(name: string): boolean {
+    return this.#entries.has(name);
+  }
+
+  /** The compiled theme, or null for an unknown name. */
+  bundle(name: string, scheme: Config["colorScheme"]): Promise<ThemeBundle> | null {
+    const entry = this.#entries.get(name);
+    if (!entry) return null;
+    const key = `${scheme}:${name}`;
+    let p = this.#bundles.get(key);
+    if (!p) {
+      p = compileTheme(this.runtime, name, entry.loaded.theme, entry.loaded.dir, scheme);
+      this.#bundles.set(key, p);
+      p.catch(() => this.#bundles.delete(key));
+    }
+    return p;
+  }
 }
 
 /** Load defaults + local config, resolve `~`, and load and validate the selected theme. Throws ConfigError. */
@@ -223,6 +298,8 @@ export async function loadConfig(runtime: Runtime): Promise<Loaded> {
   config.beadsDir = expandHome(config.beadsDir, home);
   checkHooks(config, tildify(file, home));
   const { theme, dir } = await loadTheme(runtime, configDir, config.theme);
-  const themeBundle = await compileTheme(runtime, theme, dir, config.colorScheme);
-  return { config, theme, themeBundle, configDir };
+  const themes = await ThemeCatalog.discover(runtime, configDir, { name: config.theme, loaded: { theme, dir } });
+  const themeBundle = await (themes.bundle(config.theme, config.colorScheme) ??
+    Promise.reject(new ConfigError("theme missing")));
+  return { config, theme, themeBundle, themes, configDir };
 }

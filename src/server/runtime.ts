@@ -34,6 +34,8 @@ export interface Runtime {
   readTextFile(path: string): Promise<string | null>;
   /** Read a binary file. Resolves to null when the file does not exist; rejects on other errors. */
   readFile(path: string): Promise<Uint8Array<ArrayBuffer> | null>;
+  /** File and directory names directly inside a directory. Resolves to [] when it does not exist. */
+  listDir(path: string): Promise<string[]>;
   /** Serve an embedded/built UI asset for a URL pathname (e.g. "/assets/x.js"), or null if there is none. */
   staticAsset(pathname: string): Promise<Response | null>;
   /**

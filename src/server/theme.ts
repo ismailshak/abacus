@@ -9,7 +9,7 @@
  */
 import type { Config, Theme, ThemeFont } from "../shared/types.ts";
 
-/** URL prefix under which local theme font files are served. */
+/** URL prefix under which local theme font files are served, as FONT_PREFIX + <theme>/<file>. */
 export const FONT_PREFIX = "/theme-fonts/";
 
 /** A font file read from next to a local theme file. */
@@ -23,7 +23,7 @@ export interface ThemeBundle {
   css: string;
   /** Problems with the theme that did not stop startup. Each line is user-facing. */
   warnings: string[];
-  /** Font files by file name, served at FONT_PREFIX + name. */
+  /** Font files by file name, served at FONT_PREFIX + <theme>/ + name. */
   fonts: Map<string, FontFile>;
 }
 
@@ -126,6 +126,7 @@ function fontCss(
   font: ThemeFont,
   localFonts: ReadonlySet<string> | null,
   label: string,
+  themeId: string,
 ): { css: string } | { warning: string } {
   const where = `${label}: font "${font.family}"`;
   if ((font.file === undefined) === (font.src === undefined)) {
@@ -138,7 +139,7 @@ function fontCss(
       return { warning: `${where}: file ${font.file} not found next to the theme file; the fallback fonts apply` };
     }
     const format = FONT_TYPES[extension(font.file)]?.format;
-    src = `url(${cssString(FONT_PREFIX + font.file)})${format ? ` format(${cssString(format)})` : ""}`;
+    src = `url(${cssString(`${FONT_PREFIX}${themeId}/${font.file}`)})${format ? ` format(${cssString(format)})` : ""}`;
   } else {
     src = `url(${cssString(font.src ?? "")})`;
   }
@@ -156,13 +157,15 @@ function fontCss(
  * The stylesheet for a theme: font imports and faces, light tokens on :root,
  * and dark values per `scheme` ("system" follows the OS with a media query).
  * `localFonts` are the font files found next to the theme (null for a
- * built-in theme, which has no directory).
+ * built-in theme, which has no directory). `themeId` is the theme's file
+ * name (not its display name), which keys its font URLs.
  */
 export function buildTheme(
   theme: Theme,
   fallback: Theme,
   scheme: Scheme,
   localFonts: ReadonlySet<string> | null,
+  themeId: string,
 ): { css: string; warnings: string[] } {
   const { light, dark, warnings } = resolveTokens(theme, fallback);
   const label = `theme "${theme.name}"`;
@@ -174,7 +177,7 @@ export function buildTheme(
       imports.push(`@import url(${cssString(font)});`);
       continue;
     }
-    const out = fontCss(font, localFonts, label);
+    const out = fontCss(font, localFonts, label, themeId);
     if ("css" in out) faces.push(out.css);
     else warnings.push(out.warning);
   }

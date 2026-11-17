@@ -71,7 +71,7 @@ describe("resolveTokens", () => {
 
 describe("buildTheme", () => {
   test("light: only :root; color-scheme is a property, other tokens are custom properties", () => {
-    const { css } = buildTheme(mine, fallback, "light", null);
+    const { css } = buildTheme(mine, fallback, "light", null, "mine");
     expect(css).toContain("--surface: #fafafa;");
     expect(css).toContain("  color-scheme: light;");
     expect(css).toContain("--custom-extra: 3px;");
@@ -80,7 +80,7 @@ describe("buildTheme", () => {
   });
 
   test("system: dark values only inside a prefers-color-scheme media query", () => {
-    const { css } = buildTheme(mine, fallback, "system", null);
+    const { css } = buildTheme(mine, fallback, "system", null, "mine");
     const [light, dark] = css.split("@media (prefers-color-scheme: dark)");
     expect(light).toContain("--surface: #fafafa;");
     expect(light).not.toContain("#000001");
@@ -90,7 +90,7 @@ describe("buildTheme", () => {
   });
 
   test("dark: one :root block with dark merged over light, no media query", () => {
-    const { css } = buildTheme(mine, fallback, "dark", null);
+    const { css } = buildTheme(mine, fallback, "dark", null, "mine");
     expect(css).not.toContain("@media");
     expect(css).toContain("--surface: #000001;");
     expect(css).toContain("--text: #111111;");
@@ -98,7 +98,7 @@ describe("buildTheme", () => {
   });
 
   test("a theme without dark values ignores colorScheme dark", () => {
-    const { css } = buildTheme(withoutDark(mine), fallback, "dark", null);
+    const { css } = buildTheme(withoutDark(mine), fallback, "dark", null, "mine");
     expect(css).toContain("--surface: #fafafa;");
   });
 
@@ -111,10 +111,10 @@ describe("buildTheme", () => {
         "https://example.com/fonts.css",
       ],
     };
-    const { css, warnings } = buildTheme(theme, fallback, "light", new Set(["Local-Semibold.woff2"]));
+    const { css, warnings } = buildTheme(theme, fallback, "light", new Set(["Local-Semibold.woff2"]), "mine");
     expect(warnings.filter((w) => w.includes('font "'))).toEqual([]);
     expect(css.startsWith('@import url("https://example.com/fonts.css");')).toBe(true);
-    expect(css).toContain('src: url("/theme-fonts/Local-Semibold.woff2") format("woff2");');
+    expect(css).toContain('src: url("/theme-fonts/mine/Local-Semibold.woff2") format("woff2");');
     expect(css).toContain("font-weight: 600;");
     expect(css).toContain('src: url("https://example.com/r.woff2");');
     expect(css).toContain("font-style: italic;");
@@ -124,7 +124,7 @@ describe("buildTheme", () => {
 
   test("a missing font file is skipped with a warning; the rest still builds", () => {
     const theme: Theme = { ...mine, fonts: [{ family: "Gone", file: "Gone.woff2" }] };
-    const { css, warnings } = buildTheme(theme, fallback, "light", new Set());
+    const { css, warnings } = buildTheme(theme, fallback, "light", new Set(), "mine");
     expect(css).not.toContain("@font-face");
     expect(warnings.join("\n")).toContain("file Gone.woff2 not found next to the theme file");
     expect(css).toContain("--surface");
@@ -136,6 +136,7 @@ describe("buildTheme", () => {
       fallback,
       "light",
       null,
+      "mine",
     ).warnings.join("\n");
     expect(warnings).toContain("only local themes support");
     expect(warnings).toContain('needs exactly one of "file" or "src"');

@@ -23,15 +23,17 @@ A local kanban UI over the [`bd` (beads)](https://github.com/steveyegge/beads) i
 Local config lives outside the repo, in `~/.config/abacus/` (override the directory with the `ABACUS_CONFIG` env var):
 
 - `config.json`: merged over the built-in defaults; a missing file is fine, an invalid one is a startup error. See `config.example.json` and `schemas/config.schema.json` (reference it via `$schema` for editor validation).
-- `themes/<name>.json`: looked up here first, then among the built-in themes in `themes/` (embedded in the binary). Select one with `"theme": "<name>"`. See `schemas/theme.schema.json`.
+- `themes/<name>.json`: looked up here first, then among the built-in themes in `themes/` (embedded in the binary). Every theme there is offered in the theme switcher; `"theme": "<name>"` sets the default. See `schemas/theme.schema.json`.
 
 `ABACUS_PORT` overrides the `port` setting. `beadsDir` is the directory holding the `.beads` database; a leading `~` is expanded. Objects merge over the defaults; arrays and `buckets.names` replace them.
 
 ## Theming
 
-Pick a theme with `"theme": "<name>"` in `config.json` and restart. A theme file (`themes/<name>.json`, validated against `schemas/theme.schema.json`) has a `palette` of named colours, a `tokens` map and an optional `dark` map of token overrides. Token values may reference palette entries as `$name`.
+`"theme": "<name>"` in `config.json` sets the default theme, and `colorScheme` the default colour scheme. Each browser can pick its own from the theme switcher (the palette button in the top bar, or `t`; `T` cycles light, dark and system), with no restart. A theme file (`themes/<name>.json`, validated against `schemas/theme.schema.json`) has a `palette` of named colours, a `tokens` map and an optional `dark` map of token overrides. Token values may reference palette entries as `$name`.
 
-At startup the server validates the theme, fills any token it does not define from the built-in `default` theme (logging a warning that names them) and serves the result as `/theme.css`: custom properties on `:root`, plus `color-scheme`. Dark values are emitted only where they differ from light. `colorScheme` in `config.json` is `system` (follow `prefers-color-scheme`), `light` or `dark`.
+At startup the server finds every theme (the built-ins plus each `*.json` in `~/.config/abacus/themes/`; a local theme replaces a built-in of the same name) and validates them. A local theme that fails to load is skipped with a warning, but the configured default must load or startup fails. The server fills any token a theme does not define from the built-in `default` theme (logging a warning that names them) and serves the result as `/theme.css`: custom properties on `:root`, plus `color-scheme`. Dark values are emitted only where they differ from light. The `colorScheme` values are `system` (follow `prefers-color-scheme`), `light` or `dark`.
+
+The switcher keeps the choice in the `abacus-theme` and `abacus-scheme` cookies (path `/`, one year; choosing the config default clears the cookie). `/theme.css` picks the theme and the scheme each from, in order, the `?theme=` and `?scheme=` query parameters, the cookies, then the config; an unknown or invalid value falls through to the next source. `GET /api/themes` lists the available themes (`{ themes: [{ name, source }], defaultTheme, defaultScheme }`).
 
 Token groups (every one is optional; see `themes/default.json` for the full list and defaults):
 
@@ -49,7 +51,7 @@ Token groups (every one is optional; see `themes/default.json` for the full list
 
 Custom tokens are allowed. Token and palette names must match `[A-Za-z][A-Za-z0-9-]*`, and values may not contain `; { } < >` or newlines.
 
-Fonts go in the theme's `fonts` array. A string is an `@import` stylesheet URL. An object declares an `@font-face` with `family`, optional `weight`, `style` and `display`, and either `src` (an https URL) or `file` (a font file next to a theme in `~/.config/abacus/themes/`, served at `/theme-fonts/<file>`). `file` is for local themes only; a missing file logs a warning and the font stack falls back.
+Fonts go in the theme's `fonts` array. A string is an `@import` stylesheet URL. An object declares an `@font-face` with `family`, optional `weight`, `style` and `display`, and either `src` (an https URL) or `file` (a font file next to a theme in `~/.config/abacus/themes/`, served at `/theme-fonts/<theme>/<file>`). `file` is for local themes only; a missing file logs a warning and the font stack falls back.
 
 ## Link rules
 

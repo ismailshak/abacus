@@ -84,6 +84,14 @@ export interface ConfigResponse {
   config: Config;
 }
 
+/** Payload of GET /api/themes. */
+export interface ThemesResponse {
+  themes: { name: string; source: "builtin" | "local" }[];
+  /** The config's theme and colorScheme: what applies when the browser has no choice of its own. */
+  defaultTheme: string;
+  defaultScheme: Config["colorScheme"];
+}
+
 /** Payload of GET /api/health. */
 export interface HealthResponse {
   ok: true;

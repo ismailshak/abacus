@@ -12,6 +12,7 @@ export function fakeRuntime(overrides: Partial<Runtime> = {}): Runtime {
     homeDir: () => "/h",
     readTextFile: async () => null,
     readFile: async () => null,
+    listDir: async () => [],
     staticAsset: async () => null,
     spawn: async () => {
       throw new Error("spawn not expected in this test");

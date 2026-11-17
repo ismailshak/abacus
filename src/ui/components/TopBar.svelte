@@ -4,6 +4,7 @@
   import { registerCommands } from "../lib/keyboard.ts";
   import { ui } from "../lib/ui.svelte.ts";
   import SyncIndicator from "./SyncIndicator.svelte";
+  import ThemeMenu from "./ThemeMenu.svelte";
 
   const { store } = getApp();
 
@@ -91,6 +92,7 @@
     <span><kbd>H</kbd><kbd>L</kbd> change lane</span>
     <span><kbd>↵</kbd> open</span>
   </div>
+  <ThemeMenu />
   <button
     class="icon-btn help"
     type="button"

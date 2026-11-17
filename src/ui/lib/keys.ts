@@ -52,6 +52,8 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "filter.assignee", group: "Search and filter", label: "Filter by assignee" },
   { command: "filter.linked", group: "Search and filter", label: "Only beads with an external link" },
   { command: "filter.clear", group: "Search and filter", label: "Clear search and filters" },
+  { command: "theme.menu", group: "Other", label: "Choose theme" },
+  { command: "theme.scheme", group: "Other", label: "Cycle light, dark, system" },
   { command: "help.toggle", group: "Other", label: "Show or hide this help" },
 ];
 
@@ -109,6 +111,8 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "M-Enter", command: "text.save", scopes: EDIT },
   { seq: "C-Enter", command: "text.save", scopes: EDIT },
   { seq: "Escape", command: "text.cancel", scopes: EDIT },
+  { seq: "t", command: "theme.menu", scopes: BOARD },
+  { seq: "T", command: "theme.scheme", scopes: BOARD },
   { seq: "?", command: "help.toggle", scopes: ALL },
 ];
 

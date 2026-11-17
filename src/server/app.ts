@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { isScheme, parseCookies, SCHEME_COOKIE, THEME_COOKIE } from "../shared/theme-choice.ts";
 import pkg from "../../package.json";
 import { parseMutation } from "../shared/mutations.ts";
 import type {
@@ -9,6 +10,7 @@ import type {
   HealthResponse,
   HookRetryResponse,
   StatusesResponse,
+  ThemesResponse,
 } from "../shared/types.ts";
 import type { BeadStore } from "./beads/store.ts";
 import type { Loaded } from "./config.ts";
@@ -18,7 +20,7 @@ import { FONT_PREFIX } from "./theme.ts";
 
 export interface AppDeps {
   runtime: Runtime;
-  loaded: Pick<Loaded, "config" | "themeBundle">;
+  loaded: Pick<Loaded, "config" | "themeBundle" | "themes">;
   store: BeadStore;
   /** Absent: no hooks are configured to retry. */
   hooks?: HookRunner;
@@ -44,14 +46,39 @@ export function createApp({ runtime, loaded, store, hooks }: AppDeps): Hono {
 
   app.get("/api/config", (c) => c.json({ config: loaded.config } satisfies ConfigResponse));
 
-  // The selected theme as CSS custom properties. Chosen at startup, so a theme change needs a restart.
-  app.get("/theme.css", (c) =>
-    c.body(loaded.themeBundle.css, 200, { "content-type": "text/css; charset=utf-8", "cache-control": "no-cache" }),
+  app.get("/api/themes", (c) =>
+    c.json({
+      themes: loaded.themes.list(),
+      defaultTheme: loaded.config.theme,
+      defaultScheme: loaded.config.colorScheme,
+    } satisfies ThemesResponse),
   );
 
-  // Only the font files the theme itself declared (looked up by exact name; nothing is read from disk here).
-  app.get(`${FONT_PREFIX}:file`, (c) => {
-    const font = loaded.themeBundle.fonts.get(c.req.param("file"));
+  // A theme as CSS custom properties. Theme and colour scheme are each the first valid of: query (?theme=, ?scheme=),
+  // cookie (abacus-theme, abacus-scheme), config default. Bad values fall through to the next source, never an error.
+  app.get("/theme.css", async (c) => {
+    const cookies = parseCookies(c.req.header("cookie"));
+    const theme =
+      [c.req.query("theme"), cookies[THEME_COOKIE]].find((n) => n !== undefined && loaded.themes.has(n)) ??
+      loaded.config.theme;
+    const scheme = [c.req.query("scheme"), cookies[SCHEME_COOKIE]].find(isScheme) ?? loaded.config.colorScheme;
+    let bundle = loaded.themeBundle;
+    try {
+      bundle = (await loaded.themes.bundle(theme, scheme)) ?? bundle;
+    } catch {
+      // e.g. a font file became unreadable: serve the configured theme rather than failing the page
+    }
+    return c.body(bundle.css, 200, {
+      "content-type": "text/css; charset=utf-8",
+      "cache-control": "no-cache",
+      vary: "cookie",
+    });
+  });
+
+  // Only the font files a theme itself declared (looked up by exact name; nothing is read from disk here).
+  app.get(`${FONT_PREFIX}:theme/:file`, async (c) => {
+    const bundle = await loaded.themes.bundle(c.req.param("theme"), loaded.config.colorScheme)?.catch(() => null);
+    const font = bundle?.fonts.get(c.req.param("file"));
     if (!font) return c.text("not found", 404);
     return c.body(font.bytes, 200, { "content-type": font.type, "cache-control": "public, max-age=3600" });
   });

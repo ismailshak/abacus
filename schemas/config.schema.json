@@ -8,9 +8,12 @@
     "theme": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]+$",
-      "description": "Theme file name (without .json): looked up in <config dir>/themes first, then the built-in themes."
+      "description": "The default theme, used until a browser picks another from the theme switcher. A file name (without .json): looked up in <config dir>/themes first, then the built-in themes. It must load, or startup fails."
     },
-    "colorScheme": { "enum": ["system", "light", "dark"] },
+    "colorScheme": {
+      "enum": ["system", "light", "dark"],
+      "description": "The default colour scheme, used until a browser picks one from the theme switcher."
+    },
     "me": { "type": "string", "description": "Your assignee name, used for the 'mine' filter." },
     "beadsDir": {
       "type": "string",

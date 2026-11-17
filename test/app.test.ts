@@ -64,12 +64,12 @@ describe("createApp", () => {
     });
     const store = new BeadStore({ backend: new FakeBackend([]), bucketPrefix: "b-", me: "" });
     const a = createApp({ runtime: rt, loaded: await loadConfig(rt), store });
-    const ok = await a.request("/theme-fonts/F.woff2");
+    const ok = await a.request("/theme-fonts/mine/F.woff2");
     expect(ok.headers.get("content-type")).toBe("font/woff2");
     expect([...new Uint8Array(await ok.arrayBuffer())]).toEqual([1, 2, 3]);
-    expect((await a.request("/theme-fonts/secret.woff2")).status).toBe(404);
-    expect((await a.request("/theme-fonts/..%2Fmine.json")).status).toBe(404);
-    expect(await (await a.request("/theme.css")).text()).toContain('url("/theme-fonts/F.woff2") format("woff2")');
+    expect((await a.request("/theme-fonts/mine/secret.woff2")).status).toBe(404);
+    expect((await a.request("/theme-fonts/mine/..%2Fmine.json")).status).toBe(404);
+    expect(await (await a.request("/theme.css")).text()).toContain('url("/theme-fonts/mine/F.woff2") format("woff2")');
   });
 
   test("unknown api path is a JSON 404", async () => {
@@ -221,5 +221,136 @@ describe("hooks over the API", () => {
     expect(await res.json()).toEqual({ error: { code: "not_found", message: "no hook run nope" } });
     // Without a runner at all the route still answers 404.
     expect((await (await app()).request("/api/hooks/x/retry", { method: "POST" })).status).toBe(404);
+  });
+});
+
+describe("themes", () => {
+  const CFG = "/h/.config/abacus/config.json";
+  const DIR = "/h/.config/abacus/themes";
+  const theme = (name: string, surface: string) => JSON.stringify({ name, palette: {}, tokens: { surface } });
+
+  /** A runtime with local themes `a` (light #aaa) and `b` (#bbb), a broken one, and the given config. */
+  function themed(config: object = {}) {
+    const files: Record<string, string> = {
+      [CFG]: JSON.stringify(config),
+      [`${DIR}/a.json`]: theme("A", "#aaaaaa"),
+      [`${DIR}/b.json`]: theme("B", "#bbbbbb"),
+      [`${DIR}/broken.json`]: "{nope",
+    };
+    return fakeRuntime({
+      readTextFile: async (p) => files[p] ?? null,
+      listDir: async (p) => (p === DIR ? ["b.json", "a.json", "broken.json", "notes.txt"] : []),
+    });
+  }
+  async function themedApp(config?: object) {
+    const rt = themed(config);
+    const loaded = await loadConfig(rt);
+    const store = new BeadStore({ backend: new FakeBackend([]), bucketPrefix: "b-", me: "" });
+    return { app: createApp({ runtime: rt, loaded, store }), loaded };
+  }
+  const css = async (a: Awaited<ReturnType<typeof themedApp>>["app"], url: string, cookie?: string) =>
+    (await a.request(url, cookie ? { headers: { cookie } } : undefined)).text();
+
+  test("discovery: built-ins and local themes, sorted; broken local theme skipped with a warning", async () => {
+    const { loaded } = await themedApp();
+    expect(loaded.themes.list()).toEqual([
+      { name: "a", source: "local" },
+      { name: "b", source: "local" },
+      { name: "default", source: "builtin" },
+    ]);
+    expect(loaded.themes.warnings.join("\n")).toContain('skipping theme "broken"');
+  });
+
+  test("a local theme overrides a built-in of the same name", async () => {
+    const files: Record<string, string> = { [`${DIR}/default.json`]: theme("Mine", "#123456") };
+    const rt = fakeRuntime({
+      readTextFile: async (p) => files[p] ?? null,
+      listDir: async (p) => (p === DIR ? ["default.json"] : []),
+    });
+    const loaded = await loadConfig(rt);
+    expect(loaded.themes.list()).toEqual([{ name: "default", source: "local" }]);
+    expect(loaded.themeBundle.css).toContain("--surface: #123456;");
+  });
+
+  test("a broken configured theme still fails startup", async () => {
+    const files: Record<string, string> = {
+      [CFG]: JSON.stringify({ theme: "broken" }),
+      [`${DIR}/broken.json`]: "{nope",
+    };
+    const rt = fakeRuntime({
+      readTextFile: async (p) => files[p] ?? null,
+      listDir: async (p) => (p === DIR ? ["broken.json"] : []),
+    });
+    await expect(loadConfig(rt)).rejects.toThrow("invalid JSON");
+  });
+
+  test("GET /api/themes", async () => {
+    const { app: a } = await themedApp({ theme: "b", colorScheme: "dark" });
+    expect(await (await a.request("/api/themes")).json()).toEqual({
+      themes: [
+        { name: "a", source: "local" },
+        { name: "b", source: "local" },
+        { name: "default", source: "builtin" },
+      ],
+      defaultTheme: "b",
+      defaultScheme: "dark",
+    });
+  });
+
+  test("/theme.css: config default, then cookie, then query", async () => {
+    const { app: a } = await themedApp({ theme: "b" });
+    expect(await css(a, "/theme.css")).toContain("--surface: #bbbbbb;");
+    expect(await css(a, "/theme.css", "abacus-theme=a")).toContain("--surface: #aaaaaa;");
+    expect(await css(a, "/theme.css?theme=default", "abacus-theme=a")).toContain("--surface: #F6F6F7;");
+  });
+
+  test("/theme.css: scheme resolves query > cookie > config", async () => {
+    const { app: a } = await themedApp({ theme: "default", colorScheme: "light" });
+    expect(await css(a, "/theme.css")).not.toContain("prefers-color-scheme");
+    expect(await css(a, "/theme.css", "abacus-scheme=system")).toContain("prefers-color-scheme");
+    expect(await css(a, "/theme.css?scheme=light", "abacus-scheme=system")).not.toContain("prefers-color-scheme");
+    const dark = await css(a, "/theme.css?scheme=dark");
+    expect(dark).not.toContain("@media");
+    expect(dark).not.toBe(await css(a, "/theme.css?scheme=light"));
+  });
+
+  test("/theme.css: bad values fall back to the next source and never fail", async () => {
+    const { app: a } = await themedApp({ theme: "b" });
+    // unknown query theme -> cookie
+    expect(await css(a, "/theme.css?theme=nope", "abacus-theme=a")).toContain("--surface: #aaaaaa;");
+    // unknown query and cookie -> config
+    expect(await css(a, "/theme.css?theme=nope", "abacus-theme=zzz")).toContain("--surface: #bbbbbb;");
+    // the broken theme and path-like names are not themes
+    expect((await a.request("/theme.css?theme=broken")).status).toBe(200);
+    expect(await css(a, "/theme.css?theme=../x")).toContain("--surface: #bbbbbb;");
+    // bad scheme -> next source
+    const res = await a.request("/theme.css?scheme=purple", { headers: { cookie: "abacus-scheme=dark; x=%E0" } });
+    expect(res.status).toBe(200);
+    expect(await res.text()).not.toContain("@media");
+  });
+
+  test("/theme.css keeps no-cache and varies on cookie", async () => {
+    const { app: a } = await themedApp();
+    const res = await a.request("/theme.css");
+    expect(res.headers.get("cache-control")).toBe("no-cache");
+    expect(res.headers.get("vary")).toBe("cookie");
+  });
+
+  test("fonts are served per theme, so equal file names do not collide", async () => {
+    const font = (file: string) =>
+      JSON.stringify({ name: file, fonts: [{ family: "F", file: "F.woff2" }], palette: {}, tokens: {} });
+    const files: Record<string, string> = { [`${DIR}/a.json`]: font("A"), [`${DIR}/b.json`]: font("B") };
+    const rt = fakeRuntime({
+      readTextFile: async (p) => files[p] ?? null,
+      readFile: async (p) => (p === `${DIR}/a.json`.replace("a.json", "F.woff2") ? new Uint8Array([1]) : null),
+      listDir: async (p) => (p === DIR ? ["a.json", "b.json"] : []),
+    });
+    const store = new BeadStore({ backend: new FakeBackend([]), bucketPrefix: "b-", me: "" });
+    const a = createApp({ runtime: rt, loaded: await loadConfig(rt), store });
+    expect((await a.request("/theme-fonts/a/F.woff2")).status).toBe(200);
+    expect((await a.request("/theme-fonts/b/F.woff2")).status).toBe(200);
+    expect((await a.request("/theme-fonts/nope/F.woff2")).status).toBe(404);
+    expect((await a.request("/theme-fonts/F.woff2")).status).toBe(404);
+    expect(await css(a, "/theme.css?theme=b")).toContain('url("/theme-fonts/b/F.woff2")');
   });
 });
