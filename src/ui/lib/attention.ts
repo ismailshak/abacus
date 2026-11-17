@@ -208,7 +208,9 @@ export function attentionColumns(
   input: AttentionInput,
   columns: readonly AttentionColumnDef[] = ATTENTION_COLUMNS,
 ): AttentionColumn[] {
-  return columns.map(({ select, ...def }) => ({ ...def, rows: select(input) }));
+  // Each selector walks `beads`; a one-shot iterable (a Map's values()) would be spent by the first column.
+  const shared: AttentionInput = { ...input, beads: [...input.beads] };
+  return columns.map(({ select, ...def }) => ({ ...def, rows: select(shared) }));
 }
 
 /** A row for a bead: its title, type and epic, plus the column's measure (and person, for Waiting on). */

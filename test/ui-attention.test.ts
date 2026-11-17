@@ -57,6 +57,24 @@ describe("attention columns", () => {
   });
 });
 
+describe("attentionColumns with a one-shot iterable (the store's Map.values())", () => {
+  test("every column sees all the beads, not just the first", () => {
+    const beads = [
+      bead("w-late", { due_at: nov(10) }),
+      bead("w-1dz", { labels: ["b-sre-internal", "waiting:george"], updated_at: nov(17, 9) }),
+      bead("w-giu.1.3", { labels: ["b-reposite", "waiting:ryan"], updated_at: nov(17, 9) }),
+    ];
+    const map = new Map(beads.map((b) => [b.id, b]));
+    const cols = attentionColumns(input(beads, { beads: map.values() }));
+    const waiting = cols.find((c) => c.kind === "waiting");
+    expect(waiting?.rows.map((r) => [r.id, r.person])).toEqual([
+      ["w-1dz", "George"],
+      ["w-giu.1.3", "Ryan"],
+    ]);
+    expect(ids(cols.find((c) => c.kind === "overdue")?.rows ?? [])).toEqual(["w-late"]);
+  });
+});
+
 describe("attentionRow", () => {
   const epic = bead("w-e", { issue_type: "epic", title: "[SRENG-12] Big Picture" });
   const parent = bead("w-p", { parent: "w-e", issue_type: "feature" });
