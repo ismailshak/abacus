@@ -5,3 +5,9 @@ src/server/generated/
 .DS_Store
 .env
 .env.*
+
+# Bun is the package manager (bun.lock); never commit another tool's lockfile.
+package-lock.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+yarn.lock
