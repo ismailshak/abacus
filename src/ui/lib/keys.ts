@@ -11,9 +11,9 @@
 
 /** Where a binding applies. "board": the board, no dialog open. "tree": the Big Picture's epic tree. "attention": the Big Picture's
  * needs-attention drawer, open and focused (view.ts picks between the two). "modal": the bead modal is open. "help": the help dialog
- * is open. "edit": a text field is being edited; those keys are handled by the field itself (EditableText), not the sequencer, and
- * are listed here for the help dialog. */
-export type KeyScope = "board" | "tree" | "attention" | "modal" | "help" | "edit";
+ * is open. "graph": the dependency graph overlay is open (and no dialog is on top of it). "edit": a text field is being edited; those
+ * keys are handled by the field itself (EditableText), not the sequencer, and are listed here for the help dialog. */
+export type KeyScope = "board" | "tree" | "attention" | "modal" | "help" | "graph" | "edit";
 
 export interface Binding {
   seq: string;
@@ -83,6 +83,18 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "attention.open", group: "Needs attention", label: "Open bead" },
   { command: "attention.graph", group: "Needs attention", label: "Show the bead's dependency graph" },
   { command: "attention.close", group: "Needs attention", label: "Close the drawer" },
+  { command: "graph.down", group: "Dependency graph", label: "Move to the bead below" },
+  { command: "graph.up", group: "Dependency graph", label: "Move to the bead above" },
+  { command: "graph.left", group: "Dependency graph", label: "Move to the bead on the left" },
+  { command: "graph.right", group: "Dependency graph", label: "Move to the bead on the right" },
+  { command: "graph.open", group: "Dependency graph", label: "Open the focused bead" },
+  { command: "graph.centre", group: "Dependency graph", label: "Centre the graph on the focused bead" },
+  { command: "graph.epic", group: "Dependency graph", label: "Go to the focused bead's epic" },
+  { command: "graph.scopeUp", group: "Dependency graph", label: "Up a scope: the parent's graph" },
+  { command: "graph.fit", group: "Dependency graph", label: "Fit the whole graph" },
+  { command: "graph.zoomIn", group: "Dependency graph", label: "Zoom in" },
+  { command: "graph.zoomOut", group: "Dependency graph", label: "Zoom out" },
+  { command: "graph.close", group: "Dependency graph", label: "Close the graph" },
   { command: "tooltip.show", group: "Other", label: "Show or hide the tooltip of the hovered or focused element" },
   { command: "theme.menu", group: "Other", label: "Choose theme" },
   { command: "theme.scheme", group: "Other", label: "Cycle light, dark, system" },
@@ -99,7 +111,8 @@ const BIG_PICTURE: readonly KeyScope[] = ["tree", "attention"];
 /** Every view, no dialog open. */
 const VIEWS: readonly KeyScope[] = ["board", "tree", "attention"];
 const VIEWS_MODAL: readonly KeyScope[] = [...VIEWS, "modal"];
-const ALL: readonly KeyScope[] = [...VIEWS, "modal", "help"];
+const GRAPH: readonly KeyScope[] = ["graph"];
+const ALL: readonly KeyScope[] = [...VIEWS, "modal", "help", "graph"];
 
 export const BINDINGS: readonly Binding[] = [
   { seq: "j", command: "focus.down", scopes: BOARD_MODAL },
@@ -191,7 +204,26 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "M-Enter", command: "text.save", scopes: EDIT },
   { seq: "C-Enter", command: "text.save", scopes: EDIT },
   { seq: "Escape", command: "text.cancel", scopes: EDIT },
-  { seq: "K", command: "tooltip.show", scopes: VIEWS_MODAL },
+  { seq: "j", command: "graph.down", scopes: GRAPH },
+  { seq: "ArrowDown", command: "graph.down", scopes: GRAPH },
+  { seq: "k", command: "graph.up", scopes: GRAPH },
+  { seq: "ArrowUp", command: "graph.up", scopes: GRAPH },
+  { seq: "h", command: "graph.left", scopes: GRAPH },
+  { seq: "ArrowLeft", command: "graph.left", scopes: GRAPH },
+  { seq: "l", command: "graph.right", scopes: GRAPH },
+  { seq: "ArrowRight", command: "graph.right", scopes: GRAPH },
+  { seq: "Enter", command: "graph.open", scopes: GRAPH },
+  { seq: "Space", command: "graph.open", scopes: GRAPH },
+  { seq: "c", command: "graph.centre", scopes: GRAPH },
+  { seq: "e", command: "graph.epic", scopes: GRAPH },
+  { seq: "u", command: "graph.scopeUp", scopes: GRAPH },
+  { seq: "Backspace", command: "graph.scopeUp", scopes: GRAPH },
+  { seq: "f", command: "graph.fit", scopes: GRAPH },
+  { seq: "=", command: "graph.zoomIn", scopes: GRAPH },
+  { seq: "+", command: "graph.zoomIn", scopes: GRAPH },
+  { seq: "-", command: "graph.zoomOut", scopes: GRAPH },
+  { seq: "Escape", command: "graph.close", scopes: GRAPH },
+  { seq: "K", command: "tooltip.show", scopes: [...VIEWS_MODAL, "graph"] },
   { seq: "t", command: "theme.menu", scopes: VIEWS },
   { seq: "T", command: "theme.scheme", scopes: VIEWS },
   { seq: "?", command: "help.toggle", scopes: ALL },

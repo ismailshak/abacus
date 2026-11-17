@@ -43,6 +43,14 @@ describe("key scope", () => {
     expect(keyScope({ ...base, helpOpen: true })).toBe("help");
   });
 
+  test("the graph overlay sits over either view, under the dialogs", () => {
+    const bp = { ...base, view: "big-picture" as const };
+    expect(keyScope({ ...base, graphOpen: true })).toBe("graph");
+    expect(keyScope({ ...bp, graphOpen: true })).toBe("graph");
+    expect(keyScope({ ...bp, graphOpen: true, modalOpen: true })).toBe("modal");
+    expect(keyScope({ ...bp, graphOpen: true, helpOpen: true })).toBe("help");
+  });
+
   test("viewScope ignores dialogs", () => {
     expect(viewScope({ view: "big-picture", drawerOpen: true, pane: "drawer" })).toBe("attention");
     expect(viewScope({ view: "board", drawerOpen: true, pane: "drawer" })).toBe("board");

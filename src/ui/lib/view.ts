@@ -30,6 +30,8 @@ export interface ScopeState {
   view: View;
   drawerOpen: boolean;
   pane: BigPicturePane;
+  /** The dependency graph overlay is open (lib/graph). */
+  graphOpen?: boolean;
 }
 
 /** The scope a view's own keys run in, ignoring dialogs: "board", or the Big Picture's "tree" or "attention". */
@@ -38,9 +40,10 @@ export function viewScope(s: Pick<ScopeState, "view" | "drawerOpen" | "pane">): 
   return s.drawerOpen && s.pane === "drawer" ? "attention" : "tree";
 }
 
-/** The scope key presses run in: an open dialog first, then the view (see viewScope). */
+/** The scope key presses run in: an open dialog first, then the graph overlay, then the view (see viewScope). */
 export function keyScope(s: ScopeState): KeyScope {
   if (s.helpOpen) return "help";
   if (s.modalOpen) return "modal";
+  if (s.graphOpen) return "graph";
   return viewScope(s);
 }

@@ -2,6 +2,7 @@
   import type { Config } from "../../shared/types.ts";
   import { setApp } from "../lib/context.ts";
   import { readUrl, writeUrl } from "../lib/filters.svelte.ts";
+  import { graph } from "../lib/graph/graph.svelte.ts";
   import { createKeyHandler, registerCommands } from "../lib/keyboard.ts";
   import type { BoardStore } from "../lib/store.svelte.ts";
   import { ui } from "../lib/ui.svelte.ts";
@@ -10,6 +11,7 @@
   import BeadModal from "./BeadModal.svelte";
   import BigPicture from "./BigPicture.svelte";
   import Board from "./Board.svelte";
+  import GraphOverlay from "./graph/GraphOverlay.svelte";
   import HelpDialog from "./HelpDialog.svelte";
   import HookToasts from "./HookToasts.svelte";
   import Toasts from "./Toasts.svelte";
@@ -40,6 +42,7 @@
       view: route.view,
       drawerOpen: bigPicture.drawerOpen,
       pane: bigPicture.pane,
+      graphOpen: graph.scope !== null,
     }),
   );
 
@@ -64,6 +67,7 @@
     <BigPicture />
   {/if}
 </div>
+{#if graph.scope}<GraphOverlay />{/if}
 <BeadModal />
 <HelpDialog />
 <HookToasts />
