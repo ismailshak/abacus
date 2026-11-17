@@ -331,7 +331,7 @@
 <div class="overlay" role="dialog" aria-modal="true" aria-label="Dependency graph{root ? `: ${root.title}` : ''}">
   <header class="bar">
     <div class="where">
-      <span class="kind label">{graph.scope?.kind === "bead" ? "Around" : "Graph"}</span>
+      <span class="kind label">Graph</span>
       {#if root}
         <TypeIcon type={root.issue_type} />
         <span class="title">{shortTitle(root.title)}</span>
