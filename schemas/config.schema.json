@@ -53,6 +53,28 @@
         }
       }
     },
+    "attention": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The Big Picture's needs-attention drawer. All values are calendar days.",
+      "properties": {
+        "dueSoonDays": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Due soon lists open beads due today or within this many days (default 7). Overdue beads are listed under Overdue only."
+        },
+        "staleActiveDays": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "An in_progress or review bead with no update for this many days is stale (default 7)."
+        },
+        "staleOpenDays": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Any other bead (open, blocked) with no update for this many days is stale (default 30). Closed and deferred beads are never stale."
+        }
+      }
+    },
     "statusNames": { "type": "object", "additionalProperties": { "type": "string" } },
     "priorities": { "type": "array", "minItems": 1, "items": { "type": "string" } },
     "epics": {

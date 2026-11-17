@@ -25,7 +25,7 @@ Local config lives outside the repo, in `~/.config/abacus/` (override the direct
 - `config.json`: merged over the built-in defaults; a missing file is fine, an invalid one is a startup error. See `config.example.json` and `schemas/config.schema.json` (reference it via `$schema` for editor validation).
 - `themes/<name>.json`: looked up here first, then among the built-in themes in `themes/` (embedded in the binary). Every theme there is offered in the theme switcher; `"theme": "<name>"` sets the default. See `schemas/theme.schema.json`.
 
-`ABACUS_PORT` overrides the `port` setting. `beadsDir` is the directory holding the `.beads` database; a leading `~` is expanded. Objects merge over the defaults; arrays and `buckets.names` replace them.
+`ABACUS_PORT` overrides the `port` setting. `beadsDir` is the directory holding the `.beads` database; a leading `~` is expanded. `attention` sets the needs-attention drawer: `dueSoonDays` (7), `staleActiveDays` (7, for in_progress and review) and `staleOpenDays` (30, for other open beads), in calendar days. Objects merge over the defaults; arrays and `buckets.names` replace them.
 
 ## Theming
 
@@ -136,6 +136,7 @@ UI ──HTTP/WS──> app.ts ──> BeadStore (memory, serial queue) ──> 
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/beads`               | `{ version, beads }`; `503 { error }` while bd cannot be loaded                                                                                                              |
 | `GET /api/beads/:id`           | One bead, or `404 { error }`                                                                                                                                                 |
+| `GET /api/waiting`             | `{ since }`: when each `waiting:<name>` label was last added (bead id -> label -> time), from `bd history --events`; only open beads that carry such a label are looked up   |
 | `GET /api/statuses`            | `{ statuses }` from `bd statuses` (built-in plus custom, e.g. `review`)                                                                                                      |
 | `POST /api/mutations`          | One `Mutation` (plus optional `mutationId`); answers once bd has finished: `MutationResponse`                                                                                |
 | `POST /api/hooks/:runId/retry` | Re-run a hook run exactly as it ran (the last 50 are kept); `{ ok, runId }` at once, the result follows as a `hook` event with `retryOf`; `404 { error }` for an unknown run |

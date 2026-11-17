@@ -1,7 +1,7 @@
 import type { UpgradeWebSocket } from "hono/ws";
 import type { BeadsBackend, WriteResult } from "../../src/server/beads/backend.ts";
 import type { Runtime, SpawnOptions, SpawnResult } from "../../src/server/runtime.ts";
-import type { Bead, Mutation, StatusDef } from "../../src/shared/types.ts";
+import type { Bead, LabelAdd, Mutation, StatusDef } from "../../src/shared/types.ts";
 
 /** A Runtime whose spawn/watch fail loudly unless overridden. */
 export function fakeRuntime(overrides: Partial<Runtime> = {}): Runtime {
@@ -110,6 +110,15 @@ export class FakeBackend implements BeadsBackend {
 
   async loadOne(id: string): Promise<Bead | null> {
     return this.beads.get(id) ?? null;
+  }
+
+  /** Label adds per bead id, for loadLabelAdds. */
+  labelAdds = new Map<string, LabelAdd[]>();
+  labelAddLoads: string[] = [];
+
+  async loadLabelAdds(id: string): Promise<LabelAdd[]> {
+    this.labelAddLoads.push(id);
+    return this.labelAdds.get(id) ?? [];
   }
 
   async write(m: Mutation): Promise<WriteResult> {

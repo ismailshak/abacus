@@ -50,6 +50,15 @@ export interface Config {
     showDeferred: boolean;
     lanes: Lane[];
   };
+  /** The Big Picture's needs-attention drawer: its windows and thresholds, in calendar days. */
+  attention: {
+    /** Due soon lists beads due today up to this many days ahead. */
+    dueSoonDays: number;
+    /** Stale: an in_progress or review bead idle this long. */
+    staleActiveDays: number;
+    /** Stale: any other bead (open, blocked) idle this long. */
+    staleOpenDays: number;
+  };
   statusNames: Record<string, string>;
   priorities: string[];
   epics: { colorFrom: string };
@@ -224,6 +233,22 @@ export type MutationResponse = { ok: true; mutationId: string } | { ok: false; m
 export interface BeadsResponse {
   version: number;
   beads: Bead[];
+}
+
+/** When a label was last added to a bead, as reported by bd's audit events. */
+export interface LabelAdd {
+  label: string;
+  /** ISO 8601 UTC. */
+  at: string;
+}
+
+/**
+ * Payload of GET /api/waiting: for every open bead carrying a `waiting:<name>` label, when each of those labels
+ * was last added (bead id -> label -> ISO time). A label with no recorded event is left out; readers fall back
+ * to the bead's updated_at.
+ */
+export interface WaitingResponse {
+  since: Record<string, Record<string, string>>;
 }
 
 /** Payload of GET /api/statuses. */

@@ -43,6 +43,11 @@
       }
     ]
   },
+  "attention": {
+    "dueSoonDays": 7,
+    "staleActiveDays": 7,
+    "staleOpenDays": 30
+  },
   "statusNames": {
     "open": "Open",
     "in_progress": "In progress",

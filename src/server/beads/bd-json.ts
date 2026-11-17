@@ -5,7 +5,7 @@
  * Bead shape in src/shared/types.ts.
  */
 import { sortDependencies } from "../../shared/mutations.ts";
-import type { Bead, StatusDef } from "../../shared/types.ts";
+import type { Bead, LabelAdd, StatusDef } from "../../shared/types.ts";
 
 /** Every key bd 1.3.4 is known to emit on an issue. The fixture test fails when bd adds or renames one. */
 export const KNOWN_KEYS: ReadonlySet<string> = new Set([
@@ -109,6 +109,23 @@ export function normalizeList(raw: unknown): Bead[] {
 }
 
 /** Output of `bd statuses --json`: built-in then custom statuses. */
+/**
+ * `bd history <id> --events --json` (bd 1.3.4): an array of audit events. A label add is
+ * `{ event_type: "label_added", comment: "Added label: <label>", created_at }`; the label is only in the comment.
+ * Anything else is skipped.
+ */
+export function normalizeLabelAdds(raw: unknown): LabelAdd[] {
+  if (!Array.isArray(raw)) return [];
+  const out: LabelAdd[] = [];
+  for (const e of raw as Record<string, unknown>[]) {
+    if (e?.["event_type"] !== "label_added") continue;
+    const m = /^Added label: (.+)$/.exec(typeof e["comment"] === "string" ? e["comment"].trim() : "");
+    const at = typeof e["created_at"] === "string" ? e["created_at"] : "";
+    if (m?.[1] && !Number.isNaN(Date.parse(at))) out.push({ label: m[1], at });
+  }
+  return out;
+}
+
 export function normalizeStatuses(raw: unknown): StatusDef[] {
   if (!isRaw(raw)) throw new Error("bd statuses did not return a JSON object");
   const one = (s: unknown, custom: boolean): StatusDef | null =>

@@ -4,10 +4,17 @@
  * Every bd call is an argument array (never a shell string) through Runtime.spawn.
  */
 import { deleteIds } from "../../shared/mutations.ts";
-import type { Bead, Mutation, StatusDef, TextField } from "../../shared/types.ts";
+import type { Bead, LabelAdd, Mutation, StatusDef, TextField } from "../../shared/types.ts";
 import type { Runtime, SpawnResult } from "../runtime.ts";
 import { BackendError, type BeadsBackend, type WriteResult } from "./backend.ts";
-import { bdErrorMessage, normalizeList, normalizePatch, normalizeStatuses, tryJson } from "./bd-json.ts";
+import {
+  bdErrorMessage,
+  normalizeLabelAdds,
+  normalizeList,
+  normalizePatch,
+  normalizeStatuses,
+  tryJson,
+} from "./bd-json.ts";
 
 const TEXT_FLAGS: Record<TextField, string> = {
   title: "--title",
@@ -191,6 +198,11 @@ export class BdCliBackend implements BeadsBackend {
   async loadOne(id: string): Promise<Bead | null> {
     const list = normalizeList(await this.read(["list", "--all", "--id", id, "-n", "0", "--json"]));
     return list.find((b) => b.id === id) ?? null;
+  }
+
+  /** `bd history --events`: each label add is a `label_added` event whose comment reads "Added label: <label>". */
+  async loadLabelAdds(id: string): Promise<LabelAdd[]> {
+    return normalizeLabelAdds(await this.read(["history", id, "--events", "--json"]));
   }
 
   async write(m: Mutation, view: ReadonlyMap<string, Bead>): Promise<WriteResult> {

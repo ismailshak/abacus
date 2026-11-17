@@ -1,4 +1,4 @@
-import type { ApiError, Bead, Mutation, StatusDef } from "../../shared/types.ts";
+import type { ApiError, Bead, LabelAdd, Mutation, StatusDef } from "../../shared/types.ts";
 
 /** A failure the store reports to clients as an ApiError. */
 export class BackendError extends Error {
@@ -38,6 +38,8 @@ export interface BeadsBackend {
   loadStatuses(): Promise<StatusDef[]>;
   /** One bead read fresh from storage, or null if it does not exist. */
   loadOne(id: string): Promise<Bead | null>;
+  /** Every time a label was added to the bead, from storage's audit events (newest or oldest first, unspecified). */
+  loadLabelAdds(id: string): Promise<LabelAdd[]>;
   /**
    * Perform a checked mutation. `view` is the graph the mutation was checked
    * against (used e.g. to expand deletes to children). Rejects with a

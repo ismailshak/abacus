@@ -9,6 +9,7 @@
  * it against the previous one, so our own writes produce no flicker and no
  * duplicate events when the file watcher's reload comes back with the same data.
  */
+import { WAITING_PREFIX } from "../../shared/waiting.ts";
 import { applyMutation, checkMutation, isoSeconds, type MutationContext } from "../../shared/mutations.ts";
 import type {
   ApiError,
@@ -20,6 +21,7 @@ import type {
   MutationResponse,
   ServerEvent,
   StatusDef,
+  WaitingResponse,
 } from "../../shared/types.ts";
 import { BackendError, type BeadsBackend, type WriteResult } from "./backend.ts";
 
@@ -175,6 +177,43 @@ export class BeadStore {
 
   bead(id: string): Bead | undefined {
     return this.view.get(id);
+  }
+
+  /** Per bead id, the answer for that bead as of the `updated_at` it was fetched at. */
+  private readonly waitingCache = new Map<string, { updatedAt: string; since: Record<string, string> }>();
+
+  /**
+   * When each `waiting:<name>` label was last added, for open beads that carry one. Beads without such a label
+   * cost nothing. One `bd history` call per labelled bead, cached until the bead's updated_at changes (any label
+   * change touches it); a bead whose history cannot be read is left out so the reader falls back to updated_at.
+   */
+  async waitingSince(): Promise<WaitingResponse> {
+    const labelled = [...this.view.values()].filter(
+      (b) => b.status !== "closed" && b.labels.some((l) => l.startsWith(WAITING_PREFIX)),
+    );
+    const since: Record<string, Record<string, string>> = {};
+    await Promise.all(
+      labelled.map(async (b) => {
+        let hit = this.waitingCache.get(b.id);
+        if (hit?.updatedAt !== b.updated_at) {
+          try {
+            const latest: Record<string, string> = {};
+            for (const add of await this.opts.backend.loadLabelAdds(b.id)) {
+              const prev = latest[add.label];
+              if (add.label.startsWith(WAITING_PREFIX) && (prev === undefined || Date.parse(add.at) > Date.parse(prev)))
+                latest[add.label] = add.at;
+            }
+            hit = { updatedAt: b.updated_at, since: latest };
+            this.waitingCache.set(b.id, hit);
+          } catch {
+            return;
+          }
+        }
+        const mine = Object.fromEntries(Object.entries(hit.since).filter(([l]) => b.labels.includes(l)));
+        if (Object.keys(mine).length > 0) since[b.id] = mine;
+      }),
+    );
+    return { since };
   }
 
   statusList(): StatusDef[] {

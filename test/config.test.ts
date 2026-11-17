@@ -245,3 +245,17 @@ describe("theme lookup", () => {
     expect(msg).toContain("theme");
   });
 });
+
+describe("attention config", () => {
+  test("defaults, and a local override merges key by key", async () => {
+    const { config } = await loadConfig(fakeRuntime());
+    expect(config.attention).toEqual({ dueSoonDays: 7, staleActiveDays: 7, staleOpenDays: 30 });
+    const rt = fakeRuntime({ [CFG]: JSON.stringify({ attention: { dueSoonDays: 3 } }) });
+    expect((await loadConfig(rt)).config.attention).toEqual({ dueSoonDays: 3, staleActiveDays: 7, staleOpenDays: 30 });
+  });
+
+  test("rejects a threshold below its minimum", async () => {
+    const rt = fakeRuntime({ [CFG]: JSON.stringify({ attention: { staleOpenDays: 0 } }) });
+    await expect(loadConfig(rt)).rejects.toThrow("attention.staleOpenDays must be an integer >= 1");
+  });
+});

@@ -95,6 +95,12 @@ export function createApp({ runtime, loaded, store, hooks }: AppDeps): Hono {
     return c.json(bead);
   });
 
+  // When each waiting:<name> label was added (bd's audit events), for the Waiting on column's wait times.
+  app.get("/api/waiting", async (c) => {
+    if (!(await store.ready())) return c.json(unavailable(), 503);
+    return c.json(await store.waitingSince());
+  });
+
   app.get("/api/statuses", async (c) => {
     if (!(await store.ready())) return c.json(unavailable(), 503);
     return c.json({ statuses: store.statusList() } satisfies StatusesResponse);

@@ -21,6 +21,7 @@ export const DEFAULT_CONFIG: Config = {
       { key: "done", name: "Done", statuses: ["closed"], write: "closed", sort: "recent" },
     ],
   },
+  attention: { dueSoonDays: 7, staleActiveDays: 7, staleOpenDays: 30 },
   statusNames: {
     open: "Open",
     in_progress: "In progress",
