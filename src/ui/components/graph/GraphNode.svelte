@@ -7,7 +7,7 @@
   A button with `data-id`, so Enter and Space reach the graph's keys rather than clicking it.
 -->
 <script lang="ts">
-  import type { GraphNode } from "../../lib/graph/model.ts";
+  import type { EdgeKind, GraphNode } from "../../lib/graph/model.ts";
   import type { Rect } from "../../lib/graph/layout.ts";
   import TypeIcon from "../TypeIcon.svelte";
 
@@ -25,6 +25,8 @@
     /** Around a bead: how this neighbour relates to it. */
     role?: string | null;
     focused: boolean;
+    /** The kind of link joining this bead to the focused one, for a highlight in that link's colour. */
+    linked?: EdgeKind | null;
     onpick: (id: string) => void;
   }
 
@@ -38,6 +40,7 @@
     centre = false,
     role = null,
     focused,
+    linked = null,
     onpick,
   }: Props = $props();
   const closed = $derived(node.bead.status === "closed");
@@ -51,6 +54,8 @@
   class:is-root={root}
   class:is-centre={centre}
   class:is-focused={focused}
+  class:is-linked={linked !== null}
+  style:--link={linked ? `var(--link-${linked})` : undefined}
   data-id={node.id}
   tabindex={focused ? 0 : -1}
   style:left="{rect.x}px"
@@ -119,6 +124,14 @@
     box-shadow:
       0 0 0 1px var(--focus),
       0 0 0 4px color-mix(in srgb, var(--focus) 22%, transparent);
+  }
+  /* A bead at the other end of the focused bead's links, in that link's colour. */
+  .node.is-linked:not(.is-focused) {
+    border-color: var(--link);
+    box-shadow:
+      var(--shadow-raised),
+      0 0 0 1px color-mix(in srgb, var(--link) 70%, transparent),
+      0 0 10px 2px color-mix(in srgb, var(--link) 28%, transparent);
   }
   .node.is-root {
     border-color: var(--border-strong);

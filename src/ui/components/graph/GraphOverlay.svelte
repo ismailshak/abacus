@@ -18,6 +18,7 @@
   import { getApp } from "../../lib/context.ts";
   import { elkRunner } from "../../lib/graph/elk.ts";
   import { closeGraph, graph, graphClosed, openGraph, setGraphShowClosed } from "../../lib/graph/graph.svelte.ts";
+  import { linkedKinds } from "../../lib/graph/linked.ts";
   import { aroundCounts, aroundRoles, layoutFor, roleLabel } from "../../lib/graph/around.ts";
   import type { GraphLayout, Rect } from "../../lib/graph/layout.ts";
   import {
@@ -302,6 +303,8 @@
     return new Set(links?.map((l) => l.edge.id) ?? []);
   });
 
+  const linked = $derived(linkedKinds(laidOut?.edges ?? [], graph.focus));
+
   const LEGEND: { kind: EdgeKind; label: string }[] = [
     { kind: "child", label: "Parent and child" },
     { kind: "blocks", label: "Blocks" },
@@ -510,6 +513,7 @@
               centre={aroundBead !== null && node.id === laidOut.root}
               role={roles.has(node.id) ? roleLabel(roles.get(node.id)!, node.bead.status === "closed") : null}
               focused={node.id === graph.focus}
+              linked={linked.get(node.id) ?? null}
               onpick={pick}
             />
           {/if}
@@ -778,6 +782,13 @@
   }
   .arrow.k-supersedes {
     fill: var(--type-spike);
+  }
+  /* Link colours, shared by the edges and the beads they highlight. */
+  .overlay {
+    --link-blocks: var(--rel-blocker);
+    --link-related: var(--rel-related);
+    --link-discovered-from: var(--accent);
+    --link-supersedes: var(--type-spike);
   }
   .edge.cool {
     opacity: 0.4;
