@@ -10,15 +10,15 @@ import { DAY_MS } from "./dates.ts";
 export interface BoardOptions {
   lanes: readonly Lane[];
   doneWindowDays: number;
-  showEpics: boolean;
+  showEpicCards: boolean;
   showDeferred: boolean;
   /** ms since epoch; drives the Done window and defer dates. */
   now: number;
 }
 
 export function boardOptions(config: Config, showDeferred: boolean, now: number): BoardOptions {
-  const { lanes, doneWindowDays, showEpics } = config.board;
-  return { lanes, doneWindowDays, showEpics, showDeferred, now };
+  const { lanes, doneWindowDays, showEpicCards } = config.board;
+  return { lanes, doneWindowDays, showEpicCards, showDeferred, now };
 }
 
 export const isEpic = (b: Pick<Bead, "issue_type">): boolean => b.issue_type === "epic";
@@ -105,7 +105,7 @@ export interface BoardView {
 
 /** Would this bead be a card at all (ignoring the deferred toggle)? */
 function eligible(b: Bead, opts: BoardOptions, done: number): boolean {
-  if (isEpic(b) && !opts.showEpics) return false;
+  if (isEpic(b) && !opts.showEpicCards) return false;
   if (laneIndexFor(b.status, opts.lanes) === done && !inDoneWindow(b, opts.doneWindowDays, opts.now)) return false;
   return true;
 }

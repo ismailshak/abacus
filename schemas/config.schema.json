@@ -24,7 +24,8 @@
       "properties": {
         "density": { "enum": ["comfortable", "compact"] },
         "doneWindowDays": { "type": "integer", "minimum": 0 },
-        "showEpics": { "type": "boolean" },
+        "showEpicCards": { "type": "boolean", "description": "Show epics as cards on the board." },
+        "showEpicTags": { "type": "boolean", "description": "Show the parent epic's tag on child cards." },
         "showBuckets": { "type": "boolean" },
         "showDeferred": { "type": "boolean" },
         "lanes": {

@@ -28,7 +28,7 @@
   const { bead, now, tabindex = -1, dragging = false, ghost = false }: Props = $props();
   const { store, config } = getApp();
 
-  const epic = $derived(config.board.showEpics ? epicOf(bead, store.index.byId) : null);
+  const epic = $derived(config.board.showEpicTags ? epicOf(bead, store.index.byId) : null);
   const epicName = $derived(epic ? shortTitle(epic.title) : "");
   const blocked = $derived(blockersOf(bead, store.index.byId));
   const deferred = $derived(isDeferred(bead, now));

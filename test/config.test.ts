@@ -106,8 +106,13 @@ describe("validation errors name the file and key", () => {
   });
 
   test("wrong type", async () => {
-    const msg = await failure(fakeRuntime({ [CFG]: JSON.stringify({ board: { showEpics: "yes" } }) }));
-    expect(msg).toContain("board.showEpics must be a boolean");
+    const msg = await failure(fakeRuntime({ [CFG]: JSON.stringify({ board: { showEpicTags: "yes" } }) }));
+    expect(msg).toContain("board.showEpicTags must be a boolean");
+  });
+
+  test("retired key names its replacement", async () => {
+    const msg = await failure(fakeRuntime({ [CFG]: JSON.stringify({ board: { showEpics: false } }) }));
+    expect(msg).toContain("board.showEpics was replaced by board.showEpicCards");
   });
 
   test("non-integer port", async () => {

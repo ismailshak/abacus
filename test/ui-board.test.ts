@@ -57,8 +57,8 @@ describe("lane membership", () => {
     expect(view.doneLane).toBe(3);
   });
 
-  test("showEpics puts epics on the board", () => {
-    const view = buildBoard([bead("epic", { issue_type: "epic" })], opts({ showEpics: true }));
+  test("showEpicCards puts epics on the board", () => {
+    const view = buildBoard([bead("epic", { issue_type: "epic" })], opts({ showEpicCards: true }));
     expect(ids(view, 0)).toEqual(["epic"]);
   });
 });

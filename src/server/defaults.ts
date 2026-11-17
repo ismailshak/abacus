@@ -10,7 +10,8 @@ export const DEFAULT_CONFIG: Config = {
   board: {
     density: "comfortable",
     doneWindowDays: 7,
-    showEpics: false,
+    showEpicCards: false,
+    showEpicTags: true,
     showBuckets: true,
     showDeferred: false,
     lanes: [

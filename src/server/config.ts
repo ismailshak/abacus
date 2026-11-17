@@ -59,6 +59,11 @@ export function merge(base: unknown, over: unknown, path = ""): unknown {
   return out;
 }
 
+/** Retired keys, with what replaced them, so an old config fails with a pointer instead of a bare "not a known key". */
+const RETIRED_KEYS: Record<string, string> = {
+  "board.showEpics": "board.showEpicCards (epics as cards) and board.showEpicTags (epic tags on child cards)",
+};
+
 /** "/links/0/match" -> "links[0].match" */
 function keyPath(instancePath: string): string {
   return instancePath
@@ -72,8 +77,11 @@ function describe(err: ErrorObject): string {
   const parent = err.parentSchema as { type?: string } | undefined;
   const join = (a: string, b: string) => (a ? `${a}.${b}` : b);
   switch (err.keyword) {
-    case "additionalProperties":
-      return `${join(keyPath(err.instancePath), String(err.params.additionalProperty))} is not a known key`;
+    case "additionalProperties": {
+      const key = join(keyPath(err.instancePath), String(err.params.additionalProperty));
+      const replacement = RETIRED_KEYS[key];
+      return replacement ? `${key} was replaced by ${replacement}` : `${key} is not a known key`;
+    }
     case "required":
       return `${join(keyPath(err.instancePath), String(err.params.missingProperty))} is required`;
     case "minimum":

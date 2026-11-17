@@ -33,7 +33,8 @@ export interface Config {
   board: {
     density: "comfortable" | "compact";
     doneWindowDays: number;
-    showEpics: boolean;
+    showEpicCards: boolean;
+    showEpicTags: boolean;
     showBuckets: boolean;
     showDeferred: boolean;
     lanes: Lane[];
