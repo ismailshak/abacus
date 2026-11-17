@@ -154,12 +154,21 @@
         if (!focus) return false;
         graphHook.aroundBead(beadOf(focus));
       },
-      // With the bead modal open from a drawer row, j k h l walk the drawer like they walk the board.
-      "focus.down": () => modalMove(() => focus && moveInColumn(cols, focus, 1)),
-      "focus.up": () => modalMove(() => focus && moveInColumn(cols, focus, -1)),
-      "focus.left": () => modalMove(() => focus && moveAcross(cols, focus, -1)),
-      "focus.right": () => modalMove(() => focus && moveAcross(cols, focus, 1)),
     }),
+  );
+
+  // With the bead modal open from a drawer row, j k h l walk the drawer like they walk the board. The
+  // tree registers the same commands; the active pane decides which one gets them.
+  $effect(() =>
+    registerCommands(
+      {
+        "focus.down": () => modalMove(() => focus && moveInColumn(cols, focus, 1)),
+        "focus.up": () => modalMove(() => focus && moveInColumn(cols, focus, -1)),
+        "focus.left": () => modalMove(() => focus && moveAcross(cols, focus, -1)),
+        "focus.right": () => modalMove(() => focus && moveAcross(cols, focus, 1)),
+      },
+      { when: () => bigPicture.pane === "drawer" },
+    ),
   );
 
   function modalMove(next: () => DrawerFocus | null): boolean {

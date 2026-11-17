@@ -6,28 +6,54 @@
  * then keeps its default behaviour). Later registrations of the same command
  * win, and unregistering restores the earlier one, so the bead modal can take
  * over a board command while it is open.
+ *
+ * A registration may say `when` it applies: a handler whose `when` is false is
+ * passed over, so two panes can share a command and the active one gets it
+ * (the Big Picture's tree and drawer both walk their rows with j/k in the bead
+ * modal, routed by bigPicture.pane).
  */
 import { BINDINGS, KeySequencer, normalizeKey, type KeyScope } from "./keys.ts";
 
 export type CommandHandler = (e: KeyboardEvent, seq: string) => boolean | void;
 
-const handlers = new Map<string, CommandHandler[]>();
+export interface RegisterOptions {
+  /** The handlers apply only while this is true; otherwise an earlier registration gets the command. */
+  when?: () => boolean;
+}
+
+interface Entry {
+  fn: CommandHandler;
+  when: (() => boolean) | undefined;
+}
+
+const handlers = new Map<string, Entry[]>();
 const sequencer = new KeySequencer(BINDINGS);
 
 /** Register handlers by command name. Returns a function that removes them. */
-export function registerCommands(map: Record<string, CommandHandler>): () => void {
-  for (const [command, fn] of Object.entries(map)) {
+export function registerCommands(map: Record<string, CommandHandler>, opts: RegisterOptions = {}): () => void {
+  const added: [string, Entry][] = Object.entries(map).map(([command, fn]) => [command, { fn, when: opts.when }]);
+  for (const [command, entry] of added) {
     const list = handlers.get(command) ?? [];
-    list.push(fn);
+    list.push(entry);
     handlers.set(command, list);
   }
   return () => {
-    for (const [command, fn] of Object.entries(map)) {
+    for (const [command, entry] of added) {
       const list = handlers.get(command);
-      const i = list?.lastIndexOf(fn) ?? -1;
+      const i = list?.lastIndexOf(entry) ?? -1;
       if (list && i >= 0) list.splice(i, 1);
     }
   };
+}
+
+/** The handler a command runs: the latest registration that applies now. */
+export function handlerFor(command: string): CommandHandler | undefined {
+  const list = handlers.get(command) ?? [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const entry = list[i];
+    if (entry && (entry.when === undefined || entry.when())) return entry.fn;
+  }
+  return undefined;
 }
 
 /** A field the user types into: where keys must not trigger board commands. */
@@ -70,7 +96,7 @@ export function createKeyHandler(scope: () => KeyScope): (e: KeyboardEvent) => v
       return;
     }
     if (r.kind !== "command") return;
-    const fn = handlers.get(r.command)?.at(-1);
+    const fn = handlerFor(r.command);
     if (fn && fn(e, r.seq) !== false) e.preventDefault();
   };
 }
