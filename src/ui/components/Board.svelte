@@ -11,6 +11,7 @@
     dropIndex,
     findCard,
     firstCard,
+    inScope,
     laneIndexFor,
     moveWithinLane,
     neighbourLane,
@@ -18,19 +19,51 @@
     type FocusMove,
   } from "../lib/board.ts";
   import { getApp } from "../lib/context.ts";
+  import { beadMatcher, facetCounts, hasQuery, isFilterActive, type FilterContext } from "../lib/filter.ts";
+  import { boardFocus, clearFilters, filters, filterUi } from "../lib/filters.svelte.ts";
   import { measureCards, motionTokens, playFlip, reducedMotion, type Rects } from "../lib/flip.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { linkFor } from "../lib/links.ts";
   import { showToast } from "../lib/toasts.svelte.ts";
   import { openBead, ui } from "../lib/ui.svelte.ts";
   import Card from "./Card.svelte";
+  import FilterBar from "./FilterBar.svelte";
   import Lane from "./Lane.svelte";
 
   const { store, config } = getApp();
 
   let now = $state(Date.now());
   let showDeferred = $state(untrack(() => config.board.showDeferred));
-  const view = $derived(buildBoard(store.beads.values(), boardOptions(config, showDeferred, now)));
+  const opts = $derived(boardOptions(config, showDeferred, now));
+
+  // ── Search and filters (state in lib/filters.svelte.ts, logic in lib/filter.ts) ──
+  const filterCtx = $derived<FilterContext>({
+    byId: store.index.byId,
+    bucketPrefix: config.buckets.prefix,
+    links: config.links,
+  });
+  const filtering = $derived(isFilterActive(filters));
+  /** A search widens the board: closed matches of any age, deferred matches even when hidden. */
+  const searching = $derived(hasQuery(filters));
+  const view = $derived(
+    buildBoard(
+      store.beads.values(),
+      opts,
+      filtering ? { match: beadMatcher(filters, filterCtx), widen: searching } : null,
+    ),
+  );
+  const matches = $derived(view.lanes.reduce((n, lv) => n + lv.items.length, 0));
+  const total = $derived(view.lanes.reduce((n, lv) => n + lv.total, 0));
+  /** Popover counts, only while one is open. */
+  const facets = $derived(
+    filterUi.open === null
+      ? null
+      : facetCounts(
+          [...store.beads.values()].filter((b) => inScope(b, opts, searching)),
+          filters,
+          filterCtx,
+        ),
+  );
 
   let boardEl = $state<HTMLElement>();
 
@@ -87,6 +120,17 @@
       if (ui.focusId) cardEl(ui.focusId)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
   }
+
+  // The search input hands focus back here on Enter (first match) and Esc.
+  $effect(() => {
+    boardFocus.to = (where) => {
+      const id = where === "first" ? firstCard(view) : activeId;
+      if (id) focusCard(id);
+    };
+    return () => {
+      boardFocus.to = () => {};
+    };
+  });
 
   function moveFocus(dir: FocusMove): void {
     focusCard(moveWithinLane(view, ui.focusId, dir));
@@ -168,6 +212,8 @@
   // ── Card motion (FLIP); after dropSlot, which it tracks ─────────────────
 
   let before: Rects = new Map();
+  /** The filter the last FLIP saw. A filter change can add or drop many cards at once, so it skips the animation. */
+  let flipFilter = "";
   $effect.pre(() => {
     void [view, dropSlot];
     untrack(() => {
@@ -177,7 +223,10 @@
   $effect(() => {
     void [view, dropSlot];
     untrack(() => {
-      if (boardEl && before.size > 0) playFlip(boardEl, before, flipOverride);
+      const sig = JSON.stringify(filters);
+      const filterChanged = sig !== flipFilter;
+      flipFilter = sig;
+      if (!filterChanged && boardEl && before.size > 0) playFlip(boardEl, before, flipOverride);
       flipOverride = null;
     });
   });
@@ -373,7 +422,8 @@
 
   // ── Lane decorations ─────────────────────────────────────────────────────
 
-  function emptyText(li: number): { title: string; text: string } {
+  function emptyText(li: number): { title: string; text: string; quiet?: boolean } | null {
+    if (filtering) return matches === 0 ? null : { title: "No matches", text: "", quiet: true };
     if (li === view.doneLane)
       return { title: "Nothing closed", text: `in the last ${config.board.doneWindowDays} days` };
     if (li === view.deferredLane && !showDeferred && view.deferredCount > 0)
@@ -382,6 +432,7 @@
   }
 </script>
 
+<FilterBar {matches} {total} {facets} />
 <main class="board" bind:this={boardEl} style:--lane-count={view.lanes.length}>
   <div class="lanes">
     {#each view.lanes as lv, li (lv.lane.key)}
@@ -392,8 +443,9 @@
         dragId={drag?.active ? drag.id : null}
         over={dropSlot?.lane === li}
         slot={dropSlot?.lane === li ? dropSlot : null}
-        note={li === view.doneLane ? `last ${config.board.doneWindowDays} days` : undefined}
-        deferred={li === view.deferredLane
+        {filtering}
+        note={li === view.doneLane ? (searching ? "all time" : `last ${config.board.doneWindowDays} days`) : undefined}
+        deferred={li === view.deferredLane && !searching
           ? { count: view.deferredCount, shown: showDeferred, toggle: () => (showDeferred = !showDeferred) }
           : null}
         empty={emptyText(li)}
@@ -402,6 +454,17 @@
   </div>
   {#if !store.loaded}
     <p class="loading">{store.syncError ?? "Loading beads…"}</p>
+  {:else if filtering && matches === 0}
+    <div class="no-match" role="status">
+      <strong>No beads match</strong>
+      <button
+        type="button"
+        onclick={() => {
+          clearFilters();
+          filterUi.open = null;
+        }}>Clear all</button
+      >
+    </div>
   {/if}
   {#if drag?.active && dragBead}
     <div
@@ -437,6 +500,35 @@
     margin: 0;
     color: var(--text-subtle);
     text-align: center;
+  }
+  .no-match {
+    position: absolute;
+    inset: 38% 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    pointer-events: none;
+    color: var(--text-muted);
+    font-size: 14px;
+  }
+  .no-match strong {
+    font-weight: var(--strong-weight);
+  }
+  .no-match button {
+    pointer-events: auto;
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--surface-raised);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color var(--dur-fast) var(--ease-out);
+  }
+  .no-match button:hover {
+    border-color: var(--text-subtle);
   }
   .drag-ghost {
     position: fixed;

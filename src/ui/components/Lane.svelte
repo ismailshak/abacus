@@ -17,10 +17,13 @@
     note?: string;
     /** The deferred toggle, shown on the lane that holds deferred beads. */
     deferred?: { count: number; shown: boolean; toggle: () => void } | null;
-    empty: { title: string; text: string };
+    /** A search or filter is active: the count reads "matches / total". */
+    filtering?: boolean;
+    /** What an empty lane says; quiet drops the dashed box. Null shows nothing (the board says it). */
+    empty: { title: string; text: string; quiet?: boolean } | null;
   }
 
-  const { lv, now, activeId, dragId, over, slot, note, deferred = null, empty }: Props = $props();
+  const { lv, now, activeId, dragId, over, slot, note, deferred = null, filtering = false, empty }: Props = $props();
 </script>
 
 {#snippet dropSlot()}
@@ -37,7 +40,9 @@
   <header class="lane-head">
     <span class="lane-dot"></span>
     <h2 class="label">{lv.lane.name}</h2>
-    <span class="lane-count">{lv.items.length}</span>
+    <span class="lane-count" title={filtering ? `${lv.items.length} matching of ${lv.total}` : undefined}
+      >{#if filtering}{lv.items.length} / {lv.total}{:else}{lv.items.length}{/if}</span
+    >
     {#if deferred && (deferred.count > 0 || deferred.shown)}
       <button
         class="lane-chip"
@@ -62,8 +67,8 @@
       <Card {bead} {now} tabindex={bead.id === activeId ? 0 : -1} dragging={bead.id === dragId} />
     {/each}
     {#if slot && slot.index >= lv.items.length}{@render dropSlot()}{/if}
-    {#if lv.items.length === 0 && !slot}
-      <div class="lane-empty"><strong>{empty.title}</strong>{empty.text}</div>
+    {#if lv.items.length === 0 && !slot && empty}
+      <div class="lane-empty" class:is-quiet={empty.quiet}><strong>{empty.title}</strong>{empty.text}</div>
     {/if}
   </div>
 </section>
@@ -164,6 +169,14 @@
     color: var(--text-subtle);
     font-size: 13px;
     text-align: center;
+  }
+  .lane-empty.is-quiet {
+    border-color: transparent;
+  }
+  .lane-empty.is-quiet strong {
+    margin: 0;
+    color: var(--text-subtle);
+    font-weight: inherit;
   }
   .lane-empty strong {
     display: block;

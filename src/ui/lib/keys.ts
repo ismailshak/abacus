@@ -34,6 +34,14 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "card.moveLeft", group: "Card", label: "Move to previous lane" },
   { command: "card.moveRight", group: "Card", label: "Move to next lane" },
   { command: "card.priority", group: "Card", label: "Set priority P0 to P4" },
+  { command: "search.focus", group: "Search and filter", label: "Search beads" },
+  { command: "filter.epic", group: "Search and filter", label: "Filter by epic" },
+  { command: "filter.bucket", group: "Search and filter", label: "Filter by bucket" },
+  { command: "filter.labels", group: "Search and filter", label: "Filter by label" },
+  { command: "filter.priority", group: "Search and filter", label: "Filter by priority" },
+  { command: "filter.assignee", group: "Search and filter", label: "Filter by assignee" },
+  { command: "filter.linked", group: "Search and filter", label: "Only beads with an external link" },
+  { command: "filter.clear", group: "Search and filter", label: "Clear search and filters" },
   { command: "help.toggle", group: "Other", label: "Show or hide this help" },
 ];
 
@@ -71,6 +79,14 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "2", command: "card.priority", scopes: BOARD_MODAL },
   { seq: "3", command: "card.priority", scopes: BOARD_MODAL },
   { seq: "4", command: "card.priority", scopes: BOARD_MODAL },
+  { seq: "/", command: "search.focus", scopes: BOARD },
+  { seq: "f e", command: "filter.epic", scopes: BOARD },
+  { seq: "f b", command: "filter.bucket", scopes: BOARD },
+  { seq: "f l", command: "filter.labels", scopes: BOARD },
+  { seq: "f p", command: "filter.priority", scopes: BOARD },
+  { seq: "f a", command: "filter.assignee", scopes: BOARD },
+  { seq: "f x", command: "filter.linked", scopes: BOARD },
+  { seq: "f c", command: "filter.clear", scopes: BOARD },
   { seq: "?", command: "help.toggle", scopes: ALL },
 ];
 

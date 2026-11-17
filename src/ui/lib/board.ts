@@ -92,35 +92,57 @@ export function laneComparator(sort: Lane["sort"], now: number): (a: Bead, b: Be
 export interface LaneView {
   lane: Lane;
   items: Bead[];
+  /** Cards the lane would hold without the filter (equals items.length when there is none). */
+  total: number;
+}
+
+/** A search or filter applied to the board. */
+export interface BoardFilter {
+  /** Keep only the beads this accepts. */
+  match: (b: Bead) => boolean;
+  /** A search is active: closed beads outside the Done window and deferred beads (even when hidden) are in scope. */
+  widen: boolean;
 }
 
 export interface BoardView {
   lanes: LaneView[];
-  /** Deferred beads that would be cards, whether or not they are shown. */
+  /** Deferred beads that would be cards, whether or not they are shown (only those the filter keeps). */
   deferredCount: number;
   /** Index of the lane that carries the deferred toggle (the lane for status "deferred"). */
   deferredLane: number;
   doneLane: number;
 }
 
-/** Would this bead be a card at all (ignoring the deferred toggle)? */
-function eligible(b: Bead, opts: BoardOptions, done: number): boolean {
+/** Would this bead be a card at all (ignoring the deferred toggle)? `widen` lifts the Done window. */
+function eligible(b: Bead, opts: BoardOptions, done: number, widen: boolean): boolean {
   if (isEpic(b) && !opts.showEpicCards) return false;
-  if (laneIndexFor(b.status, opts.lanes) === done && !inDoneWindow(b, opts.doneWindowDays, opts.now)) return false;
+  if (!widen && laneIndexFor(b.status, opts.lanes) === done && !inDoneWindow(b, opts.doneWindowDays, opts.now))
+    return false;
   return true;
 }
 
-export function buildBoard(beads: Iterable<Bead>, opts: BoardOptions): BoardView {
+/** Would this bead be a card, before any filter? `widen` (a search) lifts the Done window and the deferred toggle. */
+export function inScope(b: Bead, opts: BoardOptions, widen = false): boolean {
+  if (!eligible(b, opts, doneLaneIndex(opts.lanes), widen)) return false;
+  return widen || opts.showDeferred || !isDeferred(b, opts.now);
+}
+
+export function buildBoard(beads: Iterable<Bead>, opts: BoardOptions, filter: BoardFilter | null = null): BoardView {
   const done = doneLaneIndex(opts.lanes);
-  const lanes: LaneView[] = opts.lanes.map((lane) => ({ lane, items: [] }));
+  const widen = filter?.widen ?? false;
+  const lanes: LaneView[] = opts.lanes.map((lane) => ({ lane, items: [], total: 0 }));
   let deferredCount = 0;
   for (const b of beads) {
-    if (!eligible(b, opts, done)) continue;
+    if (!eligible(b, opts, done, widen)) continue;
+    const matched = !filter || filter.match(b);
     if (isDeferred(b, opts.now)) {
-      deferredCount++;
-      if (!opts.showDeferred) continue;
+      if (matched) deferredCount++;
+      if (!opts.showDeferred && !widen) continue;
     }
-    lanes[laneIndexFor(b.status, opts.lanes)]?.items.push(b);
+    const lv = lanes[laneIndexFor(b.status, opts.lanes)];
+    if (!lv) continue;
+    lv.total++;
+    if (matched) lv.items.push(b);
   }
   for (const lv of lanes) lv.items.sort(laneComparator(lv.lane.sort, opts.now));
   return { lanes, deferredCount, deferredLane: laneIndexFor("deferred", opts.lanes), doneLane: done };

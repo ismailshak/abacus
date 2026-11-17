@@ -1,17 +1,22 @@
 <!--
   One bead on the board: title, then a meta row of priority, blocked marker, bucket tag,
   epic tag, other assignee and due date. Colours, fonts and radii come only from var(--token).
-  The board delegates pointer, click and focus handling by `data-id`; the one thing the card
-  handles itself is a click on the epic tag, which opens the epic.
+  While a search is active the matched terms are marked in the title, and a card that matches
+  only in its body gets one more line: the field and an excerpt around the hit.
+  The board delegates pointer, click and focus handling by `data-id`; the card handles only
+  clicks on its bucket and epic tags, which add that bucket or epic to the board's filter
+  (the board ignores clicks on buttons, so they never open the card).
 -->
 <script lang="ts">
+  import { bucketLabels } from "../../shared/graph.ts";
   import type { Bead } from "../../shared/types.ts";
   import { bucketTag, epicOf, shortTitle } from "../lib/bead-info.ts";
   import { blockersOf, isDeferred } from "../lib/board.ts";
   import { getApp } from "../lib/context.ts";
   import { dueInfo } from "../lib/dates.ts";
   import { epicStyle } from "../lib/epic.svelte.ts";
-  import { openBead } from "../lib/ui.svelte.ts";
+  import { highlight, parseTerms, snippetFor } from "../lib/filter.ts";
+  import { addValue, filters } from "../lib/filters.svelte.ts";
 
   interface Props {
     bead: Bead;
@@ -34,6 +39,11 @@
   const deferred = $derived(isDeferred(bead, now));
   const done = $derived(bead.status === "closed");
   const bucket = $derived(config.board.showBuckets ? bucketTag(bead, config) : null);
+  /** The raw label of the bucket the tag shows (the first one). */
+  const bucketKey = $derived(bucket ? (bucketLabels(bead, config.buckets.prefix)[0] ?? null) : null);
+  const terms = $derived(parseTerms(filters.query));
+  const titleParts = $derived(terms.length > 0 ? highlight(bead.title, terms) : null);
+  const snippet = $derived(terms.length > 0 ? snippetFor(bead, terms) : null);
   const due = $derived(dueInfo(bead, { now, deferred, done }));
   const priorityName = $derived(config.priorities[bead.priority] ?? `P${bead.priority}`);
   const other = $derived(bead.assignee !== null && bead.assignee !== "" && bead.assignee !== config.me);
@@ -55,7 +65,16 @@
   aria-hidden={ghost ? "true" : undefined}
   aria-label="{bead.id}: {bead.title}"
 >
-  <div class="card-title">{bead.title}</div>
+  <div class="card-title">
+    {#if titleParts}{#each titleParts as p, i (i)}{#if p.mark}<mark>{p.text}</mark
+          >{:else}{p.text}{/if}{/each}{:else}{bead.title}{/if}
+  </div>
+  {#if snippet}
+    <div class="card-hit">
+      <span class="hit-field">{snippet.label}</span>
+      {#each snippet.parts as p, i (i)}{#if p.mark}<mark>{p.text}</mark>{:else}{p.text}{/if}{/each}
+    </div>
+  {/if}
   <div class="card-meta">
     <span class="prio" title="P{bead.priority} · {priorityName}"><i></i>P{bead.priority}</span>
     {#if blocked.blocked}
@@ -67,19 +86,25 @@
       </span>
     {/if}
     {#if bucket}
-      <span class="bucket" title={bucket.all.join(", ")}
-        ><span class="bucket-name">{bucket.name}</span>{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</span
+      <!-- Mouse affordance only, like the epic tag: f b filters by bucket from the keyboard, so no extra tab stop per card. -->
+      <button
+        type="button"
+        class="bucket"
+        title="Filter by bucket: {bucket.name}{bucket.extra > 0 ? ` (also ${bucket.all.slice(1).join(', ')})` : ''}"
+        tabindex="-1"
+        onclick={() => bucketKey !== null && addValue(filters.buckets, bucketKey)}
+        ><span class="bucket-name">{bucket.name}</span>{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</button
       >
     {/if}
     {#if epic}
-      <!-- Mouse affordance only: keyboard users open the epic from the bead's modal, so no extra tab stop per card. -->
+      <!-- Mouse affordance only: f e filters by epic from the keyboard and the bead's modal links to the epic, so no extra tab stop per card. -->
       <button
         type="button"
         class="epic-tag"
         style={epicStyle(epicName)}
-        title="Open epic: {epic.title}"
+        title="Filter by epic: {epic.title}"
         tabindex="-1"
-        onclick={() => openBead(epic.id)}>{epicName}</button
+        onclick={() => addValue(filters.epics, epic.id)}>{epicName}</button
       >
     {/if}
     {#if other}
@@ -151,6 +176,31 @@
     text-wrap: pretty;
     overflow-wrap: anywhere;
   }
+  mark {
+    background: var(--accent-subtle);
+    color: inherit;
+  }
+  .card-hit {
+    margin-top: 6px;
+    color: var(--text-subtle);
+    font-size: 12px;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .hit-field {
+    margin-right: 4px;
+    color: var(--text-muted);
+    font-family: var(--font-label);
+    font-size: 10.5px;
+    font-weight: var(--label-weight);
+    letter-spacing: var(--label-tracking);
+    text-transform: var(--label-transform);
+  }
   .card-meta {
     display: flex;
     align-items: center;
@@ -188,6 +238,10 @@
     flex: none;
   }
   .bucket {
+    margin: 0;
+    background: none;
+    font-family: inherit;
+    cursor: pointer;
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -201,6 +255,10 @@
     font-size: 11.5px;
     line-height: 17px;
     white-space: nowrap;
+  }
+  .bucket:hover {
+    border-color: var(--text-subtle);
+    color: var(--text);
   }
   .bucket-name {
     min-width: 0;

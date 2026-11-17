@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Config } from "../../shared/types.ts";
   import { setApp } from "../lib/context.ts";
+  import { readUrl, writeUrl } from "../lib/filters.svelte.ts";
   import { createKeyHandler, registerCommands } from "../lib/keyboard.ts";
   import type { BoardStore } from "../lib/store.svelte.ts";
   import { ui } from "../lib/ui.svelte.ts";
@@ -15,6 +16,12 @@
   // svelte-ignore state_referenced_locally
   setApp({ store, config });
 
+  // Search and filters live in the URL query string: restored here, kept in sync below.
+  // svelte-ignore state_referenced_locally
+  const urlCtx = { me: config.me, bucketPrefix: config.buckets.prefix };
+  readUrl(urlCtx);
+  $effect(() => writeUrl(urlCtx));
+
   const onkeydown = createKeyHandler(() => (ui.helpOpen ? "help" : ui.openId !== null ? "modal" : "board"));
 
   $effect(() =>
@@ -26,7 +33,7 @@
   );
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onpopstate={() => readUrl(urlCtx)} />
 
 <div class="app" data-density={config.board.density}>
   <TopBar />

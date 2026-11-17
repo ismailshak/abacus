@@ -1,0 +1,308 @@
+<!--
+  The filter row under the top bar: Epic, Bucket, Labels, Priority and Assignee popovers,
+  the Linked toggle, and on the right the match count and Clear all. Different filters
+  combine with AND, values inside one popover with OR (see lib/filter.ts).
+-->
+<script lang="ts">
+  import { bucketName, shortTitle } from "../lib/bead-info.ts";
+  import { getApp } from "../lib/context.ts";
+  import { epicStyle } from "../lib/epic.svelte.ts";
+  import { NO_ASSIGNEE, NO_BUCKET, isFilterActive, type FacetCounts } from "../lib/filter.ts";
+  import { clearFilters, filters, filterUi, toggleValue, type FilterMenuName } from "../lib/filters.svelte.ts";
+  import { registerCommands } from "../lib/keyboard.ts";
+  import FilterMenu, { type MenuOption } from "./FilterMenu.svelte";
+
+  interface Props {
+    /** Cards on the board after filtering. */
+    matches: number;
+    /** Cards the board would show without the filter. */
+    total: number;
+    /** Faceted counts; computed only while a popover is open. */
+    facets: FacetCounts | null;
+  }
+
+  const { matches, total, facets }: Props = $props();
+  const { store, config } = getApp();
+
+  const active = $derived(isFilterActive(filters));
+
+  const byName = (a: MenuOption, b: MenuOption) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+  const keysOf = <K,>(map: Map<K, number> | undefined, selected: K[]): K[] => [
+    ...new Set([...(map?.keys() ?? []), ...selected]),
+  ];
+  /** "Name" or "Name +2". */
+  const summary = (names: string[]) => (names.length > 1 ? `${names[0]} +${names.length - 1}` : (names[0] ?? ""));
+
+  // ── Names ────────────────────────────────────────────────────────────────
+
+  function epicName(id: string): string {
+    const e = store.beads.get(id);
+    return e ? shortTitle(e.title) : id;
+  }
+  const bucketLabel = (k: string) => (k === NO_BUCKET ? "No bucket" : bucketName(k, config));
+  function assigneeLabel(k: string): string {
+    if (k === NO_ASSIGNEE) return "Unassigned";
+    return config.me && k === config.me ? "Me" : k;
+  }
+
+  // ── Options (read only while that popover is open) ─────────────────────
+
+  function epicOptions(): MenuOption[] {
+    const opts = keysOf(facets?.epics, filters.epics).map((id): MenuOption & { closed: boolean } => {
+      const name = epicName(id);
+      const closed = store.beads.get(id)?.status === "closed";
+      return {
+        key: id,
+        label: name,
+        hint: store.beads.has(id) ? undefined : "not found",
+        count: facets?.epics.get(id) ?? 0,
+        selected: filters.epics.includes(id),
+        group: closed ? "Closed" : "Open",
+        tagStyle: epicStyle(name),
+        closed,
+      };
+    });
+    return [...opts.filter((o) => !o.closed).sort(byName), ...opts.filter((o) => o.closed).sort(byName)];
+  }
+
+  function bucketOptions(): MenuOption[] {
+    const keys = keysOf(facets?.buckets, filters.buckets);
+    const row = (k: string): MenuOption => ({
+      key: k,
+      label: bucketLabel(k),
+      count: facets?.buckets.get(k) ?? 0,
+      selected: filters.buckets.includes(k),
+    });
+    return [
+      ...keys
+        .filter((k) => k !== NO_BUCKET)
+        .map(row)
+        .sort(byName),
+      row(NO_BUCKET),
+    ];
+  }
+
+  function labelOptions(): MenuOption[] {
+    return keysOf(facets?.labels, filters.labels)
+      .map((k) => ({ key: k, label: k, count: facets?.labels.get(k) ?? 0, selected: filters.labels.includes(k) }))
+      .sort(byName);
+  }
+
+  function priorityOptions(): MenuOption[] {
+    return [0, 1, 2, 3, 4].map((p) => ({
+      key: String(p),
+      label: `P${p}`,
+      hint: config.priorities[p],
+      count: facets?.priorities.get(p) ?? 0,
+      selected: filters.priorities.includes(p),
+      dot: p,
+    }));
+  }
+
+  function assigneeOptions(): MenuOption[] {
+    const pinned = [...(config.me ? [config.me] : []), NO_ASSIGNEE];
+    const row = (k: string): MenuOption => ({
+      key: k,
+      label: assigneeLabel(k),
+      count: facets?.assignees.get(k) ?? 0,
+      selected: filters.assignees.includes(k),
+    });
+    const others = keysOf(facets?.assignees, filters.assignees).filter((k) => !pinned.includes(k));
+    return [...pinned.map(row), ...others.map(row).sort(byName)];
+  }
+
+  // ── Trigger labels ───────────────────────────────────────────────────────
+
+  const epicValue = $derived(filters.epics.length ? `Epic: ${summary(filters.epics.map(epicName))}` : null);
+  const bucketValue = $derived(filters.buckets.length ? `Bucket: ${summary(filters.buckets.map(bucketLabel))}` : null);
+  const labelValue = $derived(
+    filters.labels.length ? `${filters.labels.length > 1 ? "Labels" : "Label"}: ${summary(filters.labels)}` : null,
+  );
+  const priorityValue = $derived(
+    filters.priorities.length
+      ? [...filters.priorities]
+          .sort()
+          .map((p) => `P${p}`)
+          .join(", ")
+      : null,
+  );
+  const assigneeValue = $derived(
+    filters.assignees.length ? `Assignee: ${summary(filters.assignees.map(assigneeLabel))}` : null,
+  );
+
+  function clearAll(): void {
+    clearFilters();
+    filterUi.open = null;
+  }
+
+  const open = (name: FilterMenuName) => () => {
+    filterUi.open = name;
+  };
+
+  $effect(() =>
+    registerCommands({
+      "filter.epic": open("epic"),
+      "filter.bucket": open("bucket"),
+      "filter.labels": open("label"),
+      "filter.priority": open("priority"),
+      "filter.assignee": open("assignee"),
+      "filter.linked": () => {
+        filters.linked = !filters.linked;
+      },
+      "filter.clear": clearAll,
+    }),
+  );
+</script>
+
+<div class="filterbar" role="toolbar" aria-label="Filters">
+  <FilterMenu
+    name="epic"
+    title="Epic"
+    value={epicValue}
+    options={epicOptions}
+    multi
+    searchable
+    onToggle={(k) => toggleValue(filters.epics, k)}
+    onClear={() => (filters.epics = [])}
+  />
+  <FilterMenu
+    name="bucket"
+    title="Bucket"
+    value={bucketValue}
+    options={bucketOptions}
+    multi
+    searchable={(facets?.buckets.size ?? 0) > 8}
+    onToggle={(k) => toggleValue(filters.buckets, k)}
+    onClear={() => (filters.buckets = [])}
+  />
+  <FilterMenu
+    name="label"
+    title="Labels"
+    value={labelValue}
+    options={labelOptions}
+    multi
+    searchable={(facets?.labels.size ?? 0) > 8}
+    onToggle={(k) => toggleValue(filters.labels, k)}
+    onClear={() => (filters.labels = [])}
+  />
+  <FilterMenu
+    name="priority"
+    title="Priority"
+    value={priorityValue}
+    options={priorityOptions}
+    multi
+    searchable={false}
+    onToggle={(k) => toggleValue(filters.priorities, Number(k))}
+    onClear={() => (filters.priorities = [])}
+  />
+  <FilterMenu
+    name="assignee"
+    title="Assignee"
+    value={assigneeValue}
+    options={assigneeOptions}
+    multi
+    searchable={(facets?.assignees.size ?? 0) > 8}
+    onToggle={(k) => toggleValue(filters.assignees, k)}
+    onClear={() => (filters.assignees = [])}
+  />
+  <button
+    class="chip"
+    class:is-active={filters.linked}
+    type="button"
+    aria-pressed={filters.linked}
+    title="Only beads with an external link"
+    onclick={() => (filters.linked = !filters.linked)}
+  >
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+      <path d="M6.5 9.5 9.5 6.5M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1" />
+    </svg>
+    Linked
+  </button>
+  <span class="spacer"></span>
+  {#if store.loaded}
+    <span class="count" aria-live="polite">
+      {#if active}<b>{matches}</b> of {total} {total === 1 ? "card" : "cards"}{:else}{total}
+        {total === 1 ? "card" : "cards"}{/if}
+    </span>
+  {/if}
+  {#if active}
+    <span class="sep" aria-hidden="true">·</span>
+    <button class="clear-all" type="button" onclick={clearAll}>Clear all</button>
+  {/if}
+</div>
+
+<style>
+  .filterbar {
+    flex: none;
+    position: relative;
+    z-index: 5;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 20px;
+    background: var(--chrome-bg);
+    color: var(--chrome-text);
+    border-bottom: 1px solid var(--chrome-border);
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--chrome-border);
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--chrome-muted);
+    font-size: 12.5px;
+    cursor: pointer;
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+  .chip:hover {
+    color: var(--chrome-text);
+    border-color: var(--border-strong);
+  }
+  .chip.is-active {
+    background: var(--accent-subtle);
+    border-color: var(--accent-line);
+    color: var(--chrome-text);
+  }
+  .chip svg {
+    width: 13px;
+    height: 13px;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .count {
+    color: var(--chrome-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .count b {
+    color: var(--chrome-text);
+    font-weight: var(--strong-weight);
+  }
+  .sep {
+    color: var(--chrome-muted);
+    font-size: 12px;
+  }
+  .clear-all {
+    padding: 2px 4px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--accent);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .clear-all:hover {
+    color: var(--accent-hover);
+    text-decoration: underline;
+  }
+</style>
