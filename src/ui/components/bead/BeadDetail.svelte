@@ -13,6 +13,7 @@
   import { closeBead } from "../../lib/ui.svelte.ts";
   import "./bead.css";
   import EditableText from "./EditableText.svelte";
+  import CopyId from "../CopyId.svelte";
   import TypeIcon from "../TypeIcon.svelte";
   import MetaPanel from "./MetaPanel.svelte";
   import Relations from "./Relations.svelte";
@@ -43,7 +44,7 @@
 <div class="detail">
   <div class="main">
     <div class="top">
-      <span class="id">{bead.id}</span>
+      <CopyId id={bead.id} />
       <span class="type"><TypeIcon type={bead.issue_type} />{bead.issue_type}</span>
       {#if epic}<span class="epic">in {shortTitle(epic.title)}</span>{/if}
       <button type="button" class="close btn" onclick={closeBead} aria-label="Close">Esc</button>
@@ -102,10 +103,6 @@
     margin-bottom: 8px;
     font-size: 12px;
     color: var(--text-subtle);
-  }
-  .id {
-    font-family: var(--font-mono);
-    color: var(--text-muted);
   }
   /* Centre the type icon on the label's text rather than its baseline. */
   .type {
