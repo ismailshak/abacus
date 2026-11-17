@@ -25,6 +25,7 @@
 </script>
 
 <script lang="ts">
+  import { tooltip } from "../lib/tooltip.svelte.ts";
   import { tick } from "svelte";
   import { boardFocus, filterUi, type FilterMenuName } from "../lib/filters.svelte.ts";
   import TypeIcon from "./TypeIcon.svelte";
@@ -168,7 +169,12 @@
       </svg>
     </button>
     {#if value !== null}
-      <button class="ctl-clear" type="button" title="Clear {title.toLowerCase()} filter" onclick={onClear}>
+      <button
+        class="ctl-clear"
+        type="button"
+        use:tooltip={{ text: `Clear ${title.toLowerCase()} filter`, placement: "bottom" }}
+        onclick={onClear}
+      >
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
           <path d="m4.5 4.5 7 7m0-7-7 7" />
         </svg>

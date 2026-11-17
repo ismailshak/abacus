@@ -6,6 +6,7 @@
   (the board handles the click by `data-fold`).
 -->
 <script lang="ts">
+  import { tooltip } from "../lib/tooltip.svelte.ts";
   import { shortTitle } from "../lib/bead-info.ts";
   import { getApp } from "../lib/context.ts";
   import type { GroupInfo } from "../lib/folds.ts";
@@ -40,7 +41,7 @@
   role="button"
   {tabindex}
   aria-label="Subtasks of {title}, {done} of {kids.length} closed"
-  title="Subtasks of {parentId}: {parent?.title ?? ''}"
+  use:tooltip={`Subtasks of ${parentId}: ${parent?.title ?? ""}`}
 >
   <button
     type="button"
@@ -49,7 +50,7 @@
     data-fold={fold.group}
     aria-expanded={!fold.folded}
     aria-label="{fold.folded ? 'Show' : 'Hide'} {fold.count} subtask{fold.count === 1 ? '' : 's'}"
-    title="{fold.folded ? `Show ${fold.count} subtask${fold.count === 1 ? '' : 's'}` : 'Hide subtasks'} (z a)"
+    use:tooltip={`${fold.folded ? `Show ${fold.count} subtask${fold.count === 1 ? "" : "s"}` : "Hide subtasks"} (z a)`}
     onpointerdown={(e) => e.stopPropagation()}
     ><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"
       ><path d="M4 6l4 4 4-4" /></svg

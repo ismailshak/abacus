@@ -8,6 +8,7 @@
   (the board ignores clicks on buttons, so they never open the card).
 -->
 <script lang="ts">
+  import { tooltip } from "../lib/tooltip.svelte.ts";
   import { bucketLabels } from "../../shared/graph.ts";
   import type { Bead } from "../../shared/types.ts";
   import { bucketTag, epicOf, firstName, shortTitle } from "../lib/bead-info.ts";
@@ -89,9 +90,9 @@
     </div>
   {/if}
   <div class="card-meta">
-    <span class="prio" title="P{bead.priority} · {priorityName}"><i></i>P{bead.priority}</span>
+    <span class="prio" use:tooltip={`P${bead.priority} · ${priorityName}`}><i></i>P{bead.priority}</span>
     {#if blocked.blocked}
-      <span class="blocked" title={blocked.by.length > 0 ? `${blockedTitle} (hold r to see)` : blockedTitle}>
+      <span class="blocked" use:tooltip={blocked.by.length > 0 ? `${blockedTitle} (hold r to see)` : blockedTitle}>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
           <circle cx="8" cy="8" r="5.5" /><path d="M4.2 11.8 11.8 4.2" />
         </svg>
@@ -107,7 +108,7 @@
         data-fold={fold.group}
         aria-expanded={!fold.folded}
         aria-label="{fold.folded ? 'Show' : 'Hide'} {fold.count} subtask{fold.count === 1 ? '' : 's'}"
-        title="{fold.folded ? `Show ${fold.count} subtask${fold.count === 1 ? '' : 's'}` : 'Hide subtasks'} (z a)"
+        use:tooltip={`${fold.folded ? `Show ${fold.count} subtask${fold.count === 1 ? "" : "s"}` : "Hide subtasks"} (z a)`}
         onpointerdown={(e) => e.stopPropagation()}
         ><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"
           ><path d="M4 6l4 4 4-4" /></svg
@@ -119,7 +120,7 @@
       <button
         type="button"
         class="bucket"
-        title="Filter by bucket: {bucket.name}{bucket.extra > 0 ? ` (also ${bucket.all.slice(1).join(', ')})` : ''}"
+        use:tooltip={`Filter by bucket: ${bucket.name}${bucket.extra > 0 ? ` (also ${bucket.all.slice(1).join(", ")})` : ""}`}
         tabindex="-1"
         onclick={() => bucketKey !== null && addValue(filters.buckets, bucketKey)}
         ><span class="bucket-name">{bucket.name}</span>{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</button
@@ -131,13 +132,13 @@
         type="button"
         class="epic-tag"
         style={epicStyle(epicName)}
-        title="Filter by epic: {epic.title}"
+        use:tooltip={`Filter by epic: ${epic.title}`}
         tabindex="-1"
         onclick={() => addValue(filters.epics, epic.id)}>{epicName}</button
       >
     {/if}
     {#if other}
-      <span class="who" title="Assigned to {bead.assignee}">
+      <span class="who" use:tooltip={`Assigned to ${bead.assignee}`}>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
           <circle cx="8" cy="5.5" r="2.6" /><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3" />
         </svg>
@@ -146,7 +147,7 @@
       </span>
     {/if}
     {#if due}
-      <span class="card-due" data-tone={due.tone} title={due.title}>{due.text}</span>
+      <span class="card-due" data-tone={due.tone} use:tooltip={due.title}>{due.text}</span>
     {/if}
   </div>
 </div>

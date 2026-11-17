@@ -5,6 +5,7 @@
   up as a conflict (current value next to yours) instead of being overwritten.
 -->
 <script lang="ts">
+  import { tooltip } from "../../lib/tooltip.svelte.ts";
   import { tick } from "svelte";
   import type { Bead, TextField } from "../../../shared/types.ts";
   import type { BeadActions } from "../../lib/bead-actions.svelte.ts";
@@ -158,7 +159,7 @@
           type="button"
           class="title"
           onclick={() => void start()}
-          title="Click to rename (e edits the description)">{value}</button
+          use:tooltip={{ text: "Click to rename (e edits the description)", placement: "bottom" }}>{value}</button
         >
       </h1>
     {/if}
@@ -180,7 +181,7 @@
       {@render editor()}
     {:else if value !== ""}
       <!-- svelte-ignore a11y_no_static_element_interactions (the Edit button and `e` are the keyboard routes) -->
-      <div class="prose" ondblclick={() => void start()} title="Double-click to edit">
+      <div class="prose" ondblclick={() => void start()} use:tooltip={"Double-click to edit"}>
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
         {@html html}
       </div>

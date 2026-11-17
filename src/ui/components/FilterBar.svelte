@@ -4,6 +4,7 @@
   combine with AND, values inside one popover with OR (see lib/filter.ts).
 -->
 <script lang="ts">
+  import { tooltip } from "../lib/tooltip.svelte.ts";
   import { bucketName, shortTitle } from "../lib/bead-info.ts";
   import { getApp } from "../lib/context.ts";
   import { epicStyle } from "../lib/epic.svelte.ts";
@@ -234,7 +235,7 @@
     class:is-active={filters.linked}
     type="button"
     aria-pressed={filters.linked}
-    title="Only beads with an external link"
+    use:tooltip={"Only beads with an external link"}
     onclick={() => (filters.linked = !filters.linked)}
   >
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">

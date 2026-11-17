@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tooltip } from "../lib/tooltip.svelte.ts";
   import { getApp } from "../lib/context.ts";
 
   const { store } = getApp();
@@ -29,7 +30,9 @@
 
 <span class="sync" role="status" aria-live="polite">
   {#if indicator}
-    <span class="pill" data-tone={indicator.tone} title={indicator.title}><i></i>{indicator.text}</span>
+    <span class="pill" data-tone={indicator.tone} use:tooltip={{ text: indicator.title, placement: "bottom" }}
+      ><i></i>{indicator.text}</span
+    >
   {/if}
 </span>
 

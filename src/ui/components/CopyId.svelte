@@ -5,6 +5,7 @@
   copy raises an error toast. Clicks stop here so they never reach a surrounding card.
 -->
 <script lang="ts">
+  import { tooltip } from "../lib/tooltip.svelte.ts";
   import { copyText } from "../lib/clipboard.ts";
   import { showToast } from "../lib/toasts.svelte.ts";
 
@@ -28,7 +29,14 @@
   }
 </script>
 
-<button type="button" class="copy-id" class:copied title="Click to copy" aria-label="Copy {id}" onclick={copy}>
+<button
+  type="button"
+  class="copy-id"
+  class:copied
+  use:tooltip={copied ? null : "Click to copy"}
+  aria-label="Copy {id}"
+  onclick={copy}
+>
   <span>{copied ? "Copied" : id}</span>
   <svg
     viewBox="0 0 16 16"

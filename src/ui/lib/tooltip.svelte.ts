@@ -1,0 +1,166 @@
+/**
+ * The shared tooltip, DOM side: the `use:tooltip` action, the window listeners that dismiss it and the
+ * Shift+K command. The timing, placement and dismissal rules are in tooltip-core.ts; Tooltip.svelte draws
+ * what `tip.current` holds.
+ *
+ *   <button use:tooltip={{ text: "Copy", placement: "bottom" }}>   // placement defaults to "top"
+ *   <span use:tooltip={maybeText}>                                   // a string, or null/undefined for none
+ *
+ * Screen readers: the action gives the element an aria-label when it has no text of its own, else an
+ * aria-description, unless the element already sets that attribute itself.
+ */
+import { TooltipController, type Placement, type Shown, type TipSpec } from "./tooltip-core.ts";
+
+export type TooltipParam = string | null | undefined | { text: string | null | undefined; placement?: Placement };
+
+/** What the layer draws. A fresh object per show, so the layer repositions even for the same target. */
+export const tip = $state<{ current: { id: number; anchor: HTMLElement; spec: TipSpec } | null }>({ current: null });
+
+const params = new WeakMap<HTMLElement, TooltipParam>();
+/** Every live target, in no order, for finding the first tooltip inside a card. */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain bookkeeping, nothing renders from it
+const targets = new Set<HTMLElement>();
+let hovered: HTMLElement | null = null;
+let seq = 0;
+
+const controller = new TooltipController<HTMLElement>((s: Shown<HTMLElement> | null) => {
+  tip.current = s ? { id: ++seq, anchor: s.target, spec: s.spec } : null;
+});
+
+function specOf(el: HTMLElement): TipSpec | null {
+  const p = params.get(el);
+  const text = typeof p === "object" && p !== null ? p.text : p;
+  if (!text) return null;
+  return { text, placement: (typeof p === "object" && p !== null ? p.placement : undefined) ?? "top" };
+}
+
+let windowReady = false;
+function ensureWindowListeners(): void {
+  if (windowReady) return;
+  windowReady = true;
+  // Scroll does not bubble, so capture it to hear the lane and modal scrollers too.
+  window.addEventListener("scroll", () => controller.scrolled(), { capture: true, passive: true });
+  window.addEventListener(
+    "focusin",
+    (e) => controller.focusMoved(e.target instanceof HTMLElement && targets.has(e.target) ? e.target : null),
+    true,
+  );
+  window.addEventListener("blur", () => controller.hide());
+  document.addEventListener("visibilitychange", () => document.hidden && controller.hide());
+  // Escape closes only the tooltip. In the capture phase on window it runs before every other handler
+  // (FilterMenu, TopBar, Board drag, EditableText, Relations, keys.ts); stopping the event there keeps
+  // them from seeing it, and preventing the default keeps a native <dialog> from cancelling. With no
+  // tooltip showing it does nothing, so Escape behaves as before.
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape" && controller.escape()) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    true,
+  );
+}
+
+const SET_ATTR = "data-tooltip-attr";
+
+function describe(el: HTMLElement, text: string | null): void {
+  // Drop what a previous text set, then set for the current one.
+  const prev = el.getAttribute(SET_ATTR);
+  if (prev) {
+    el.removeAttribute(prev);
+    el.removeAttribute(SET_ATTR);
+  }
+  if (!text) return;
+  if (!el.hasAttribute("aria-label") && (el.textContent ?? "").trim() === "") {
+    el.setAttribute("aria-label", text);
+    el.setAttribute(SET_ATTR, "aria-label");
+  } else if (!el.hasAttribute("aria-description")) {
+    el.setAttribute("aria-description", text);
+    el.setAttribute(SET_ATTR, "aria-description");
+  }
+}
+
+export function tooltip(
+  node: HTMLElement,
+  param: TooltipParam,
+): { update: (p: TooltipParam) => void; destroy: () => void } {
+  ensureWindowListeners();
+  params.set(node, param);
+  targets.add(node);
+  node.dataset["tooltip"] = "";
+  describe(node, specOf(node)?.text ?? null);
+
+  const enter = (): void => {
+    const spec = specOf(node);
+    if (spec) controller.enter(node, spec);
+  };
+  const onEnter = (): void => {
+    hovered = node;
+    enter();
+  };
+  const onLeave = (): void => {
+    if (hovered === node) hovered = null;
+    controller.leave(node);
+  };
+  const onFocus = (): void => {
+    // Only for keyboard focus: a click that focuses a button must not pop a tooltip over it.
+    if (node.matches(":focus-visible")) enter();
+  };
+  const onBlur = (): void => controller.leave(node);
+  const onPress = (): void => controller.leave(node);
+
+  node.addEventListener("mouseenter", onEnter);
+  node.addEventListener("mouseleave", onLeave);
+  node.addEventListener("focus", onFocus);
+  node.addEventListener("blur", onBlur);
+  node.addEventListener("pointerdown", onPress);
+
+  return {
+    update(next) {
+      params.set(node, next);
+      const spec = specOf(node);
+      describe(node, spec?.text ?? null);
+      controller.update(node, spec);
+    },
+    destroy() {
+      node.removeEventListener("mouseenter", onEnter);
+      node.removeEventListener("mouseleave", onLeave);
+      node.removeEventListener("focus", onFocus);
+      node.removeEventListener("blur", onBlur);
+      node.removeEventListener("pointerdown", onPress);
+      if (hovered === node) hovered = null;
+      targets.delete(node);
+      controller.removed(node);
+    },
+  };
+}
+
+/**
+ * The element Shift+K explains: the last hovered target if the mouse is still over it, else the
+ * focused element. A focused card is not a target itself and its priority, due date and tags are not
+ * focusable, so K on a focused card shows the first tooltip inside it in document order (the priority
+ * tag), not a combined one: one short line, always the same place, and a mouse hover reaches the rest.
+ */
+function kTarget(): HTMLElement | null {
+  if (hovered && hovered.isConnected && hovered.matches(":hover")) return hovered;
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) return null;
+  if (targets.has(active)) return active;
+  for (const el of active.querySelectorAll<HTMLElement>("[data-tooltip]")) if (targets.has(el)) return el;
+  return null;
+}
+
+/** The `tooltip.show` command: toggles. False (key keeps its default) when there is nothing to explain. */
+export function toggleTooltip(): boolean {
+  if (controller.shown) {
+    controller.hide();
+    return true;
+  }
+  const el = kTarget();
+  const spec = el && specOf(el);
+  if (!el || !spec) return false;
+  controller.show(el, spec);
+  return true;
+}

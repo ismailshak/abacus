@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tooltip } from "../lib/tooltip.svelte.ts";
   import type { LaneView } from "../lib/board.ts";
   import { peekState, type PeekRole, type PeekView } from "../lib/peek.ts";
   import Card from "./Card.svelte";
@@ -65,7 +66,9 @@
   <header class="lane-head">
     <span class="lane-dot"></span>
     <h2 class="label">{lv.lane.name}</h2>
-    <span class="lane-count" title={filtering ? `${lv.items.length} matching of ${lv.total}` : undefined}
+    <span
+      class="lane-count"
+      use:tooltip={{ text: filtering ? `${lv.items.length} matching of ${lv.total}` : null, placement: "bottom" }}
       >{#if filtering}{lv.items.length} / {lv.total}{:else}{lv.items.length}{/if}</span
     >
     {#if pill}
@@ -75,7 +78,10 @@
         class="lane-peek"
         data-role={pill.role}
         data-peek-jump={pill.target}
-        title="{pill.count} related card{pill.count === 1 ? '' : 's'} out of view"
+        use:tooltip={{
+          text: `${pill.count} related card${pill.count === 1 ? "" : "s"} out of view`,
+          placement: "bottom",
+        }}
         aria-label="Scroll to {pill.count} related card{pill.count === 1 ? '' : 's'} out of view"
         ><i></i>{pill.count} {pill.arrows}</button
       >
@@ -85,7 +91,7 @@
         class="lane-chip"
         type="button"
         aria-pressed={deferred.shown}
-        title={deferred.shown ? "Hide deferred beads" : "Show deferred beads"}
+        use:tooltip={{ text: deferred.shown ? "Hide deferred beads" : "Show deferred beads", placement: "bottom" }}
         onclick={deferred.toggle}
       >
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">

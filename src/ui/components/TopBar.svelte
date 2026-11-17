@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tooltip } from "../lib/tooltip.svelte.ts";
   import { getApp } from "../lib/context.ts";
   import { boardFocus, filters } from "../lib/filters.svelte.ts";
   import { registerCommands } from "../lib/keyboard.ts";
@@ -77,7 +78,13 @@
       onkeydown={onSearchKey}
     />
     {#if filters.query !== ""}
-      <button class="search-clear" type="button" title="Clear search" aria-label="Clear search" onclick={clearSearch}>
+      <button
+        class="search-clear"
+        type="button"
+        use:tooltip={{ text: "Clear search", placement: "bottom" }}
+        aria-label="Clear search"
+        onclick={clearSearch}
+      >
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
           <path d="m4.5 4.5 7 7m0-7-7 7" />
         </svg>
@@ -97,7 +104,7 @@
     class="icon-btn help"
     type="button"
     aria-label="Keyboard shortcuts"
-    title="Keyboard shortcuts (?)"
+    use:tooltip={{ text: "Keyboard shortcuts (?)", placement: "bottom" }}
     onclick={() => (ui.helpOpen = true)}
   >
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">

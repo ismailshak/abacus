@@ -5,6 +5,7 @@
   outside closes it. The scheme row is one segment: h/l or left/right move within it.
 -->
 <script lang="ts">
+  import { tooltip } from "../lib/tooltip.svelte.ts";
   import { tick } from "svelte";
   import { SCHEMES, type Scheme } from "../../shared/theme-choice.ts";
   import { registerCommands } from "../lib/keyboard.ts";
@@ -146,7 +147,7 @@
     aria-label="Theme"
     aria-haspopup="listbox"
     aria-expanded={open}
-    title="Theme (t)"
+    use:tooltip={{ text: "Theme (t)", placement: "bottom" }}
     onclick={() => (themeChoice.menuOpen = !open)}
   >
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">

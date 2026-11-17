@@ -10,6 +10,7 @@
   import HelpDialog from "./HelpDialog.svelte";
   import HookToasts from "./HookToasts.svelte";
   import Toasts from "./Toasts.svelte";
+  import Tooltip from "./Tooltip.svelte";
   import TopBar from "./TopBar.svelte";
 
   const { store, config }: { store: BoardStore; config: Config } = $props();
@@ -43,6 +44,7 @@
 <HelpDialog />
 <HookToasts />
 <Toasts />
+<Tooltip />
 
 <style>
   .app {

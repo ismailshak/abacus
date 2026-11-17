@@ -5,6 +5,7 @@
   id to `onpick`.
 -->
 <script lang="ts">
+  import { tooltip } from "../lib/tooltip.svelte.ts";
   import type { Bead } from "../../shared/types.ts";
   import { shortTitle } from "../lib/bead-info.ts";
   import type { PeekGroup, PeekTarget } from "../lib/peek.ts";
@@ -35,7 +36,7 @@
 
 <!-- Pointer-down must not take focus from the card the board has focused. -->
 <div class="relbar" role="region" aria-label="Relations of {anchor.id}" onpointerdown={(e) => e.preventDefault()}>
-  <span class="anchor" title={anchor.title}>{anchor.id}</span>
+  <span class="anchor" use:tooltip={anchor.title}>{anchor.id}</span>
   {#each groups as g (g.role)}
     <span class="grp" data-role={g.role}>
       <i></i><b>{g.heading}</b>
@@ -46,7 +47,7 @@
           class="ref"
           class:is-off={t.stop === null}
           class:is-closed={b?.status === "closed"}
-          title={titleOf(t)}
+          use:tooltip={titleOf(t)}
           tabindex={t.stop === null ? -1 : undefined}
           aria-disabled={t.stop === null}
           onclick={() => t.stop !== null && onpick(t.stop)}
