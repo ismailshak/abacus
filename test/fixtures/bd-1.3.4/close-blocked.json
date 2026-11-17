@@ -1,0 +1,6 @@
+{
+  "args": ["close", "demo-er2.2", "--json"],
+  "code": 1,
+  "stdout": "",
+  "stderr": "cannot close blocked issue: demo-er2.2 is blocked by [demo-er2.1] (use --force to override)\n"
+}

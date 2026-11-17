@@ -1,0 +1,6 @@
+{
+  "args": ["update", "demo-er2.1", "--claim", "--json"],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Error updating demo-er2.1: issue already claimed: already assigned to \"alex\" — coordinate with the holder; if their claim is abandoned (crashed agent), lease expiry will surface it for bd reclaim\n{\"error\":\"1 of 1 issues failed to update\",\"failed\":[{\"id\":\"demo-er2.1\",\"error\":\"updating issue: issue already claimed: already assigned to \\\"alex\\\" — coordinate with the holder; if their claim is abandoned (crashed agent), lease expiry will surface it for bd reclaim\"}],\"schema_version\":1}\n"
+}

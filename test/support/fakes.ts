@@ -1,0 +1,142 @@
+import type { UpgradeWebSocket } from "hono/ws";
+import type { BeadsBackend, WriteResult } from "../../src/server/beads/backend.ts";
+import type { Runtime } from "../../src/server/runtime.ts";
+import type { Bead, Mutation, StatusDef } from "../../src/shared/types.ts";
+
+/** A Runtime whose spawn/watch fail loudly unless overridden. */
+export function fakeRuntime(overrides: Partial<Runtime> = {}): Runtime {
+  const noUpgrade = (() => async () =>
+    new Response("upgrade required", { status: 426 })) as unknown as UpgradeWebSocket;
+  return {
+    env: () => undefined,
+    homeDir: () => "/h",
+    readTextFile: async () => null,
+    staticAsset: async () => null,
+    spawn: async () => {
+      throw new Error("spawn not expected in this test");
+    },
+    watch: () => () => undefined,
+    upgradeWebSocket: noUpgrade,
+    ...overrides,
+  };
+}
+
+export function bead(id: string, over: Partial<Bead> = {}): Bead {
+  return {
+    id,
+    title: id,
+    description: "",
+    design: "",
+    acceptance_criteria: "",
+    notes: "",
+    status: "open",
+    priority: 2,
+    issue_type: "task",
+    assignee: null,
+    owner: null,
+    labels: ["b-work"],
+    parent: null,
+    dependencies: [],
+    external_ref: null,
+    due_at: null,
+    defer_until: null,
+    created_at: "2026-01-01T00:00:00Z",
+    created_by: null,
+    updated_at: "2026-01-01T00:00:00Z",
+    started_at: null,
+    closed_at: null,
+    close_reason: null,
+    comment_count: 0,
+    ...over,
+  };
+}
+
+export const STATUSES: StatusDef[] = ["open", "in_progress", "blocked", "deferred", "closed", "review"].map((name) => ({
+  name,
+  category: "",
+  description: "",
+  icon: "",
+  custom: name === "review",
+}));
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (v: T) => void;
+  reject: (e: unknown) => void;
+}
+
+export function deferred<T>(): Deferred<T> {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+/**
+ * In-memory backend. `beads` is the storage truth. Writes are held until the
+ * test settles them (hold = true) or run at once.
+ */
+export class FakeBackend implements BeadsBackend {
+  beads: Map<string, Bead>;
+  statuses = STATUSES;
+  loads = 0;
+  failLoad: Error | null = null;
+  writes: Mutation[] = [];
+  hold = false;
+  held: { m: Mutation; done: Deferred<WriteResult> }[] = [];
+  /** Called for each write when not held; default applies a simple version of the change and bumps updated_at. */
+  onWrite: (m: Mutation) => WriteResult = (m) => this.defaultWrite(m);
+  private changed: (() => void) | undefined;
+
+  constructor(beads: Bead[]) {
+    this.beads = new Map(beads.map((b) => [b.id, b]));
+  }
+
+  async loadAll(): Promise<Bead[]> {
+    this.loads++;
+    if (this.failLoad) throw this.failLoad;
+    return [...this.beads.values()];
+  }
+
+  async loadStatuses(): Promise<StatusDef[]> {
+    if (this.failLoad) throw this.failLoad;
+    return this.statuses;
+  }
+
+  async loadOne(id: string): Promise<Bead | null> {
+    return this.beads.get(id) ?? null;
+  }
+
+  async write(m: Mutation): Promise<WriteResult> {
+    this.writes.push(m);
+    if (this.hold) {
+      const done = deferred<WriteResult>();
+      this.held.push({ m, done });
+      return done.promise;
+    }
+    return this.onWrite(m);
+  }
+
+  watch(onChange: () => void): () => void {
+    this.changed = onChange;
+    return () => (this.changed = undefined);
+  }
+
+  /** Simulate the file watcher firing. */
+  touch(): void {
+    this.changed?.();
+  }
+
+  private defaultWrite(m: Mutation): WriteResult {
+    const b = this.beads.get(m.id);
+    if (!b) return { patches: [], deleted: [] };
+    const patch: Partial<Bead> & { id: string } = { id: m.id, updated_at: "2026-02-02T00:00:00Z" };
+    if (m.op === "priority") patch.priority = m.priority;
+    if (m.op === "text") patch[m.field] = m.value;
+    this.beads.set(m.id, { ...b, ...patch });
+    return { patches: [patch], deleted: [] };
+  }
+}

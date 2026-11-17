@@ -3,16 +3,12 @@ import example from "../config.example.json";
 import { ConfigError, expandHome, loadConfig } from "../src/server/config.ts";
 import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import type { Runtime } from "../src/server/runtime.ts";
+import { fakeRuntime as baseRuntime } from "./support/fakes.ts";
 
 const HOME = "/home/tester";
 
 function fakeRuntime(files: Record<string, string> = {}, env: Record<string, string> = {}): Runtime {
-  return {
-    env: (n) => env[n],
-    homeDir: () => HOME,
-    readTextFile: async (p) => files[p] ?? null,
-    staticAsset: async () => null,
-  };
+  return baseRuntime({ env: (n) => env[n], homeDir: () => HOME, readTextFile: async (p) => files[p] ?? null });
 }
 
 const CFG = `${HOME}/.config/abacus/config.json`;

@@ -1,0 +1,6 @@
+{
+  "args": ["update", "demo-er2.2", "--claim", "--json"],
+  "code": 0,
+  "stdout": "[\n  {\n    \"id\": \"demo-er2.2\",\n    \"title\": \"Plant seeds\",\n    \"status\": \"in_progress\",\n    \"priority\": 1,\n    \"issue_type\": \"task\",\n    \"assignee\": \"tester\",\n    \"owner\": \"tester@example.com\",\n    \"created_at\": \"2026-11-17T10:50:47Z\",\n    \"created_by\": \"tester\",\n    \"updated_at\": \"2026-11-17T10:50:55Z\",\n    \"started_at\": \"2026-11-17T10:50:55Z\",\n    \"lease_expires_at\": \"2026-11-17T10:55:55Z\",\n    \"heartbeat_at\": \"2026-11-17T10:50:55Z\",\n    \"labels\": [\n      \"b-home\",\n      \"extra\"\n    ]\n  }\n]\n",
+  "stderr": ""
+}

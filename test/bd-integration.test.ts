@@ -1,0 +1,180 @@
+// End-to-end against the real bd binary, in a synthetic scratch database.
+// Skipped when bd is not on PATH or ABACUS_SKIP_BD_TESTS=1.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { BdCliBackend } from "../src/server/beads/bd-cli.ts";
+import { BeadStore } from "../src/server/beads/store.ts";
+import { bunRuntime } from "../src/server/main.ts";
+import type { Runtime } from "../src/server/runtime.ts";
+import type { ServerEvent } from "../src/shared/types.ts";
+import { createScratchDb, hasBd, seed, type ScratchDb } from "./support/scratch-db.ts";
+
+const T = 120_000;
+
+describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integration", () => {
+  let db: ScratchDb;
+  let ids: Record<string, string>;
+  let store: BeadStore;
+  const events: ServerEvent[] = [];
+
+  beforeAll(async () => {
+    db = createScratchDb("it");
+    ids = seed(db);
+    const base = bunRuntime();
+    // Keep bd's identity isolated from the user's git config.
+    const runtime: Runtime = {
+      ...base,
+      spawn: (cmd, opts) => base.spawn(cmd, { ...opts, env: { ...db.env, ...opts.env } }),
+    };
+    const backend = new BdCliBackend({ runtime, beadsDir: db.dir, bucketPrefix: "b-", debounceMs: 100 });
+    store = new BeadStore({ backend, bucketPrefix: "b-", me: "tester" });
+    await store.start();
+    store.subscribe((e) => events.push(e));
+  }, T);
+
+  afterAll(() => {
+    store?.stop();
+    db?.remove();
+  });
+
+  const get = (key: string) => store.bead(ids[key] ?? "");
+  const ok = async (m: Parameters<BeadStore["mutate"]>[0]) => {
+    const res = await store.mutate(m);
+    if (!res.ok) throw new Error(`${m.op} failed: ${res.error.code} ${res.error.message}`);
+  };
+  /** The graph bd has now, for comparison with the store's view. */
+  const fresh = () => {
+    const list = db.json<{ id: string }[]>("list", "--all", "-n", "0", "--json");
+    return new Set(list.map((b) => b.id));
+  };
+
+  test("loads the seeded graph with statuses", () => {
+    expect(store.isLoaded).toBe(true);
+    expect(store.beads().beads.length).toBe(8);
+    expect(store.statusList().some((s) => s.name === "review" && s.custom)).toBe(true);
+    expect(get("seeds")?.parent).toBe(ids.epic ?? "");
+  });
+
+  test(
+    "field writes land in bd and the store keeps bd's values",
+    async () => {
+      const id = ids.report ?? "";
+      await ok({ op: "priority", id, priority: 3 });
+      await ok({ op: "text", id, field: "notes", value: "-starts with a dash", base: "" });
+      await ok({ op: "text", id, field: "description", value: "line 1\nline 2", base: "" });
+      await ok({ op: "assignee", id, assignee: "sam" });
+      await ok({ op: "due", id, date: "2026-12-24" });
+      await ok({ op: "defer", id, date: "2026-12-20" });
+      await ok({ op: "labels", id, add: ["alpha", "beta"] });
+      await ok({ op: "bucket", id, bucket: "b-home" });
+      const [raw] = db.json<Record<string, unknown>[]>("list", "--all", "--id", id, "-n", "0", "--json");
+      expect(raw).toMatchObject({
+        priority: 3,
+        notes: "-starts with a dash",
+        description: "line 1\nline 2",
+        assignee: "sam",
+        labels: ["alpha", "b-home", "beta"],
+      });
+      expect(get("report")).toMatchObject({ priority: 3, assignee: "sam", labels: ["alpha", "b-home", "beta"] });
+      expect(get("report")?.due_at).toBe(String(raw?.due_at));
+      expect(get("report")?.defer_until).toBe(String(raw?.defer_until));
+      await ok({ op: "due", id, date: null });
+      expect(get("report")?.due_at).toBeNull();
+    },
+    T,
+  );
+
+  test(
+    "a text edit against a stale base is a conflict carrying bd's value",
+    async () => {
+      const id = ids.later ?? "";
+      const base = get("later")?.notes ?? "";
+      db.json("update", id, "--notes=changed outside", "--json");
+      const res = await store.mutate({ op: "text", id, field: "notes", value: "mine", base });
+      expect(res.ok).toBe(false);
+      expect(res.ok === false && res.error.code).toBe("conflict");
+      expect(res.ok === false && res.error.current?.notes).toBe("changed outside");
+      expect(get("later")?.notes).toBe("changed outside");
+    },
+    T,
+  );
+
+  test(
+    "status flow: claim refusal, forced claim, review, blocked close, forced close, reopen",
+    async () => {
+      const seeds = ids.seeds ?? "";
+      const plant = ids.plant ?? "";
+      const refused = await store.mutate({ op: "status", id: seeds, status: "in_progress" });
+      expect(refused.ok === false && refused.error.code).toBe("claimed");
+      expect(get("seeds")?.assignee).toBe("alex");
+      await ok({ op: "status", id: seeds, status: "in_progress", force: true });
+      expect(get("seeds")).toMatchObject({ status: "in_progress", assignee: "tester" });
+      await ok({ op: "status", id: seeds, status: "review" });
+      expect(get("seeds")?.status).toBe("review");
+
+      const blocked = await store.mutate({ op: "status", id: plant, status: "closed" });
+      expect(blocked.ok === false && blocked.error.code).toBe("blocked");
+      expect(get("plant")?.status).toBe("open");
+      await ok({ op: "status", id: plant, status: "closed", reason: "done anyway", force: true });
+      expect(get("plant")).toMatchObject({ status: "closed", close_reason: "done anyway" });
+      await ok({ op: "status", id: plant, status: "in_progress" });
+      expect(get("plant")).toMatchObject({ status: "in_progress", closed_at: null });
+    },
+    T,
+  );
+
+  test(
+    "dependencies add and remove",
+    async () => {
+      const id = ids.loose ?? "";
+      await ok({ op: "dep-add", id, dependsOn: ids.review ?? "" });
+      expect(get("loose")?.dependencies).toEqual([{ depends_on_id: ids.review ?? "", type: "blocks" }]);
+      await ok({ op: "dep-remove", id, dependsOn: ids.review ?? "" });
+      expect(get("loose")?.dependencies).toEqual([]);
+      const [raw] = db.json<Record<string, unknown>[]>("list", "--all", "--id", id, "-n", "0", "--json");
+      expect(raw?.dependencies ?? []).toEqual([]);
+    },
+    T,
+  );
+
+  test(
+    "our own writes cause no refresh diffs once the watcher settles",
+    async () => {
+      await Bun.sleep(1500);
+      await store.idle();
+      const before = events.length;
+      await ok({ op: "priority", id: ids.review ?? "", priority: 1 });
+      await Bun.sleep(1500);
+      await store.idle();
+      const after = events.slice(before).map((e) => (e.type === "diff" ? `diff:${e.cause.kind}` : e.type));
+      expect(after).toEqual(["diff:optimistic", "diff:confirmed", "settled"]);
+    },
+    T,
+  );
+
+  test(
+    "external changes arrive as refresh diffs, including deletes",
+    async () => {
+      const before = events.length;
+      db.json("update", ids.review ?? "", "--title=Renamed outside", "--json");
+      db.bd("delete", ids.loose ?? "", "--force", "--json");
+      for (let i = 0; i < 50 && (get("review")?.title !== "Renamed outside" || get("loose")); i++) await Bun.sleep(100);
+      expect(get("review")?.title).toBe("Renamed outside");
+      expect(get("loose")).toBeUndefined();
+      expect(events.slice(before).some((e) => e.type === "diff" && e.cause.kind === "refresh")).toBe(true);
+    },
+    T,
+  );
+
+  test(
+    "delete with children",
+    async () => {
+      await ok({ op: "delete", id: ids.epic ?? "", withChildren: true });
+      for (const key of ["epic", "seeds", "plant"]) expect(get(key)).toBeUndefined();
+      const left = fresh();
+      for (const key of ["epic", "seeds", "plant"]) expect(left.has(ids[key] ?? "")).toBe(false);
+      await store.idle();
+      expect(new Set(store.beads().beads.map((b) => b.id))).toEqual(left);
+    },
+    T,
+  );
+});

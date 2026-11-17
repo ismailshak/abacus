@@ -55,3 +55,159 @@ export interface HealthResponse {
   ok: true;
   version: string;
 }
+
+// ── Beads data layer ────────────────────────────────────────────────────────
+// Wire types for /api/beads, /api/statuses, /api/mutations and the /api/events
+// WebSocket. Field names follow bd's own JSON (snake_case) so bd docs apply.
+
+/** A link from one bead to another. Parent links are not listed here; see Bead.parent. */
+export interface BeadDependency {
+  /** The bead this one depends on. */
+  depends_on_id: string;
+  /** bd dependency type: "blocks", "related", "discovered-from", "supersedes", ... */
+  type: string;
+}
+
+/**
+ * One bead, normalized from `bd list --json`: absent text is "", absent
+ * optional values are null, labels are sorted, dependencies are sorted and
+ * exclude the parent link. Timestamps are ISO 8601 UTC with second precision.
+ */
+export interface Bead {
+  id: string;
+  title: string;
+  description: string;
+  design: string;
+  acceptance_criteria: string;
+  notes: string;
+  status: string;
+  /** 0 (highest) to 4. */
+  priority: number;
+  /** task, bug, feature, epic, chore, decision, ... */
+  issue_type: string;
+  assignee: string | null;
+  owner: string | null;
+  labels: string[];
+  parent: string | null;
+  dependencies: BeadDependency[];
+  external_ref: string | null;
+  due_at: string | null;
+  defer_until: string | null;
+  created_at: string;
+  created_by: string | null;
+  updated_at: string;
+  started_at: string | null;
+  closed_at: string | null;
+  close_reason: string | null;
+  comment_count: number;
+}
+
+/** A valid bd status, from `bd statuses --json`. */
+export interface StatusDef {
+  name: string;
+  /** active | wip | done | frozen (custom statuses without a category: "") */
+  category: string;
+  description: string;
+  icon: string;
+  custom: boolean;
+}
+
+export type TextField = "title" | "description" | "design" | "acceptance_criteria" | "notes";
+
+/**
+ * A change to beads. Every mutation is applied to the in-memory graph at once
+ * (optimistic), then run against bd through one serial queue.
+ */
+export type Mutation =
+  /**
+   * Move to any valid status. in_progress claims (bd update --claim); closed
+   * closes (bd close, with optional reason); leaving closed reopens first.
+   * force: claim over another assignee, or close despite open children/blockers.
+   */
+  | { op: "status"; id: string; status: string; reason?: string; force?: boolean }
+  | { op: "priority"; id: string; priority: number }
+  /**
+   * Replace a text field. `base` is the value the edit started from; if bd's
+   * current value differs, the write is rejected with a "conflict" error.
+   */
+  | { op: "text"; id: string; field: TextField; value: string; base: string }
+  /** Free text; "" clears. force: overwrite another actor's live claim. */
+  | { op: "assignee"; id: string; assignee: string; force?: boolean }
+  /** Local calendar date "YYYY-MM-DD", or null to clear. */
+  | { op: "due"; id: string; date: string | null }
+  /** Local calendar date "YYYY-MM-DD", or null to clear. */
+  | { op: "defer"; id: string; date: string | null }
+  /** Replace the bucket label (exactly one per bead; must start with buckets.prefix). */
+  | { op: "bucket"; id: string; bucket: string }
+  /** Add or remove free-form labels. Bucket labels are rejected here; use op "bucket". */
+  | { op: "labels"; id: string; add?: string[]; remove?: string[] }
+  /** id depends on dependsOn. type defaults to "blocks". */
+  | { op: "dep-add"; id: string; dependsOn: string; type?: string }
+  | { op: "dep-remove"; id: string; dependsOn: string }
+  /** bd delete --force. withChildren also deletes every descendant (by parent). Cannot be undone. */
+  | { op: "delete"; id: string; withChildren?: boolean };
+
+export type MutationOp = Mutation["op"];
+
+/** Body of POST /api/mutations. mutationId (optional) is echoed in events so a client can match its own changes. */
+export type MutationRequest = Mutation & { mutationId?: string };
+
+export type ApiErrorCode =
+  /** Malformed or disallowed mutation (HTTP 400). Nothing was applied. */
+  | "invalid"
+  /** Unknown bead (HTTP 404). Nothing was applied. */
+  | "not_found"
+  /** A text edit's base no longer matches bd (HTTP 409). Rolled back; `current` holds bd's bead. */
+  | "conflict"
+  /** bd refused because someone else holds the bead (HTTP 409). Rolled back; retry with force. */
+  | "claimed"
+  /** bd refused to close because of open children or blockers (HTTP 409). Rolled back; retry with force. */
+  | "blocked"
+  /** bd failed (HTTP 502). Rolled back. */
+  | "bd_failed"
+  /** The graph has not loaded (HTTP 503), e.g. bd is missing or beadsDir is wrong. */
+  | "unavailable";
+
+export interface ApiError {
+  code: ApiErrorCode;
+  message: string;
+  /** For "conflict": the bead as bd has it now. */
+  current?: Bead;
+}
+
+/** Response of POST /api/mutations, sent once bd has finished (or the mutation was rejected). */
+export type MutationResponse = { ok: true; mutationId: string } | { ok: false; mutationId: string; error: ApiError };
+
+/** Payload of GET /api/beads. */
+export interface BeadsResponse {
+  version: number;
+  beads: Bead[];
+}
+
+/** Payload of GET /api/statuses. */
+export interface StatusesResponse {
+  statuses: StatusDef[];
+}
+
+/** Why a diff happened. */
+export type DiffCause =
+  /** A mutation was accepted and applied in memory; bd has not run yet. */
+  | { kind: "optimistic"; mutationId: string }
+  /** bd finished a mutation; carries the values bd reported (e.g. updated_at). */
+  | { kind: "confirmed"; mutationId: string }
+  /** bd rejected a mutation; its optimistic change is undone. A "settled" event with the error follows. */
+  | { kind: "rollback"; mutationId: string }
+  /** The beads database changed outside this server (or a reload reconciled it). */
+  | { kind: "refresh" };
+
+/** Messages on the /api/events WebSocket (server to client only). */
+export type ServerEvent =
+  /** Replace all state. Sent on connect once loaded, and again after recovering from a load failure. */
+  | { type: "snapshot"; version: number; beads: Bead[]; statuses: StatusDef[] }
+  /** Incremental change. version is always the previous version + 1; on a gap, reconnect. */
+  | { type: "diff"; version: number; upserted: Bead[]; removed: string[]; cause: DiffCause }
+  /** A mutation finished. On failure, the rollback diff has already been sent. */
+  | { type: "settled"; mutationId: string; ok: true }
+  | { type: "settled"; mutationId: string; ok: false; error: ApiError }
+  /** Loading from bd failed (ok: false) or recovered (ok: true). */
+  | { type: "sync"; ok: boolean; error?: string };

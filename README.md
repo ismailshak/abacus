@@ -27,8 +27,38 @@ Local config lives outside the repo, in `~/.config/abacus/` (override the direct
 
 `ABACUS_PORT` overrides the `port` setting. `beadsDir` is the directory holding the `.beads` database; a leading `~` is expanded. Objects merge over the defaults; arrays and `buckets.names` replace them.
 
+## Data layer API
+
+The server loads every bead once (`bd list --all -n 0 --json` in `beadsDir`) and serves it from memory. Types are in `src/shared/types.ts`; pure validation and optimistic apply (reusable in the UI) are in `src/shared/mutations.ts`.
+
+```
+UI ──HTTP/WS──> app.ts ──> BeadStore (memory, serial queue) ──> BeadsBackend ──> bd CLI (BdCliBackend)
+```
+
+| Endpoint              | What it does                                                                                  |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| `GET /api/beads`      | `{ version, beads }`; `503 { error }` while bd cannot be loaded                               |
+| `GET /api/beads/:id`  | One bead, or `404 { error }`                                                                  |
+| `GET /api/statuses`   | `{ statuses }` from `bd statuses` (built-in plus custom, e.g. `review`)                       |
+| `POST /api/mutations` | One `Mutation` (plus optional `mutationId`); answers once bd has finished: `MutationResponse` |
+| `WS /api/events`      | `ServerEvent`s: `snapshot` on connect, then `diff`, `settled` and `sync`                      |
+
+Mutation ops: `status`, `priority`, `text` (title, description, design, acceptance_criteria, notes), `assignee`, `due`, `defer`, `bucket`, `labels`, `dep-add`, `dep-remove`, `delete`.
+
+Flow of a mutation:
+
+1. Validated against the in-memory graph. Rejections (`invalid` 400, `not_found` 404, `conflict` 409) apply nothing and send no events.
+2. Applied in memory and broadcast as a `diff` with cause `optimistic`.
+3. Run through bd in one serial queue. Success sends a `confirmed` diff (bd's own values, e.g. `updated_at`) and `settled ok`. Failure sends a `rollback` diff, then `settled` with the error (`claimed` or `blocked` 409, retry with `force`; `conflict` 409; `bd_failed` 502).
+
+`text` edits carry `base`, the value the edit started from. If bd's current value differs, the edit is a `conflict` and the error's `current` holds bd's bead.
+
+Live refresh: the server watches `<beadsDir>/.beads` and reloads (debounced, coalesced, in the same queue) when the embedded Dolt manifest changes, falling back to `.beads/last-touched` for other backends. Changes are diffed per bead, so the reload after our own write is normally silent.
+
+`ABACUS_BD` overrides the `bd` binary. `bun scripts/record-fixtures.ts` re-records `test/fixtures/bd-<version>/` from a synthetic scratch database after a bd upgrade. The integration test runs real bd in a temp database; set `ABACUS_SKIP_BD_TESTS=1` to skip it.
+
 ## Portability rule
 
-Outside one entry file, `src/server/main.ts`, server code uses only web-standard APIs: no `Bun.*`, `bun:*` or `node:*`. Anything runtime-specific (files, env, home dir, static assets, later spawning `bd`) goes through the `Runtime` interface in `src/server/runtime.ts`, which the entry implements and injects into `createApp`. Moving to Node is a one-file change. `test/portability.test.ts` and ESLint rules enforce it.
+Outside one entry file, `src/server/main.ts`, server code uses only web-standard APIs: no `Bun.*`, `bun:*` or `node:*`. Anything runtime-specific (files, env, home dir, static assets, spawning `bd`, file watching, WebSockets) goes through the `Runtime` interface in `src/server/runtime.ts`, which the entry implements and injects into `createApp`. Moving to Node is a one-file change. `test/portability.test.ts` and ESLint rules enforce it.
 
 ESLint checks code quality only; Prettier owns formatting. `eslint-config-prettier` switches off every ESLint rule that overlaps with Prettier, and `bun run lint` runs its conflict checker. `bun run format` rewrites files with Prettier. The pre-commit hook (husky + lint-staged) runs only Prettier, on staged files.

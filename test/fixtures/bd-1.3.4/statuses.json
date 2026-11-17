@@ -1,0 +1,6 @@
+{
+  "args": ["statuses", "--json"],
+  "code": 0,
+  "stdout": "{\n  \"built_in_statuses\": [\n    {\n      \"category\": \"active\",\n      \"description\": \"Available to work (default)\",\n      \"icon\": \"○\",\n      \"name\": \"open\"\n    },\n    {\n      \"category\": \"wip\",\n      \"description\": \"Actively being worked on\",\n      \"icon\": \"◐\",\n      \"name\": \"in_progress\"\n    },\n    {\n      \"category\": \"wip\",\n      \"description\": \"Blocked by a dependency\",\n      \"icon\": \"●\",\n      \"name\": \"blocked\"\n    },\n    {\n      \"category\": \"frozen\",\n      \"description\": \"Deliberately put on ice for later\",\n      \"icon\": \"❄\",\n      \"name\": \"deferred\"\n    },\n    {\n      \"category\": \"done\",\n      \"description\": \"Completed\",\n      \"icon\": \"✓\",\n      \"name\": \"closed\"\n    },\n    {\n      \"category\": \"frozen\",\n      \"description\": \"Persistent, stays open indefinitely\",\n      \"icon\": \"📌\",\n      \"name\": \"pinned\"\n    },\n    {\n      \"category\": \"wip\",\n      \"description\": \"Attached to an agent's hook\",\n      \"icon\": \"◇\",\n      \"name\": \"hooked\"\n    }\n  ],\n  \"custom_statuses\": [\n    {\n      \"category\": \"wip\",\n      \"name\": \"review\"\n    }\n  ],\n  \"schema_version\": 1\n}\n",
+  "stderr": ""
+}

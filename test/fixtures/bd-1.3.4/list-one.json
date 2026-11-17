@@ -1,0 +1,6 @@
+{
+  "args": ["list", "--all", "--id", "demo-er2.1", "-n", "0", "--json"],
+  "code": 0,
+  "stdout": "[\n  {\n    \"id\": \"demo-er2.1\",\n    \"title\": \"Buy seeds\",\n    \"description\": \"Tomatoes and **basil**\",\n    \"design\": \"Raised beds\",\n    \"acceptance_criteria\": \"Seeds bought\",\n    \"notes\": \"Check the shop\",\n    \"status\": \"open\",\n    \"priority\": 1,\n    \"issue_type\": \"task\",\n    \"assignee\": \"alex\",\n    \"owner\": \"tester@example.com\",\n    \"created_at\": \"2026-11-17T10:50:46Z\",\n    \"created_by\": \"tester\",\n    \"updated_at\": \"2026-11-17T10:50:46Z\",\n    \"due_at\": \"2026-12-01T05:00:00Z\",\n    \"labels\": [\n      \"b-home\",\n      \"shopping\"\n    ],\n    \"dependencies\": [\n      {\n        \"issue_id\": \"demo-er2.1\",\n        \"depends_on_id\": \"demo-er2\",\n        \"type\": \"parent-child\",\n        \"created_at\": \"2026-11-17T10:50:46Z\",\n        \"created_by\": \"tester\",\n        \"metadata\": \"{}\"\n      }\n    ],\n    \"dependency_count\": 0,\n    \"dependent_count\": 1,\n    \"comment_count\": 0,\n    \"parent\": \"demo-er2\"\n  }\n]\n",
+  "stderr": ""
+}

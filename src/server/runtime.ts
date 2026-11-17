@@ -1,3 +1,21 @@
+import type { UpgradeWebSocket } from "hono/ws";
+
+/** Result of a child program that has exited. */
+export interface SpawnResult {
+  /** Exit code; non-zero (or -1 when killed by the timeout) means failure. */
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+export interface SpawnOptions {
+  cwd: string;
+  /** Extra environment variables, merged over the server's own environment. */
+  env?: Record<string, string>;
+  /** Kill the process after this many milliseconds. */
+  timeoutMs?: number;
+}
+
 /**
  * Everything runtime-specific that server code needs. Types only: the entry
  * file (src/server/main.ts) implements this with the host runtime and injects it, so
@@ -12,4 +30,17 @@ export interface Runtime {
   readTextFile(path: string): Promise<string | null>;
   /** Serve an embedded/built UI asset for a URL pathname (e.g. "/assets/x.js"), or null if there is none. */
   staticAsset(pathname: string): Promise<Response | null>;
+  /**
+   * Run a program with an argument array (no shell), stdin closed, and collect its output.
+   * Rejects only when the program cannot be started (e.g. not on PATH).
+   */
+  spawn(cmd: string[], opts: SpawnOptions): Promise<SpawnResult>;
+  /**
+   * Watch a directory tree. onEvent gets the changed path relative to `dir`
+   * when known, else null. Returns a function that stops watching. Throws if
+   * the directory cannot be watched.
+   */
+  watch(dir: string, onEvent: (path: string | null) => void): () => void;
+  /** Hono WebSocket upgrade helper for the host runtime. */
+  upgradeWebSocket: UpgradeWebSocket;
 }

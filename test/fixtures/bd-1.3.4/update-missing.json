@@ -1,0 +1,6 @@
+{
+  "args": ["update", "demo-nope", "--priority=1", "--json"],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Error resolving demo-nope: no issue found matching \"demo-nope\"\n{\"error\":\"1 of 1 issues failed to update\",\"failed\":[{\"id\":\"demo-nope\",\"error\":\"resolving issue: no issue found matching \\\"demo-nope\\\"\"}],\"schema_version\":1}\n"
+}

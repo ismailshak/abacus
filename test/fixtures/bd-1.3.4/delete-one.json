@@ -1,0 +1,6 @@
+{
+  "args": ["delete", "demo-csf", "--force", "--json"],
+  "code": 0,
+  "stdout": "{\n  \"deleted\": \"demo-csf\",\n  \"dependencies_removed\": 0,\n  \"references_updated\": 0,\n  \"schema_version\": 1\n}\n",
+  "stderr": ""
+}

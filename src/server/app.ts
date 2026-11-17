@@ -1,20 +1,95 @@
 import { Hono } from "hono";
 import pkg from "../../package.json";
-import type { ConfigResponse, HealthResponse } from "../shared/types.ts";
+import { parseMutation } from "../shared/mutations.ts";
+import type {
+  ApiError,
+  ApiErrorCode,
+  BeadsResponse,
+  ConfigResponse,
+  HealthResponse,
+  StatusesResponse,
+} from "../shared/types.ts";
+import type { BeadStore } from "./beads/store.ts";
 import type { Loaded } from "./config.ts";
 import type { Runtime } from "./runtime.ts";
 
 export interface AppDeps {
   runtime: Runtime;
   loaded: Pick<Loaded, "config" | "theme">;
+  store: BeadStore;
 }
 
-export function createApp({ runtime, loaded }: AppDeps): Hono {
+export const HTTP_STATUS: Record<ApiErrorCode, 400 | 404 | 409 | 502 | 503> = {
+  invalid: 400,
+  not_found: 404,
+  conflict: 409,
+  claimed: 409,
+  blocked: 409,
+  bd_failed: 502,
+  unavailable: 503,
+};
+
+export function createApp({ runtime, loaded, store }: AppDeps): Hono {
   const app = new Hono();
+  const unavailable = (): { error: ApiError } => ({
+    error: { code: "unavailable", message: store.error ?? "beads are loading" },
+  });
 
   app.get("/api/health", (c) => c.json({ ok: true, version: pkg.version } satisfies HealthResponse));
 
   app.get("/api/config", (c) => c.json({ config: loaded.config, theme: loaded.theme } satisfies ConfigResponse));
+
+  app.get("/api/beads", async (c) => {
+    if (!(await store.ready())) return c.json(unavailable(), 503);
+    return c.json(store.beads() satisfies BeadsResponse);
+  });
+
+  app.get("/api/beads/:id", async (c) => {
+    if (!(await store.ready())) return c.json(unavailable(), 503);
+    const bead = store.bead(c.req.param("id"));
+    if (!bead) return c.json({ error: { code: "not_found", message: `no bead ${c.req.param("id")}` } }, 404);
+    return c.json(bead);
+  });
+
+  app.get("/api/statuses", async (c) => {
+    if (!(await store.ready())) return c.json(unavailable(), 503);
+    return c.json({ statuses: store.statusList() } satisfies StatusesResponse);
+  });
+
+  app.post("/api/mutations", async (c) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      body = undefined;
+    }
+    const parsed = parseMutation(body);
+    if ("code" in parsed) {
+      const mutationId = (body as { mutationId?: unknown } | undefined)?.mutationId;
+      return c.json({ ok: false, mutationId: typeof mutationId === "string" ? mutationId : "", error: parsed }, 400);
+    }
+    await store.ready();
+    const res = await store.mutate(parsed);
+    return res.ok ? c.json(res) : c.json(res, HTTP_STATUS[res.error.code]);
+  });
+
+  app.get(
+    "/api/events",
+    runtime.upgradeWebSocket(() => {
+      let unsubscribe: (() => void) | undefined;
+      return {
+        onOpen(_event, ws) {
+          unsubscribe = store.subscribe((event) => ws.send(JSON.stringify(event)));
+        },
+        onClose() {
+          unsubscribe?.();
+        },
+        onError() {
+          unsubscribe?.();
+        },
+      };
+    }),
+  );
 
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
 
