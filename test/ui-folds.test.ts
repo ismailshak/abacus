@@ -24,16 +24,16 @@ const label = (r: LaneRow) => (r.kind === "header" ? `[hdr ${r.parentId}]` : (r.
 const shown = (view: BoardView, lane: number) => view.lanes[lane]?.visible.map(label);
 
 describe("fold defaults and overrides", () => {
-  test("Backlog groups start folded, every other lane's open", () => {
-    expect(isFolded({}, "p:backlog", "backlog")).toBe(true);
-    expect(isFolded({}, "p:progress", "progress")).toBe(false);
+  test("every group starts open, Backlog's included", () => {
+    expect(isFolded({}, "p:backlog")).toBe(false);
+    expect(isFolded({}, "p:progress")).toBe(false);
   });
 
   test("an override wins either way, and only for its own group", () => {
     const ov = { "p:backlog": false, "p:progress": true };
-    expect(isFolded(ov, "p:backlog", "backlog")).toBe(false);
-    expect(isFolded(ov, "p:progress", "progress")).toBe(true);
-    expect(isFolded(ov, "q:backlog", "backlog")).toBe(true);
+    expect(isFolded(ov, "p:backlog")).toBe(false);
+    expect(isFolded(ov, "p:progress")).toBe(true);
+    expect(isFolded(ov, "q:progress")).toBe(false);
   });
 
   test("withFolds sets several groups and leaves the input alone", () => {
@@ -82,8 +82,8 @@ describe("preferences storage", () => {
 describe("hidden rows", () => {
   const beads = [bead("p"), bead("s1", { parent: "p" }), bead("s2", { parent: "p" }), bead("x", { priority: 4 })];
 
-  test("a Backlog group is folded by default: subtasks leave the rows but still count and stay in items", () => {
-    const view = buildBoard(beads, opts());
+  test("a folded group's subtasks leave the rows but still count and stay in items", () => {
+    const view = buildBoard(beads, opts(), null, { "p:backlog": true });
     expect(shown(view, 0)).toEqual(["p", "x"]);
     expect(view.lanes[0]?.rows.map(label)).toEqual(["p", "  s1", "  s2", "x"]);
     expect(view.lanes[0]?.items.map((b) => b.id)).toEqual(["p", "s1", "s2", "x"]);
@@ -91,20 +91,20 @@ describe("hidden rows", () => {
     expect(view.lanes[0]?.groups.get("p:backlog")).toEqual({ count: 2, folded: true });
   });
 
-  test("an open override shows the subtasks", () => {
-    const view = buildBoard(beads, opts(), null, { "p:backlog": false });
+  test("with no override a group is open and shows its subtasks", () => {
+    const view = buildBoard(beads, opts());
     expect(shown(view, 0)).toEqual(["p", "  s1", "  s2", "x"]);
     expect(view.lanes[0]?.groups.get("p:backlog")).toEqual({ count: 2, folded: false });
   });
 
-  test("other lanes start unfolded, and folding one lane's group leaves the same parent's other lane alone", () => {
+  test("folding one lane's group leaves the same parent's other lane alone", () => {
     const mixed = [
       bead("p"),
       bead("s-back", { parent: "p" }),
       progress("s-prog", { parent: "p" }),
       progress("s-prog2", { parent: "p" }),
     ];
-    const view = buildBoard(mixed, opts(), null, { "p:backlog": false, "p:progress": true });
+    const view = buildBoard(mixed, opts(), null, { "p:progress": true });
     expect(shown(view, 0)).toEqual(["p", "  s-back"]);
     expect(shown(view, 1)).toEqual(["[hdr p]"]);
     expect(view.lanes[1]?.groups.get("p:progress")).toEqual({ count: 2, folded: true });
@@ -119,20 +119,19 @@ describe("hidden rows", () => {
   });
 
   test("lane counts under a filter still include folded subtasks", () => {
-    const view = buildBoard(beads, opts(), { match: () => true, widen: false });
+    const view = buildBoard(beads, opts(), { match: () => true, widen: false }, { "p:backlog": true });
     expect(view.lanes[0]?.items).toHaveLength(4);
     expect(view.lanes[0]?.visible).toHaveLength(2);
   });
 
   test("foldRows works on bare rows", () => {
-    const view = buildBoard(beads, opts(), null, { "p:backlog": false });
-    const rows = view.lanes[0]?.rows ?? [];
-    expect(foldRows(rows, "backlog", { "p:backlog": true }).visible.map(label)).toEqual(["p", "x"]);
-    expect(foldRows(rows, "backlog", {}).visible.map(label)).toEqual(["p", "x"]);
+    const rows = buildBoard(beads, opts()).lanes[0]?.rows ?? [];
+    expect(foldRows(rows, { "p:backlog": true }).visible.map(label)).toEqual(["p", "x"]);
+    expect(foldRows(rows, {}).visible.map(label)).toEqual(["p", "  s1", "  s2", "x"]);
   });
 
   test("a drop slot maps from the full rows to the shown ones", () => {
-    const view = buildBoard(beads, opts());
+    const view = buildBoard(beads, opts(), null, { "p:backlog": true });
     const lv = view.lanes[0];
     if (!lv) throw new Error("no lane");
     // Before s2 (a hidden subtask of p) sits, shown, before x.

@@ -194,7 +194,7 @@
     const parent = nestParent(bead, view.byId);
     if (parent) {
       const group = groupKey(parent.id, lv.lane.key);
-      if (isFolded(foldState.overrides, group, lv.lane.key)) setFolds([group], false);
+      if (isFolded(foldState.overrides, group)) setFolds([group], false);
     }
     flipOverride = from ? new Map([[id, from]]) : null;
     showToast(`${id} → ${lv.lane.name}`);
@@ -442,7 +442,7 @@
       const at = groupAt(view, chevron.closest<HTMLElement>("[data-id]")?.dataset["id"] ?? null);
       if (group && at) {
         const lv = view.lanes[at.lane];
-        toggleGroup(at.lane, group);
+        toggleGroup(group);
         focusCard(lv ? headStop(lv, group) : null);
       }
       return;
@@ -508,16 +508,15 @@
 
   // ── Folding subtask groups (z a / z o / z c / z R / z M) ─────────────────
 
-  function toggleGroup(lane: number, group: string): void {
-    const key = view.lanes[lane]?.lane.key ?? "";
-    setFolds([group], !isFolded(foldState.overrides, group, key));
+  function toggleGroup(group: string): void {
+    setFolds([group], !isFolded(foldState.overrides, group));
   }
 
   /** The group under focus (a parent card, header or subtask): `true` closes it, `false` opens it, `null` toggles. */
   function foldFocused(folded: boolean | null): boolean {
     const at = groupAt(view, ui.focusId);
     if (!at) return false;
-    if (folded === null) toggleGroup(at.lane, at.group);
+    if (folded === null) toggleGroup(at.group);
     else setFolds([at.group], folded);
     return true;
   }

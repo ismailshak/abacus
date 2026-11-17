@@ -176,7 +176,7 @@ export function buildBoard(
     const grouped = groupLane(lv.items.sort(laneComparator(lv.lane.sort, opts.now)), lv.lane.key, byId);
     lv.items = grouped.items;
     lv.rows = grouped.rows;
-    const folded = foldRows(grouped.rows, lv.lane.key, folds);
+    const folded = foldRows(grouped.rows, folds);
     lv.visible = folded.visible;
     lv.groups = folded.groups;
     lv.stops = folded.visible.map(stopId);

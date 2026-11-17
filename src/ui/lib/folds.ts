@@ -1,19 +1,15 @@
 /**
  * Fold state for subtask groups, and the row filtering it drives. A group is
  * (parent, lane), keyed `<parentId>:<laneKey>` (see nesting.ts); folding hides that
- * lane's subtasks only. Backlog groups start folded, every other lane's start open, and
- * only the user's overrides are stored. Pure; unit tested in test/ui-folds.test.ts.
+ * lane's subtasks only. Every group starts open, and only the user's overrides are stored. Pure; unit tested in test/ui-folds.test.ts.
  */
 import type { LaneRow } from "./nesting.ts";
 
-/** The user's choices: group key to folded (true) or open (false). Groups not listed use the default. */
+/** The user's choices: group key to folded (true) or open (false). Groups not listed are open. */
 export type FoldOverrides = Readonly<Record<string, boolean>>;
 
-/** Whether a lane's groups start folded. */
-export const defaultFolded = (laneKey: string): boolean => laneKey === "backlog";
-
-export function isFolded(overrides: FoldOverrides, group: string, laneKey: string): boolean {
-  return group in overrides ? overrides[group] === true : defaultFolded(laneKey);
+export function isFolded(overrides: FoldOverrides, group: string): boolean {
+  return overrides[group] === true;
 }
 
 /** Overrides read back from storage: anything that is not an object of booleans is dropped. */
@@ -39,13 +35,12 @@ export interface GroupInfo {
  */
 export function foldRows(
   rows: readonly LaneRow[],
-  laneKey: string,
   overrides: FoldOverrides,
 ): { visible: LaneRow[]; groups: Map<string, GroupInfo> } {
   const groups = new Map<string, GroupInfo>();
   for (const r of rows) {
     if (r.group === null) continue;
-    const g = groups.get(r.group) ?? { count: 0, folded: isFolded(overrides, r.group, laneKey) };
+    const g = groups.get(r.group) ?? { count: 0, folded: isFolded(overrides, r.group) };
     if (r.kind === "card" && r.sub) g.count++;
     groups.set(r.group, g);
   }
