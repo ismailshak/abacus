@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import type { LaneView } from "../lib/board.ts";
-  import { peekState, type PeekRole, type PeekView } from "../lib/peek.ts";
   import Card from "./Card.svelte";
   import GroupHeader from "./GroupHeader.svelte";
 
@@ -24,10 +23,6 @@
     filtering?: boolean;
     /** What an empty lane says; quiet drops the dashed box. Null shows nothing (the board says it). */
     empty: { title: string; text: string; quiet?: boolean } | null;
-    /** While peeking at dependencies (hold r): the anchor and the marks for the board. */
-    peek?: PeekView | null;
-    /** While peeking: relatives of the anchor scrolled out of view in this lane. */
-    pill?: { role: PeekRole; count: number; arrows: string; target: string } | null;
   }
 
   /** The fold chevron's state for a card that heads a group in this lane. */
@@ -36,20 +31,7 @@
     return group !== null && info ? { group, ...info } : null;
   }
 
-  const {
-    lv,
-    now,
-    activeId,
-    dragId,
-    over,
-    slot,
-    note,
-    deferred = null,
-    filtering = false,
-    empty,
-    peek = null,
-    pill = null,
-  }: Props = $props();
+  const { lv, now, activeId, dragId, over, slot, note, deferred = null, filtering = false, empty }: Props = $props();
 </script>
 
 {#snippet dropSlot()}
@@ -71,21 +53,6 @@
       use:tooltip={{ text: filtering ? `${lv.items.length} matching of ${lv.total}` : null, placement: "bottom" }}
       >{#if filtering}{lv.items.length} / {lv.total}{:else}{lv.items.length}{/if}</span
     >
-    {#if pill}
-      <!-- The board scrolls the first of them into view (it handles the click by data-peek-jump). -->
-      <button
-        type="button"
-        class="lane-peek"
-        data-role={pill.role}
-        data-peek-jump={pill.target}
-        use:tooltip={{
-          text: `${pill.count} related card${pill.count === 1 ? "" : "s"} out of view`,
-          placement: "bottom",
-        }}
-        aria-label="Scroll to {pill.count} related card{pill.count === 1 ? '' : 's'} out of view"
-        ><i></i>{pill.count} {pill.arrows}</button
-      >
-    {/if}
     {#if deferred && (deferred.count > 0 || deferred.shown)}
       <button
         class="lane-chip"
@@ -115,14 +82,12 @@
           fold={headFold(row.group, row.sub)}
           tabindex={row.bead.id === activeId ? 0 : -1}
           dragging={row.bead.id === dragId}
-          peek={peekState(peek, row.bead.id)}
         />
       {:else}
         <GroupHeader
           parentId={row.parentId}
           flipKey={row.key}
           tabindex={row.key === activeId ? 0 : -1}
-          peek={peekState(peek, row.key)}
           fold={{ group: row.group, ...(lv.groups.get(row.group) ?? { count: 0, folded: false }) }}
         />
       {/if}
@@ -176,39 +141,6 @@
     padding-right: 4px;
     color: var(--text-subtle);
     font-size: 12px;
-  }
-  .lane-peek {
-    margin-left: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 20px;
-    padding: 0 7px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-pill);
-    background: var(--surface-raised);
-    color: var(--text-muted);
-    font-size: 11px;
-    cursor: pointer;
-  }
-  .lane-peek i {
-    width: 6px;
-    height: 6px;
-    border-radius: var(--radius-dot);
-    background: var(--rel);
-  }
-  .lane-peek[data-role="blocker"] {
-    --rel: var(--rel-blocker);
-  }
-  .lane-peek[data-role="blocked"] {
-    --rel: var(--rel-blocked);
-  }
-  .lane-peek[data-role="related"] {
-    --rel: var(--rel-related);
-  }
-  .lane-peek + .lane-note,
-  .lane-peek + .lane-chip {
-    margin-left: 6px;
   }
   .lane-chip {
     margin-left: auto;

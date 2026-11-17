@@ -65,14 +65,22 @@
         show(id);
         requestDelete(id);
       },
-      // The graph around the bead shown, in place of the modal.
-      "card.graph": () => {
-        const id = ui.openId;
-        if (id === null || !store.beads.has(id)) return false;
-        closeBead();
-        graphHook.aroundBead(id);
-      },
     }),
+  );
+  // The graph around the bead shown, in place of the modal. Only while it is open: on the board,
+  // r is the board's (the hovered or focused card).
+  onMount(() =>
+    registerCommands(
+      {
+        "card.graph": () => {
+          const id = ui.openId;
+          if (id === null || !store.beads.has(id)) return false;
+          closeBead();
+          graphHook.aroundBead(id);
+        },
+      },
+      { when: () => ui.openId !== null },
+    ),
   );
 
   function refocus(): void {

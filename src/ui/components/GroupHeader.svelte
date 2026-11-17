@@ -10,7 +10,6 @@
   import { shortTitle } from "../lib/bead-info.ts";
   import { getApp } from "../lib/context.ts";
   import type { GroupInfo } from "../lib/folds.ts";
-  import { peekAttrs, type PeekState } from "../lib/peek.ts";
 
   interface Props {
     parentId: string;
@@ -19,11 +18,9 @@
     /** 0 for the board's one tabbable stop (roving tabindex), else -1. */
     tabindex?: number;
     fold: GroupInfo & { group: string };
-    /** While peeking at dependencies (hold r): dimmed, or ringed with the label of a relative folded away under it. */
-    peek?: PeekState;
   }
 
-  const { parentId, flipKey, tabindex = -1, fold, peek }: Props = $props();
+  const { parentId, flipKey, tabindex = -1, fold }: Props = $props();
   const { store } = getApp();
 
   const parent = $derived(store.index.byId.get(parentId));
@@ -37,7 +34,6 @@
   data-id={flipKey}
   data-open={parentId}
   data-flip={flipKey}
-  {...peekAttrs(peek)}
   role="button"
   {tabindex}
   aria-label="Subtasks of {title}, {done} of {kids.length} closed"

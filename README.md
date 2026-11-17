@@ -47,7 +47,7 @@ Token groups (every one is optional; see `themes/default.json` for the full list
 | Priorities and lanes | `priority-0` to `priority-4`, `lane-backlog`, `lane-progress`, `lane-review`, `lane-done`, `lane-rule-width`                                           |
 | Epic tags            | `epic-saturation`, `epic-lightness` (the hue comes from hashing the epic name), `epic-text-dark`, `epic-text-light` (whichever contrasts more is used) |
 | Type                 | `font-ui`, `font-mono`, `font-label`, `label-transform`, `label-tracking`, `label-size`, `label-weight`, `title-weight`, `strong-weight`               |
-| Dependency peek      | `rel-blocker`, `rel-blocked`, `rel-related` (colours), `rel-dim` (opacity of the dimmed rest)                                                          |
+| Dependency links     | `rel-blocker`, `rel-blocked`, `rel-related` (colours of the graph's links)                                                                             |
 | Shape and motion     | `radius`, `radius-card`, `radius-control`, `radius-pill`, `radius-tag`, `radius-dot`, `dur-fast`, `dur-med`, `ease-out`                                |
 
 Custom tokens are allowed. Token and palette names must match `[A-Za-z][A-Za-z0-9-]*`, and values may not contain `; { } < >` or newlines.

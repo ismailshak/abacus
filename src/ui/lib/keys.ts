@@ -134,7 +134,7 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "Space", command: "card.open", scopes: BOARD },
   { seq: "g x", command: "card.link", scopes: BOARD_MODAL },
   { seq: "o", command: "card.link", scopes: MODAL },
-  { seq: "r", command: "card.graph", scopes: MODAL },
+  { seq: "r", command: "card.graph", scopes: BOARD_MODAL },
   { seq: "e", command: "card.edit", scopes: BOARD_MODAL },
   { seq: "d d", command: "card.delete", scopes: BOARD_MODAL },
   { seq: "u", command: "card.undo", scopes: BOARD_MODAL },

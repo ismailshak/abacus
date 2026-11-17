@@ -1,6 +1,6 @@
 /**
  * The hooks for opening the dependency graph (lib/graph): `r` on a needs-attention
- * row, `r` in the bead modal and its Graph button call `graphHook.aroundBead(id)`,
+ * row, `r` on a board card or in the bead modal, and the modal's Graph button call `graphHook.aroundBead(id)`,
  * which opens that bead's one-hop neighbourhood, and `r` on an epic in the epic tree
  * calls `graphHook.forEpic(id)`, which opens the epic and its descendants.
  */
