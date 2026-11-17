@@ -4,12 +4,13 @@
  * component (EpicTree.svelte) only renders and handles keys.
  *
  * Roll-ups count every non-epic descendant, through sub-epics too. The "No epic"
- * row counts open work only: non-epic beads that are not closed and have no epic
- * above them.
+ * row counts open work only: non-epic beads that are not closed and have no shown
+ * epic above them (work under a closed epic counts there while closed epics are
+ * hidden).
  */
 import { bucketLabels, descendantIds, type GraphIndex } from "../../shared/graph.ts";
 import type { Bead, Config } from "../../shared/types.ts";
-import { bucketName, epicOf } from "./bead-info.ts";
+import { bucketName } from "./bead-info.ts";
 import { blockersOf, isDeferred, isEpic } from "./board.ts";
 import { isFolded, type FoldOverrides } from "./folds.ts";
 
@@ -180,9 +181,10 @@ export function buildEpicTree(
     if (above !== null) push(subEpics, above, e);
     else push(topEpics, bucketOf(e, byId, prefix), e);
   }
+  // Loose work: open beads with no shown epic above them, so work under a hidden closed epic still counts.
   const loose = new Map<string | null, Bead[]>();
   for (const b of byId.values()) {
-    if (isEpic(b) || b.status === "closed" || epicOf(b, byId) !== null) continue;
+    if (isEpic(b) || b.status === "closed" || shownAncestor(b, byId, shown) !== null) continue;
     push(loose, bucketOf(b, byId, prefix), b);
   }
 
@@ -269,6 +271,21 @@ export function moveInTree(view: EpicTreeView, key: string | null, dir: TreeMove
         ? v.length - 1
         : Math.max(0, Math.min(v.length - 1, i + (dir === "down" ? 1 : -1)));
   return v[at]?.key ?? null;
+}
+
+/**
+ * The next shown epic row after `key` (dir 1) or before it (dir -1), skipping bucket and "No epic"
+ * rows: where j/k go while the bead modal is open from the tree. Null when there is none that way.
+ */
+export function stepEpic(view: EpicTreeView, key: string | null, dir: 1 | -1): string | null {
+  const v = view.visible;
+  const at = key === null ? -1 : v.findIndex((r) => r.key === key);
+  const start = at < 0 ? (dir === 1 ? 0 : v.length - 1) : at + dir;
+  for (let i = start; i >= 0 && i < v.length; i += dir) {
+    const row = v[i];
+    if (row?.kind === "epic") return row.key;
+  }
+  return null;
 }
 
 /** The row itself if it is shown, else its nearest shown ancestor, else the first row (e.g. after a refresh dropped it). */

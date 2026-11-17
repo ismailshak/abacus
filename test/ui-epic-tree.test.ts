@@ -12,6 +12,7 @@ import {
   rollup,
   rollupLines,
   segmentOf,
+  stepEpic,
   visibleRow,
   type EpicTreeView,
   type TreeRow,
@@ -194,6 +195,29 @@ describe("the No epic row", () => {
     expect(shape(view)).toEqual(["[Work]", "  e"]);
   });
 
+  test("counts open work under a hidden closed epic, until closed epics show", () => {
+    const beads = [
+      epic("shut", { status: "closed" }),
+      task("left", "shut"),
+      task("leftKid", "left"),
+      task("finished", "shut", { status: "closed" }),
+      epic("open"),
+      epic("closedSub", { parent: "open", status: "closed", labels: [] }),
+      task("deep", "closedSub"),
+    ];
+    const hidden = tree(beads);
+    const row = hidden.byKey.get(looseKey("b-work"));
+    if (row?.kind !== "loose") throw new Error("no loose row");
+    // "deep" stays with "open", the shown epic above its closed sub-epic.
+    expect(row.rollup.total).toBe(2);
+    expect(row.rollup.next?.id).toBe("left");
+    expect(epicRow(hidden, "open").rollup.total).toBe(1);
+
+    const shown = tree(beads, { showClosed: true });
+    expect(shown.byKey.has(looseKey("b-work"))).toBe(false);
+    expect(epicRow(shown, "shut").rollup.total).toBe(3);
+  });
+
   test("a bucket with only loose work still shows", () => {
     expect(shape(tree([task("t", null, { labels: ["b-kb"] })]))).toEqual(["[Knowledge base]", "  (no epic)"]);
   });
@@ -268,6 +292,16 @@ describe("folding and moving", () => {
     const view = tree(beads, { folds: { [bucketKey("b-work")]: true } });
     expect(visibleRow(view, "s")).toBe(bucketKey("b-work"));
     expect(visibleRow(view, "gone")).toBe(bucketKey("b-kb"));
+  });
+
+  test("stepEpic walks epic rows only, and stops at the ends", () => {
+    const view = tree(beads);
+    expect(stepEpic(view, bucketKey("b-kb"), 1)).toBe("e");
+    expect(stepEpic(view, "e", 1)).toBe("s");
+    expect(stepEpic(view, "f", 1)).toBeNull();
+    expect(stepEpic(view, "e", -1)).toBeNull();
+    expect(stepEpic(view, null, -1)).toBe("f");
+    expect(stepEpic(tree(beads, { folds: { e: true } }), "e", 1)).toBe("f");
   });
 
   test("firstChild finds the first shown row under a row", () => {

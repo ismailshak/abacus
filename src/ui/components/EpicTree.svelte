@@ -8,7 +8,8 @@
   - Focus is roving, like the board and the drawer: `focusKey` is the logical row, the row with it has
     tabindex 0, and clicks are delegated. treeFocus.to (lib/view.svelte.ts) lets the drawer hand focus
     back to that row.
-  - Fold state is kept per browser (treeFoldState in lib/folds.svelte.ts).
+  - Fold state and the "Closed" toggle are kept per browser (lib/folds.svelte.ts).
+  - With the bead modal open from the tree, j/k walk its epic rows (focus.* routed by bigPicture.pane).
 -->
 <script lang="ts">
   import { tick, untrack } from "svelte";
@@ -26,13 +27,14 @@
     foldableKeys,
     moveInTree,
     rollupLines,
+    stepEpic,
     visibleRow,
     type Rollup,
     type Segment,
     type TreeMove,
     type TreeRow,
   } from "../lib/epic-tree.ts";
-  import { setTreeFolds, treeFoldState } from "../lib/folds.svelte.ts";
+  import { setTreeFolds, setTreeShowClosed, treeClosed, treeFoldState } from "../lib/folds.svelte.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { graphHook } from "../lib/open-graph.ts";
   import { tooltip } from "../lib/tooltip.svelte.ts";
@@ -48,7 +50,7 @@
     return () => clearInterval(t);
   });
 
-  let showClosed = $state(false);
+  const showClosed = $derived(treeClosed.shown);
   const view = $derived(buildEpicTree(store.index, config, { now, showClosed, folds: treeFoldState.overrides }));
   const epicCount = $derived(view.rows.reduce((n, r) => n + (r.kind === "epic" ? 1 : 0), 0));
 
@@ -220,6 +222,26 @@
     }),
   );
 
+  /** With the bead modal open from the tree, j/k walk its epic rows and the modal follows. */
+  function modalStep(dir: 1 | -1): boolean {
+    if (ui.openId === null) return false;
+    const key = stepEpic(view, focusKey, dir);
+    const row = key === null ? undefined : view.byKey.get(key);
+    if (row?.kind === "epic") {
+      focusKey = row.key;
+      ui.openId = row.bead.id;
+    }
+    return true;
+  }
+
+  // The drawer registers the same commands; the active pane decides which one gets them.
+  $effect(() =>
+    registerCommands(
+      { "focus.down": () => modalStep(1), "focus.up": () => modalStep(-1) },
+      { when: () => bigPicture.pane === "tree" },
+    ),
+  );
+
   // Clicks are delegated, like the board's and the drawer's: rows are focus stops, not buttons, and
   // Enter reaches them through the keymap (tree.open). The chevron and the next-ready link are mouse
   // affordances with keys of their own (z a, n), so they are not tab stops.
@@ -236,7 +258,12 @@
   }
 
   function onfocusin(e: FocusEvent): void {
-    // A closing dialog puts focus back on the row that opened it; the logical focus is the same row.
+    // A closing dialog puts focus back on the row that opened it; j/k in the bead modal may have moved
+    // on since, so the logical focus wins there.
+    if ((e.relatedTarget as HTMLElement | null)?.closest("dialog")) {
+      void tick().then(() => syncDomFocus(true));
+      return;
+    }
     const key = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-id]")?.dataset["id"];
     if (key !== undefined && view.byKey.has(key)) focusKey = key;
   }
@@ -370,7 +397,7 @@
               type="button"
               aria-pressed={showClosed}
               use:tooltip={{ text: showClosed ? "Hide closed epics" : "Show closed epics", placement: "bottom" }}
-              onclick={() => (showClosed = !showClosed)}
+              onclick={() => setTreeShowClosed(!showClosed)}
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
                 <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" /><circle
