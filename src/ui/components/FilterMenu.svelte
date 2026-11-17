@@ -19,12 +19,15 @@
     tagStyle?: string;
     /** Show this priority's colour dot. */
     dot?: number;
+    /** Show this issue type's icon. */
+    typeIcon?: string;
   }
 </script>
 
 <script lang="ts">
   import { tick } from "svelte";
   import { boardFocus, filterUi, type FilterMenuName } from "../lib/filters.svelte.ts";
+  import TypeIcon from "./TypeIcon.svelte";
 
   interface Props {
     name: FilterMenuName;
@@ -227,6 +230,7 @@
               {/if}
             </span>
             {#if o.dot !== undefined}<i class="dot" data-p={o.dot}></i>{/if}
+            {#if o.typeIcon !== undefined}<span class="type"><TypeIcon type={o.typeIcon} /></span>{/if}
             {#if o.tagStyle}
               <span class="tag" style={o.tagStyle}>{o.label}</span>
             {:else}
@@ -410,6 +414,11 @@
     height: 8px;
     border-radius: var(--radius-dot);
     background: var(--p);
+  }
+  .type {
+    display: inline-flex;
+    flex: none;
+    margin-right: -5px;
   }
   .row-label,
   .tag {

@@ -44,6 +44,7 @@ describe("search terms", () => {
     expect(isFilterActive(filter({ query: "x" }))).toBe(true);
     expect(isFilterActive(filter({ linked: true }))).toBe(true);
     expect(isFilterActive(filter({ priorities: [0] }))).toBe(true);
+    expect(isFilterActive(filter({ types: ["bug"] }))).toBe(true);
   });
 });
 
@@ -106,6 +107,12 @@ describe("facets", () => {
     expect(passing(beads, { labels: ["ui", "api"] })).toEqual(["a", "b"]);
     expect(passing(beads, { priorities: [1, 3] })).toEqual(["b", "c"]);
     expect(passing(beads, { linked: true })).toEqual(["a"]);
+  });
+
+  test("issue type, OR inside the facet", () => {
+    const beads = [bead("a", { issue_type: "bug" }), bead("b", { issue_type: "feature" }), bead("c")];
+    expect(passing(beads, { types: ["bug"] })).toEqual(["a"]);
+    expect(passing(beads, { types: ["bug", "feature"] })).toEqual(["a", "b"]);
   });
 
   test("assignee by name or Unassigned", () => {
@@ -196,9 +203,9 @@ describe("snippet", () => {
 
 describe("facet counts", () => {
   const beads = [
-    bead("a", { labels: ["b-home", "ui"], priority: 1, assignee: "Sam", external_ref: "JIRA-1" }),
-    bead("b", { labels: ["b-home"], priority: 2 }),
-    bead("c", { labels: ["b-work", "api"], priority: 1 }),
+    bead("a", { labels: ["b-home", "ui"], priority: 1, assignee: "Sam", external_ref: "JIRA-1", issue_type: "bug" }),
+    bead("b", { labels: ["b-home"], priority: 2, issue_type: "bug" }),
+    bead("c", { labels: ["b-work", "api"], priority: 1, issue_type: "feature" }),
   ];
   const counts = facetCounts(beads, filter({ buckets: ["b-home"], priorities: [1] }), ctxFor(beads));
 
@@ -231,6 +238,12 @@ describe("facet counts", () => {
       ]),
     );
     expect(counts.linked).toBe(1);
+    expect(counts.types).toEqual(
+      new Map([
+        ["bug", 1],
+        ["feature", 0],
+      ]),
+    );
   });
 });
 
@@ -243,13 +256,14 @@ describe("URL state", () => {
       epics: ["w-1", "w-2"],
       buckets: ["b-home", NO_BUCKET],
       labels: ["ui"],
+      types: ["bug", "spike"],
       priorities: [3, 0],
       assignees: ["Me Myself", NO_ASSIGNEE, "Sam"],
       linked: true,
     });
     const qs = filterToParams(f, "", ctx).toString();
     expect(qs).toBe(
-      "q=vault+token&epic=w-1&epic=w-2&bucket=b-home&bucket=none&label=ui&priority=0&priority=3&assignee=me&assignee=none&assignee=Sam&linked=1",
+      "q=vault+token&epic=w-1&epic=w-2&bucket=b-home&bucket=none&label=ui&type=bug&type=spike&priority=0&priority=3&assignee=me&assignee=none&assignee=Sam&linked=1",
     );
     expect(filterFromParams(qs, ctx)).toEqual({ ...f, priorities: [0, 3] });
   });

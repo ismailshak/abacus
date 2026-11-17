@@ -24,6 +24,8 @@ export interface FilterState {
   buckets: string[];
   /** Labels that are not buckets. */
   labels: string[];
+  /** Issue types (bug, feature, task, ...). */
+  types: string[];
   priorities: number[];
   /** Assignee names, or NO_ASSIGNEE. */
   assignees: string[];
@@ -36,6 +38,7 @@ export const emptyFilter = (): FilterState => ({
   epics: [],
   buckets: [],
   labels: [],
+  types: [],
   priorities: [],
   assignees: [],
   linked: false,
@@ -47,7 +50,7 @@ export interface FilterContext {
   links: readonly LinkRule[];
 }
 
-export type Facet = "query" | "epic" | "bucket" | "label" | "priority" | "assignee" | "linked";
+export type Facet = "query" | "epic" | "bucket" | "label" | "type" | "priority" | "assignee" | "linked";
 
 /** Lower-cased search terms. */
 export function parseTerms(query: string): string[] {
@@ -62,6 +65,7 @@ export function isFilterActive(f: FilterState): boolean {
     f.epics.length > 0 ||
     f.buckets.length > 0 ||
     f.labels.length > 0 ||
+    f.types.length > 0 ||
     f.priorities.length > 0 ||
     f.assignees.length > 0 ||
     f.linked
@@ -242,12 +246,14 @@ export function compileFilter(f: FilterState, ctx: FilterContext): (b: Bead) => 
   const assignees = new Set(f.assignees);
   const buckets = new Set(f.buckets);
   const labels = new Set(f.labels);
+  const types = new Set(f.types);
   const priorities = new Set(f.priorities);
   return (b) => ({
     query: matchesTerms(b, terms),
     epic: epics.size === 0 || epicAncestors(b, ctx.byId).some((e) => epics.has(e)),
     bucket: buckets.size === 0 || bucketKeys(b, ctx.bucketPrefix).some((k) => buckets.has(k)),
     label: labels.size === 0 || b.labels.some((l) => labels.has(l)),
+    type: types.size === 0 || types.has(b.issue_type),
     priority: priorities.size === 0 || priorities.has(b.priority),
     assignee: assignees.size === 0 || assignees.has(assigneeKey(b)),
     linked: !f.linked || isLinked(b, ctx.links),
@@ -272,6 +278,7 @@ export interface FacetCounts {
   epics: Map<string, number>;
   buckets: Map<string, number>;
   labels: Map<string, number>;
+  types: Map<string, number>;
   priorities: Map<number, number>;
   assignees: Map<string, number>;
   linked: number;
@@ -288,6 +295,7 @@ export function facetCounts(population: Iterable<Bead>, f: FilterState, ctx: Fil
     epics: new Map(),
     buckets: new Map(),
     labels: new Map(),
+    types: new Map(),
     priorities: new Map(),
     assignees: new Map(),
     linked: 0,
@@ -298,6 +306,7 @@ export function facetCounts(population: Iterable<Bead>, f: FilterState, ctx: Fil
     for (const e of epicAncestors(b, ctx.byId)) bump(out.epics, e, allPass(p, "epic"));
     for (const k of bucketKeys(b, ctx.bucketPrefix)) bump(out.buckets, k, allPass(p, "bucket"));
     for (const l of plainLabels(b, ctx.bucketPrefix)) bump(out.labels, l, allPass(p, "label"));
+    bump(out.types, b.issue_type, allPass(p, "type"));
     bump(out.priorities, b.priority, allPass(p, "priority"));
     bump(out.assignees, assigneeKey(b), allPass(p, "assignee"));
     if (allPass(p, "linked") && isLinked(b, ctx.links)) out.linked++;
@@ -306,7 +315,7 @@ export function facetCounts(population: Iterable<Bead>, f: FilterState, ctx: Fil
 }
 
 // ── URL query string ────────────────────────────────────────────────────────
-// ?q=text&epic=<id>&bucket=<label>&label=<label>&priority=0&assignee=<name>&linked=1
+// ?q=text&epic=<id>&bucket=<label>&label=<label>&type=<type>&priority=0&assignee=<name>&linked=1
 // Multi-value keys repeat. "none" is No bucket / Unassigned; assignee "me" is config.me.
 
 export interface UrlContext {
@@ -314,7 +323,7 @@ export interface UrlContext {
   bucketPrefix: string;
 }
 
-const URL_KEYS = ["q", "epic", "bucket", "label", "priority", "assignee", "linked"] as const;
+const URL_KEYS = ["q", "epic", "bucket", "label", "type", "priority", "assignee", "linked"] as const;
 const NONE = "none";
 
 const uniq = <T>(xs: T[]): T[] => [...new Set(xs)];
@@ -333,6 +342,7 @@ export function filterFromParams(search: URLSearchParams | string, ctx: UrlConte
     epics: uniq(all("epic")),
     buckets: uniq(all("bucket").flatMap((v) => (v === NONE ? [NO_BUCKET] : isBucket(v) ? [v] : []))),
     labels: uniq(all("label").filter((v) => !isBucket(v))),
+    types: uniq(all("type")),
     priorities: uniq(all("priority").flatMap((v) => (/^[0-4]$/.test(v) ? [Number(v)] : []))),
     assignees: uniq(
       all("assignee").flatMap((v) => (v === NONE ? [NO_ASSIGNEE] : v === "me" ? (ctx.me ? [ctx.me] : []) : [v])),
@@ -349,6 +359,7 @@ export function filterToParams(f: FilterState, base: URLSearchParams | string, c
   for (const e of f.epics) out.append("epic", e);
   for (const b of f.buckets) out.append("bucket", b === NO_BUCKET ? NONE : b);
   for (const l of f.labels) out.append("label", l);
+  for (const t of f.types) out.append("type", t);
   for (const p of [...f.priorities].sort()) out.append("priority", String(p));
   for (const a of f.assignees) out.append("assignee", a === NO_ASSIGNEE ? NONE : ctx.me && a === ctx.me ? "me" : a);
   if (f.linked) out.set("linked", "1");

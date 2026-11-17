@@ -131,7 +131,7 @@ describe("search and filter bindings", () => {
 
   test("help has a Search and filter group", () => {
     const rows = helpGroups().find(([g]) => g === "Search and filter")?.[1];
-    expect(rows?.map((r) => r.seqs[0])).toEqual(["/", "f e", "f b", "f l", "f p", "f a", "f x", "f c"]);
+    expect(rows?.map((r) => r.seqs[0])).toEqual(["/", "f e", "f b", "f t", "f l", "f p", "f a", "f x", "f c"]);
   });
 });
 

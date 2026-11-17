@@ -1,5 +1,5 @@
 <!--
-  The filter row under the top bar: Epic, Bucket, Labels, Priority and Assignee popovers,
+  The filter row under the top bar: Epic, Bucket, Type, Labels, Priority and Assignee popovers,
   the Linked toggle, and on the right the match count and Clear all. Different filters
   combine with AND, values inside one popover with OR (see lib/filter.ts).
 -->
@@ -82,6 +82,18 @@
     ];
   }
 
+  function typeOptions(): MenuOption[] {
+    return keysOf(facets?.types, filters.types)
+      .map((k) => ({
+        key: k,
+        label: k,
+        count: facets?.types.get(k) ?? 0,
+        selected: filters.types.includes(k),
+        typeIcon: k,
+      }))
+      .sort(byName);
+  }
+
   function labelOptions(): MenuOption[] {
     return keysOf(facets?.labels, filters.labels)
       .map((k) => ({ key: k, label: k, count: facets?.labels.get(k) ?? 0, selected: filters.labels.includes(k) }))
@@ -115,6 +127,7 @@
 
   const epicValue = $derived(filters.epics.length ? `Epic: ${summary(filters.epics.map(epicName))}` : null);
   const bucketValue = $derived(filters.buckets.length ? `Bucket: ${summary(filters.buckets.map(bucketLabel))}` : null);
+  const typeValue = $derived(filters.types.length ? `Type: ${summary(filters.types)}` : null);
   const labelValue = $derived(
     filters.labels.length ? `${filters.labels.length > 1 ? "Labels" : "Label"}: ${summary(filters.labels)}` : null,
   );
@@ -144,6 +157,7 @@
       "filter.epic": open("epic"),
       "filter.bucket": open("bucket"),
       "filter.labels": open("label"),
+      "filter.type": open("type"),
       "filter.priority": open("priority"),
       "filter.assignee": open("assignee"),
       "filter.linked": () => {
@@ -174,6 +188,16 @@
     searchable={(facets?.buckets.size ?? 0) > 8}
     onToggle={(k) => toggleValue(filters.buckets, k)}
     onClear={() => (filters.buckets = [])}
+  />
+  <FilterMenu
+    name="type"
+    title="Type"
+    value={typeValue}
+    options={typeOptions}
+    multi
+    searchable={(facets?.types.size ?? 0) > 8}
+    onToggle={(k) => toggleValue(filters.types, k)}
+    onClear={() => (filters.types = [])}
   />
   <FilterMenu
     name="label"

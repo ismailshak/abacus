@@ -8,7 +8,7 @@ import { emptyFilter, filterFromParams, filterToParams, type FilterState, type U
 
 export const filters = $state<FilterState>(emptyFilter());
 
-export type FilterMenuName = "epic" | "bucket" | "label" | "priority" | "assignee";
+export type FilterMenuName = "epic" | "bucket" | "label" | "type" | "priority" | "assignee";
 
 export const filterUi = $state<{
   /** The open filter popover, or null. */
