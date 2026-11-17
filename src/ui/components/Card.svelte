@@ -17,6 +17,8 @@
   import { epicStyle } from "../lib/epic.svelte.ts";
   import { highlight, parseTerms, snippetFor } from "../lib/filter.ts";
   import { addValue, filters } from "../lib/filters.svelte.ts";
+  import { showTypeOnCard } from "../lib/type-icons.ts";
+  import TypeIcon from "./TypeIcon.svelte";
 
   interface Props {
     bead: Bead;
@@ -66,6 +68,7 @@
   aria-label="{bead.id}: {bead.title}"
 >
   <div class="card-title">
+    {#if showTypeOnCard(bead.issue_type)}<TypeIcon type={bead.issue_type} />{/if}
     {#if titleParts}{#each titleParts as p, i (i)}{#if p.mark}<mark>{p.text}</mark
           >{:else}{p.text}{/if}{/each}{:else}{bead.title}{/if}
   </div>

@@ -13,6 +13,7 @@
   import { closeBead } from "../../lib/ui.svelte.ts";
   import "./bead.css";
   import EditableText from "./EditableText.svelte";
+  import TypeIcon from "../TypeIcon.svelte";
   import MetaPanel from "./MetaPanel.svelte";
   import Relations from "./Relations.svelte";
 
@@ -43,7 +44,7 @@
   <div class="main">
     <div class="top">
       <span class="id">{bead.id}</span>
-      <span class="type">{bead.issue_type}</span>
+      <span class="type"><TypeIcon type={bead.issue_type} />{bead.issue_type}</span>
       {#if epic}<span class="epic">in {shortTitle(epic.title)}</span>{/if}
       <button type="button" class="close btn" onclick={closeBead} aria-label="Close">Esc</button>
     </div>
