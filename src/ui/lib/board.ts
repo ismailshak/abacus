@@ -6,6 +6,7 @@ import { openBlockers } from "../../shared/graph.ts";
 import { isoSeconds } from "../../shared/mutations.ts";
 import type { Bead, Config, Lane } from "../../shared/types.ts";
 import { DAY_MS } from "./dates.ts";
+import { groupLane, type LaneRow } from "./nesting.ts";
 
 export interface BoardOptions {
   lanes: readonly Lane[];
@@ -91,7 +92,10 @@ export function laneComparator(sort: Lane["sort"], now: number): (a: Bead, b: Be
 
 export interface LaneView {
   lane: Lane;
+  /** The lane's cards in display order: subtasks directly after their parent (or its header). Navigation and counts use this. */
   items: Bead[];
+  /** What the lane renders: the same cards as `items`, in the same order, plus a header row where a group's parent is elsewhere. */
+  rows: LaneRow[];
   /** Cards the lane would hold without the filter (equals items.length when there is none). */
   total: number;
 }
@@ -106,6 +110,8 @@ export interface BoardFilter {
 
 export interface BoardView {
   lanes: LaneView[];
+  /** Every bead by id, parents included whether or not they are cards (nesting looks parents up here). */
+  byId: ReadonlyMap<string, Bead>;
   /** Deferred beads that would be cards, whether or not they are shown (only those the filter keeps). */
   deferredCount: number;
   /** Index of the lane that carries the deferred toggle (the lane for status "deferred"). */
@@ -130,9 +136,11 @@ export function inScope(b: Bead, opts: BoardOptions, widen = false): boolean {
 export function buildBoard(beads: Iterable<Bead>, opts: BoardOptions, filter: BoardFilter | null = null): BoardView {
   const done = doneLaneIndex(opts.lanes);
   const widen = filter?.widen ?? false;
-  const lanes: LaneView[] = opts.lanes.map((lane) => ({ lane, items: [], total: 0 }));
+  const all = [...beads];
+  const byId = new Map(all.map((b) => [b.id, b]));
+  const lanes: LaneView[] = opts.lanes.map((lane) => ({ lane, items: [], rows: [], total: 0 }));
   let deferredCount = 0;
-  for (const b of beads) {
+  for (const b of all) {
     if (!eligible(b, opts, done, widen)) continue;
     const matched = !filter || filter.match(b);
     if (isDeferred(b, opts.now)) {
@@ -144,8 +152,12 @@ export function buildBoard(beads: Iterable<Bead>, opts: BoardOptions, filter: Bo
     lv.total++;
     if (matched) lv.items.push(b);
   }
-  for (const lv of lanes) lv.items.sort(laneComparator(lv.lane.sort, opts.now));
-  return { lanes, deferredCount, deferredLane: laneIndexFor("deferred", opts.lanes), doneLane: done };
+  for (const lv of lanes) {
+    const grouped = groupLane(lv.items.sort(laneComparator(lv.lane.sort, opts.now)), lv.lane.key, byId);
+    lv.items = grouped.items;
+    lv.rows = grouped.rows;
+  }
+  return { lanes, byId, deferredCount, deferredLane: laneIndexFor("deferred", opts.lanes), doneLane: done };
 }
 
 /** The bead as it would look right after moving into `lane` (what the server's optimistic apply does to sort keys). */
@@ -160,15 +172,20 @@ export function asMovedTo(b: Bead, lane: Lane, now: number): Bead {
   };
 }
 
-/** Where a bead dropped into lane `to` would land, as an index into that lane's items. */
+/**
+ * Where a bead dropped into lane `to` would land, as an index into that lane's
+ * items (display order). It is sorted into the lane and regrouped, so a subtask
+ * lands inside its parent's group and a parent ahead of its subtasks.
+ */
 export function dropIndex(view: BoardView, b: Bead, to: number, now: number): number {
   const lv = view.lanes[to];
   if (!lv) return 0;
   const moved = asMovedTo(b, lv.lane, now);
   const compare = laneComparator(lv.lane.sort, now);
-  const items = lv.items.filter((x) => x.id !== b.id);
-  const i = items.findIndex((x) => compare(moved, x) < 0);
-  return i < 0 ? items.length : i;
+  const sorted = lv.items.filter((x) => x.id !== b.id).sort(compare);
+  const i = sorted.findIndex((x) => compare(moved, x) < 0);
+  sorted.splice(i < 0 ? sorted.length : i, 0, moved);
+  return groupLane(sorted, lv.lane.key, view.byId).items.indexOf(moved);
 }
 
 /** Locate a card: [lane index, item index], or null when it is not on the board. */

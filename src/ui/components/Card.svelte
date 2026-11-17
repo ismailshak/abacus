@@ -30,12 +30,14 @@
     dragging?: boolean;
     /** The floating copy under the pointer while dragging. */
     ghost?: boolean;
+    /** Nested under its parent (or the parent's header): indented, and no epic tag since the parent implies it. */
+    sub?: boolean;
   }
 
-  const { bead, now, tabindex = -1, dragging = false, ghost = false }: Props = $props();
+  const { bead, now, tabindex = -1, dragging = false, ghost = false, sub = false }: Props = $props();
   const { store, config } = getApp();
 
-  const epic = $derived(config.board.showEpicTags ? epicOf(bead, store.index.byId) : null);
+  const epic = $derived(config.board.showEpicTags && !sub ? epicOf(bead, store.index.byId) : null);
   const epicName = $derived(epic ? shortTitle(epic.title) : "");
   const blocked = $derived(blockersOf(bead, store.index.byId));
   const deferred = $derived(isDeferred(bead, now));
@@ -59,6 +61,7 @@
   class:is-drag-source={dragging}
   class:is-ghost={ghost}
   class:is-deferred={deferred}
+  class:is-sub={sub}
   data-id={ghost ? undefined : bead.id}
   data-flip={ghost ? undefined : bead.id}
   data-p={bead.priority}
@@ -166,6 +169,22 @@
     border-color: var(--accent-line);
     box-shadow: var(--shadow-drag);
     opacity: 1;
+  }
+  /* A subtask: slimmer, indented, with a grey bar on the left edge and no tree lines. */
+  .card.is-sub {
+    --card-pad: 8px 10px 7px;
+    --meta-gap: 6px;
+    margin-left: 10px;
+    box-shadow:
+      var(--shadow-raised),
+      inset 2px 0 0 var(--border-strong);
+  }
+  :global(.app[data-density="compact"]) .card.is-sub {
+    --card-pad: 5px 10px;
+    --meta-gap: 4px;
+  }
+  .card.is-sub .card-title {
+    font-size: 13px;
   }
   .card-title {
     color: var(--text);

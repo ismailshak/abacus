@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { LaneView } from "../lib/board.ts";
   import Card from "./Card.svelte";
+  import GroupHeader from "./GroupHeader.svelte";
 
   interface Props {
     lv: LaneView;
@@ -11,7 +12,7 @@
     dragId: string | null;
     /** A drag is over this lane and would drop here. */
     over: boolean;
-    /** Where the drop slot goes, with the dragged card's height. */
+    /** Where the drop slot goes (an index into the lane's rows), with the dragged card's height. */
     slot: { index: number; height: number } | null;
     /** Text after the count, e.g. "last 7 days". */
     note?: string;
@@ -62,11 +63,21 @@
     {/if}
   </header>
   <div class="lane-body">
-    {#each lv.items as bead, i (bead.id)}
+    {#each lv.rows as row, i (row.kind === "card" ? row.bead.id : row.key)}
       {#if slot && slot.index === i}{@render dropSlot()}{/if}
-      <Card {bead} {now} tabindex={bead.id === activeId ? 0 : -1} dragging={bead.id === dragId} />
+      {#if row.kind === "card"}
+        <Card
+          bead={row.bead}
+          {now}
+          sub={row.sub}
+          tabindex={row.bead.id === activeId ? 0 : -1}
+          dragging={row.bead.id === dragId}
+        />
+      {:else}
+        <GroupHeader parentId={row.parentId} flipKey={row.key} />
+      {/if}
     {/each}
-    {#if slot && slot.index >= lv.items.length}{@render dropSlot()}{/if}
+    {#if slot && slot.index >= lv.rows.length}{@render dropSlot()}{/if}
     {#if lv.items.length === 0 && !slot && empty}
       <div class="lane-empty" class:is-quiet={empty.quiet}><strong>{empty.title}</strong>{empty.text}</div>
     {/if}

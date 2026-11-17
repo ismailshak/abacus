@@ -24,6 +24,7 @@
   import { measureCards, motionTokens, playFlip, reducedMotion, type Rects } from "../lib/flip.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { linkFor } from "../lib/links.ts";
+  import { nestParent, slotRowIndex } from "../lib/nesting.ts";
   import { showToast } from "../lib/toasts.svelte.ts";
   import { openBead, ui } from "../lib/ui.svelte.ts";
   import Card from "./Card.svelte";
@@ -206,7 +207,11 @@
   const dragBead = $derived(drag?.active ? (store.beads.get(drag.id) ?? null) : null);
   const dropSlot = $derived.by(() => {
     if (!drag?.active || !dragBead || drag.over === drag.from) return null;
-    return { lane: drag.over, index: dropIndex(view, dragBead, drag.over, now), height: drag.h };
+    const lv = view.lanes[drag.over];
+    if (!lv) return null;
+    const parentId = nestParent(dragBead, view.byId)?.id ?? null;
+    const index = slotRowIndex(lv.rows, dropIndex(view, dragBead, drag.over, now), parentId);
+    return { lane: drag.over, index, height: drag.h };
   });
 
   // ── Card motion (FLIP); after dropSlot, which it tracks ─────────────────
@@ -347,7 +352,9 @@
   function onClick(e: MouseEvent): void {
     if (suppressClick || !(e.target instanceof Element)) return;
     if (e.target.closest("button, a")) return;
-    const id = e.target.closest<HTMLElement>(".lanes [data-id]")?.dataset["id"];
+    // A group header opens its parent; a card opens itself.
+    const el = e.target.closest<HTMLElement>(".lanes [data-id], .lanes [data-open]");
+    const id = el?.dataset["id"] ?? el?.dataset["open"];
     if (id) openBead(id);
   }
 
