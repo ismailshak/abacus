@@ -108,7 +108,7 @@
     white-space: nowrap;
   }
   .measure[data-tone="soon"] {
-    color: var(--text-muted);
+    color: var(--warning-text);
   }
   .measure[data-tone="overdue"] {
     color: var(--danger-text);

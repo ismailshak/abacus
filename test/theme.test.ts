@@ -158,6 +158,26 @@ describe("theme schema", () => {
     expect(warnings).toEqual([]);
   });
 
+  test("warning-text reaches WCAG AA (4.5:1) on every built-in surface, light and dark", () => {
+    const lum = (hex: string) => {
+      const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const [r, g, b] = c.map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const ratio = (a: string, b: string) => {
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    for (const theme of [defaultTheme, icebergTheme] as Theme[]) {
+      const { light, dark } = resolveTokens(theme, fallback);
+      for (const values of [light, dark ?? light]) {
+        for (const surface of ["surface", "surface-raised", "surface-sunken"]) {
+          expect(ratio(values["warning-text"]!, values[surface]!)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
   test("rejects values and names that could break out of the stylesheet", () => {
     expect(ok({ ...mine, tokens: { surface: "red; } body { display: none" } })).toBe(false);
     expect(ok({ ...mine, tokens: { "a b": "red" } })).toBe(false);

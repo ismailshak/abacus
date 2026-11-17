@@ -443,7 +443,7 @@
     white-space: nowrap;
   }
   .card-due[data-tone="soon"] {
-    color: var(--text-muted);
+    color: var(--warning-text);
   }
   .card-due[data-tone="overdue"] {
     color: var(--danger-text);

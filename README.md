@@ -42,7 +42,7 @@ Token groups (every one is optional; see `themes/default.json` for the full list
 | Surfaces             | `surface`, `surface-sunken`, `surface-raised`, `surface-overlay`, `surface-side`, `surface-selected`                                                   |
 | Chrome               | `chrome-bg`, `chrome-text`, `chrome-muted`, `chrome-border`                                                                                            |
 | Text and lines       | `text`, `text-muted`, `text-subtle`, `text-on-accent`, `border`, `border-strong`, `card-hover-border`                                                  |
-| Accent and state     | `accent`, `accent-hover`, `accent-line`, `accent-subtle`, `focus`, `danger-text`, `text-on-danger`, `toast-bg`, `toast-text`, `scrim`                  |
+| Accent and state     | `accent`, `accent-hover`, `accent-line`, `accent-subtle`, `focus`, `danger-text`, `warning-text`, `text-on-danger`, `toast-bg`, `toast-text`, `scrim`  |
 | Shadows              | `shadow-raised`, `shadow-drag`, `shadow-overlay`                                                                                                       |
 | Priorities and lanes | `priority-0` to `priority-4`, `lane-backlog`, `lane-progress`, `lane-review`, `lane-done`, `lane-rule-width`                                           |
 | Epic tags            | `epic-saturation`, `epic-lightness` (the hue comes from hashing the epic name), `epic-text-dark`, `epic-text-light` (whichever contrasts more is used) |

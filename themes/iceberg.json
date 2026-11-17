@@ -21,6 +21,7 @@
     "d-purple": "#a093c7",
     "d-orange": "#e2a478",
     "d-red": "#e27878",
+    "d-amber": "#e5b567",
     "l-bg": "#e8e9ec",
     "l-bg-raised": "#eff0f4",
     "l-bg-line": "#dcdfe7",
@@ -39,7 +40,8 @@
     "l-green": "#668e3d",
     "l-purple": "#7759b4",
     "l-orange": "#c57339",
-    "l-red": "#cc517a"
+    "l-red": "#cc517a",
+    "l-amber": "#825300"
   },
   "tokens": {
     "color-scheme": "light",
@@ -66,6 +68,7 @@
     "accent-subtle": "$l-blue-subtle",
     "focus": "$l-blue",
     "danger-text": "$l-red",
+    "warning-text": "$l-amber",
     "type-feature": "$l-green",
     "type-spike": "$l-purple",
     "text-on-danger": "$l-bg",
@@ -137,6 +140,7 @@
     "accent-subtle": "$d-selected",
     "focus": "$d-blue",
     "danger-text": "$d-red",
+    "warning-text": "$d-amber",
     "type-feature": "$d-green",
     "type-spike": "$d-purple",
     "text-on-danger": "$d-bg",
