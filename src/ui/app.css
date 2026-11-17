@@ -1,6 +1,6 @@
 /* Global base styles. Colours, fonts, radii, shadows and motion come only from var(--token);
-   the tokens are set by the theme (lib/theme.ts today, /theme.css later). Component styles
-   live in each component. */
+   the tokens are set by the theme, served as /theme.css (see README, "Theming"). Component
+   styles live in each component. */
 
 *,
 *::before,
@@ -97,7 +97,7 @@ kbd {
 /* Density (config board.density). */
 .app {
   --card-gap: 6px;
-  --card-pad: 13px 12px 12px;
+  --card-pad: 15px 14px 14px;
   --title-lines: 2;
   --meta-gap: 9px;
 }

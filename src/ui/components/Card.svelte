@@ -1,7 +1,8 @@
 <!--
-  One bead on the board. Functional v1; w-ao8.5 owns the visual design (epic colours,
-  final layout). Keep it presentational: the board delegates pointer, click and focus
-  handling by `data-id`, so the card needs no event props.
+  One bead on the board: title, then a meta row of priority, blocked marker, bucket tag,
+  epic tag, other assignee and due date. Colours, fonts and radii come only from var(--token).
+  The board delegates pointer, click and focus handling by `data-id`; the one thing the card
+  handles itself is a click on the epic tag, which opens the epic.
 -->
 <script lang="ts">
   import type { Bead } from "../../shared/types.ts";
@@ -9,6 +10,8 @@
   import { blockersOf, isDeferred } from "../lib/board.ts";
   import { getApp } from "../lib/context.ts";
   import { dueInfo } from "../lib/dates.ts";
+  import { epicStyle } from "../lib/epic.svelte.ts";
+  import { openBead } from "../lib/ui.svelte.ts";
 
   interface Props {
     bead: Bead;
@@ -25,7 +28,8 @@
   const { bead, now, tabindex = -1, dragging = false, ghost = false }: Props = $props();
   const { store, config } = getApp();
 
-  const epic = $derived(epicOf(bead, store.index.byId));
+  const epic = $derived(config.board.showEpics ? epicOf(bead, store.index.byId) : null);
+  const epicName = $derived(epic ? shortTitle(epic.title) : "");
   const blocked = $derived(blockersOf(bead, store.index.byId));
   const deferred = $derived(isDeferred(bead, now));
   const done = $derived(bead.status === "closed");
@@ -62,12 +66,20 @@
         <span class="sr-only">{blockedTitle}</span>
       </span>
     {/if}
-    {#if epic}
-      <span class="epic-tag" title={epic.title}>{shortTitle(epic.title)}</span>
-    {/if}
     {#if bucket}
       <span class="bucket" title={bucket.all.join(", ")}
-        >{bucket.name}{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</span
+        ><span class="bucket-name">{bucket.name}</span>{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</span
+      >
+    {/if}
+    {#if epic}
+      <!-- Mouse affordance only: keyboard users open the epic from the bead's modal, so no extra tab stop per card. -->
+      <button
+        type="button"
+        class="epic-tag"
+        style={epicStyle(epicName)}
+        title="Open epic: {epic.title}"
+        tabindex="-1"
+        onclick={() => openBead(epic.id)}>{epicName}</button
       >
     {/if}
     {#if other}
@@ -175,23 +187,12 @@
     height: 12px;
     flex: none;
   }
-  .epic-tag {
-    flex: 0 1 auto;
-    min-width: 0;
-    height: 19px;
-    padding: 0 7px;
-    border-radius: var(--radius-tag);
-    background: var(--epic-bg, var(--surface-sunken));
-    color: var(--epic-fg, var(--text-muted));
-    font-size: 11.5px;
-    font-weight: var(--title-weight);
-    line-height: 19px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .bucket {
+    display: inline-flex;
     flex: none;
+    align-items: center;
+    min-width: 0;
+    max-width: calc(100% - 100px);
     height: 19px;
     padding: 0 6px;
     border: 1px solid var(--border-strong);
@@ -201,10 +202,39 @@
     line-height: 17px;
     white-space: nowrap;
   }
+  .bucket-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .bucket b {
+    flex: none;
     font-weight: inherit;
     color: var(--text-subtle);
     margin-left: 3px;
+  }
+  /* The epic tag gives way first: a far larger shrink factor than every sibling. */
+  .epic-tag {
+    flex: 0 1000 auto;
+    min-width: 48px;
+    height: 19px;
+    margin: 0;
+    padding: 0 7px;
+    border: 0;
+    border-radius: var(--radius-tag);
+    background: var(--epic-bg, var(--surface-sunken));
+    color: var(--epic-fg, var(--text-muted));
+    font-size: 11.5px;
+    font-weight: var(--title-weight);
+    line-height: 19px;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .epic-tag:hover {
+    filter: brightness(1.06);
   }
   .who {
     display: inline-flex;

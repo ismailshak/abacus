@@ -58,6 +58,10 @@
 </dialog>
 
 <style>
+  /* showModal() focuses the dialog itself, which would draw the global focus ring around the whole box. */
+  .help:focus-visible {
+    outline: none;
+  }
   .help {
     width: min(580px, calc(100vw - 64px));
     padding: 20px 24px 22px;
