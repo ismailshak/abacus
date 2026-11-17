@@ -107,6 +107,11 @@
     font-family: var(--font-mono);
     color: var(--text-muted);
   }
+  /* Centre the type icon on the label's text rather than its baseline. */
+  .type {
+    display: inline-flex;
+    align-items: center;
+  }
   .close {
     margin-left: auto;
     height: 24px;
