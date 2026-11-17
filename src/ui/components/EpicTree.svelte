@@ -499,9 +499,9 @@
 
   /* One column template for the header and every row, so the tree reads as a table. */
   .sheet {
-    --cols: minmax(0, 1fr) 156px 64px 72px minmax(0, 240px) 64px;
+    --cols: minmax(0, 1fr) 180px 64px 72px minmax(0, 360px) 64px;
     --indent: 18px;
-    max-width: 1240px;
+    max-width: 1560px;
     margin: 0 auto;
     padding: 0 20px 24px;
   }
