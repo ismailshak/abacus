@@ -6,6 +6,7 @@
  * stylesheet link is swapped without a flash.
  */
 import {
+  describeScheme,
   isScheme,
   nextScheme,
   parseCookies,
@@ -16,6 +17,7 @@ import {
 } from "../../shared/theme-choice.ts";
 import type { ThemesResponse } from "../../shared/types.ts";
 import { refreshEpicColors } from "./epic.svelte.ts";
+import { showToast } from "./toasts.svelte.ts";
 
 export const themeChoice = $state<{
   /** This browser's own choice; null follows the config default. */
@@ -106,6 +108,10 @@ export function setScheme(scheme: Scheme): void {
   apply();
 }
 
+/** Step to the next scheme and say which one is now in effect (System alone would not show which side it picked). */
 export function cycleScheme(): void {
-  setScheme(nextScheme(effectiveScheme()));
+  const next = nextScheme(effectiveScheme());
+  setScheme(next);
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  showToast(`Colour scheme: ${describeScheme(next, prefersDark)}`, { ms: 1600 });
 }

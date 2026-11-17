@@ -45,3 +45,9 @@ export function serializeCookie(name: string, value: string | null): string {
 export function nextScheme(current: Scheme): Scheme {
   return SCHEMES[(SCHEMES.indexOf(current) + 1) % SCHEMES.length] ?? "system";
 }
+
+/** How a scheme reads to the user; "system" says which side it resolves to, e.g. "System (dark)". */
+export function describeScheme(scheme: Scheme, prefersDark: boolean): string {
+  if (scheme === "system") return `System (${prefersDark ? "dark" : "light"})`;
+  return scheme === "dark" ? "Dark" : "Light";
+}

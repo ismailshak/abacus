@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isScheme, nextScheme, parseCookies, serializeCookie } from "../src/shared/theme-choice.ts";
+import { describeScheme, isScheme, nextScheme, parseCookies, serializeCookie } from "../src/shared/theme-choice.ts";
 
 describe("theme choice cookies", () => {
   test("parseCookies reads pairs, trims, decodes and skips malformed ones", () => {
@@ -30,5 +30,14 @@ describe("theme choice cookies", () => {
     expect(nextScheme("system")).toBe("light");
     expect(nextScheme("light")).toBe("dark");
     expect(nextScheme("dark")).toBe("system");
+  });
+});
+
+describe("describeScheme", () => {
+  test("names light and dark, and says which side system resolves to", () => {
+    expect(describeScheme("light", true)).toBe("Light");
+    expect(describeScheme("dark", false)).toBe("Dark");
+    expect(describeScheme("system", true)).toBe("System (dark)");
+    expect(describeScheme("system", false)).toBe("System (light)");
   });
 });
