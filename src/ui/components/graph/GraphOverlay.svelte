@@ -10,7 +10,7 @@
   Keys (scope "graph", lib/keys.ts): hjkl/arrows move focus spatially, Enter opens the bead
   modal, c centres on the focused bead, e goes to its epic, u goes up a scope, f fits,
   +/- zoom, 1/2 show one or two hops around a bead, x shows or hides closed beads. Mouse: scrolling (wheel or trackpad) and a pinch zoom at the pointer; a sideways scroll,
-  Shift+wheel, middle-button drag (or dragging the empty canvas) pan. With the bead modal open on top, hjkl keep moving through the graph.
+  Shift+wheel, middle-button drag (or dragging the empty canvas) pan. Hovering a node focuses it. With the bead modal open on top, hjkl keep moving through the graph.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -277,9 +277,22 @@
     animate = false;
   }
   function onpointermove(e: PointerEvent): void {
-    if (!last) return;
+    if (!last) {
+      hoverFocus(e);
+      return;
+    }
     view = { ...view, x: view.x + e.clientX - last.x, y: view.y + e.clientY - last.y };
     last = { x: e.clientX, y: e.clientY };
+  }
+  /**
+   * Hovering a node focuses it, as if the keyboard had moved there, so its links light up and hjkl
+   * carry on from it. Only a real pointer move counts (not the view sliding under a still pointer),
+   * and the view does not pan to follow.
+   */
+  function hoverFocus(e: PointerEvent): void {
+    if (e.pointerType === "touch" || (e.movementX === 0 && e.movementY === 0)) return;
+    const id = (e.target as Element | null)?.closest<HTMLElement>(".node[data-id]")?.dataset["id"];
+    if (id !== undefined && id !== graph.focus && layout?.nodes.has(id)) graph.focus = id;
   }
   function endPan(e: PointerEvent): void {
     if (!last) return;
