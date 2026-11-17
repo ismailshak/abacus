@@ -9,8 +9,8 @@
 
   Keys (scope "graph", lib/keys.ts): hjkl/arrows move focus spatially, Enter opens the bead
   modal, c centres on the focused bead, e goes to its epic, u goes up a scope, f fits,
-  +/- zoom. Mouse: wheel zooms at the pointer; middle-button drag (or dragging the empty
-  canvas) pans. With the bead modal open on top, hjkl keep moving through the graph.
+  +/- zoom. Mouse: the wheel and a pinch zoom at the pointer; a trackpad's two-finger scroll,
+  middle-button drag (or dragging the empty canvas) pan. With the bead modal open on top, hjkl keep moving through the graph.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -28,7 +28,16 @@
     type GraphModel,
     type GraphScope,
   } from "../../lib/graph/model.ts";
-  import { fitView, moveFocus, reveal, zoomAt, type Dir, type View } from "../../lib/graph/nav.ts";
+  import {
+    fitView,
+    moveFocus,
+    reveal,
+    wheelIntent,
+    zoomAt,
+    type Dir,
+    type View,
+    type WheelIntent,
+  } from "../../lib/graph/nav.ts";
   import { registerCommands } from "../../lib/keyboard.ts";
   import { readPref, writePref } from "../../lib/prefs.ts";
   import { tooltip } from "../../lib/tooltip.svelte.ts";
@@ -206,17 +215,30 @@
     };
   });
 
-  // Wheel zoom needs a non-passive listener to stop the page from scrolling.
+  // The wheel needs a non-passive listener to stop the page from scrolling. A mouse wheel
+  // or a pinch zooms at the pointer; a trackpad's two-finger scroll pans (nav.ts wheelIntent).
   $effect(() => {
     const el = canvas;
     if (!el) return;
+    let last: { intent: WheelIntent; at: number } | null = null;
     const onwheel = (e: WheelEvent) => {
       e.preventDefault();
       const box = el.getBoundingClientRect();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.height : 1;
+      const legacy = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY;
+      const intent = wheelIntent(
+        { deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey, wheelDeltaY: legacy },
+        last,
+        e.timeStamp,
+      );
+      last = { intent, at: e.timeStamp };
+      animate = false;
+      if (intent === "pan") {
+        view = { ...view, x: view.x - e.deltaX * unit, y: view.y - e.deltaY * unit };
+        return;
+      }
       // Pinch (ctrlKey) sends small deltas; scale it up to feel the same.
       const factor = Math.exp(-e.deltaY * unit * (e.ctrlKey ? 0.01 : 0.0015));
-      animate = false;
       view = zoomAt(view, factor, e.clientX - box.left, e.clientY - box.top);
     };
     el.addEventListener("wheel", onwheel, { passive: false });

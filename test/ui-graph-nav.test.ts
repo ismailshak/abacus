@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import type { Rect } from "../src/ui/lib/graph/layout.ts";
-import { fitView, MAX_ZOOM, MIN_ZOOM, moveFocus, reveal, zoomAt } from "../src/ui/lib/graph/nav.ts";
+import {
+  fitView,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  moveFocus,
+  reveal,
+  WHEEL_GESTURE_MS,
+  wheelIntent,
+  zoomAt,
+  type WheelSample,
+} from "../src/ui/lib/graph/nav.ts";
 
 const r = (x: number, y: number, w = 100, h = 40): Rect => ({ x, y, w, h });
 
@@ -86,5 +96,32 @@ describe("view transforms", () => {
   test("reveal centres a node too big to fit", () => {
     const v = reveal({ x: 0, y: 0, k: 2 }, r(0, 0, 600, 40), 1000, 800, 48);
     expect(v.x).toBe(500 - 600);
+  });
+});
+
+describe("wheelIntent", () => {
+  const w = (o: Partial<WheelSample>): WheelSample => ({ deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, ...o });
+
+  test("a mouse wheel zooms: line deltas, or 120-step legacy deltas", () => {
+    expect(wheelIntent(w({ deltaY: 3, deltaMode: 1 }), null, 0)).toBe("zoom");
+    expect(wheelIntent(w({ deltaY: 100, wheelDeltaY: -120 }), null, 0)).toBe("zoom");
+    expect(wheelIntent(w({ deltaY: 4, wheelDeltaY: -240 }), null, 0)).toBe("zoom");
+  });
+
+  test("a pinch (ctrlKey) zooms, even inside a pan gesture", () => {
+    expect(wheelIntent(w({ deltaY: 2.5, ctrlKey: true }), { intent: "pan", at: 0 }, 10)).toBe("zoom");
+  });
+
+  test("a two-finger scroll pans: sideways movement, or small uneven deltas", () => {
+    expect(wheelIntent(w({ deltaX: 3, deltaY: 1 }), null, 0)).toBe("pan");
+    expect(wheelIntent(w({ deltaY: 7, wheelDeltaY: -21 }), null, 0)).toBe("pan");
+    expect(wheelIntent(w({ deltaY: 2.5 }), null, 0)).toBe("pan");
+    expect(wheelIntent(w({ deltaY: 100 }), null, 0)).toBe("zoom");
+  });
+
+  test("events within one gesture keep its intent; a pause starts a new one", () => {
+    const notch = w({ deltaY: 40, wheelDeltaY: -120 });
+    expect(wheelIntent(notch, { intent: "pan", at: 0 }, WHEEL_GESTURE_MS - 1)).toBe("pan");
+    expect(wheelIntent(notch, { intent: "pan", at: 0 }, WHEEL_GESTURE_MS)).toBe("zoom");
   });
 });

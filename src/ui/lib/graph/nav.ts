@@ -78,3 +78,42 @@ export function reveal(v: View, r: Rect, vw: number, vh: number, margin = 48): V
   };
   return { k: v.k, x: axis(r.x, r.w, v.x, vw), y: axis(r.y, r.h, v.y, vh) };
 }
+
+export type WheelIntent = "zoom" | "pan";
+
+/** The parts of a WheelEvent wheelIntent reads. `wheelDeltaY` is the legacy field Chromium and WebKit still send. */
+export interface WheelSample {
+  deltaX: number;
+  deltaY: number;
+  deltaMode: number;
+  ctrlKey: boolean;
+  wheelDeltaY?: number;
+}
+
+/** Events closer together than this belong to one gesture and keep its intent. */
+export const WHEEL_GESTURE_MS = 200;
+
+/**
+ * Whether a wheel event zooms or pans: a mouse wheel and a pinch (which browsers
+ * send as a wheel with ctrlKey) zoom; a trackpad's two-finger scroll pans. There
+ * is no direct "this is a trackpad" signal, so, in order:
+ *   - ctrlKey: a pinch (or Ctrl+wheel), zoom;
+ *   - within a gesture (`last` under WHEEL_GESTURE_MS ago): keep its intent, so one
+ *     odd event in a two-finger scroll does not flip it to a zoom;
+ *   - line or page deltas: a notched wheel, zoom;
+ *   - any sideways movement: a trackpad (or Shift+wheel), pan;
+ *   - with `wheelDeltaY`: a wheel notch is a multiple of 120, anything else pans;
+ *   - otherwise (Firefox in pixel mode): whole, large steps zoom, small ones pan.
+ */
+export function wheelIntent(
+  e: WheelSample,
+  last: { intent: WheelIntent; at: number } | null,
+  now: number,
+): WheelIntent {
+  if (e.ctrlKey) return "zoom";
+  if (last && now - last.at < WHEEL_GESTURE_MS) return last.intent;
+  if (e.deltaMode !== 0) return "zoom";
+  if (e.deltaX !== 0) return "pan";
+  if (e.wheelDeltaY) return e.wheelDeltaY % 120 === 0 ? "zoom" : "pan";
+  return Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50 ? "zoom" : "pan";
+}
