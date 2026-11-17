@@ -52,6 +52,15 @@
 
   const showClosed = $derived(treeClosed.shown);
   const view = $derived(buildEpicTree(store.index, config, { now, showClosed, folds: treeFoldState.overrides }));
+  /** The visible rows cut into bands, one per bucket, so each bucket can be drawn as a card. */
+  const bands = $derived.by(() => {
+    const out: TreeRow[][] = [];
+    for (const row of view.visible) {
+      if (row.kind === "bucket" || out.length === 0) out.push([row]);
+      else out[out.length - 1]!.push(row);
+    }
+    return out;
+  });
   const epicCount = $derived(view.rows.reduce((n, r) => n + (r.kind === "epic" ? 1 : 0), 0));
 
   /** Each segment takes the colour of the board lane that holds its status. */
@@ -424,45 +433,49 @@
 
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <div class="rows" role="tree" aria-label="Epics by bucket" tabindex="-1" {onclick} {onfocusin}>
-        {#each view.visible as row (row.key)}
-          <div
-            class="row"
-            data-kind={row.kind}
-            data-id={row.key}
-            class:is-closed={row.kind === "epic" && row.bead.status === "closed"}
-            role="treeitem"
-            aria-level={row.depth + 1}
-            aria-expanded={row.foldable ? !row.folded : undefined}
-            aria-selected={row.key === focusKey}
-            aria-label={ariaLabel(row)}
-            tabindex={row.key === focusKey ? 0 : -1}
-            style:--depth={row.depth}
-            use:tooltip={{ text: rowTip(row), placement: "top" }}
-          >
-            {#if row.kind === "bucket"}
-              <span class="name">
-                {@render chevron(row)}
-                <span class="bucket-name">{row.name}</span>
-                {#if row.epics > 0}
-                  <span class="bucket-count">{row.epics} {row.epics === 1 ? "epic" : "epics"}</span>
+        {#each bands as band (band[0]!.key)}
+          <div class="band" role="none">
+            {#each band as row (row.key)}
+              <div
+                class="row"
+                data-kind={row.kind}
+                data-id={row.key}
+                class:is-closed={row.kind === "epic" && row.bead.status === "closed"}
+                role="treeitem"
+                aria-level={row.depth + 1}
+                aria-expanded={row.foldable ? !row.folded : undefined}
+                aria-selected={row.key === focusKey}
+                aria-label={ariaLabel(row)}
+                tabindex={row.key === focusKey ? 0 : -1}
+                style:--depth={row.depth}
+                use:tooltip={{ text: rowTip(row), placement: "top" }}
+              >
+                {#if row.kind === "bucket"}
+                  <span class="name">
+                    {@render chevron(row)}
+                    <span class="bucket-name">{row.name}</span>
+                    {#if row.epics > 0}
+                      <span class="bucket-count">{row.epics} {row.epics === 1 ? "epic" : "epics"}</span>
+                    {/if}
+                  </span>
+                {:else if row.kind === "epic"}
+                  <span class="name">
+                    {@render chevron(row)}
+                    <span class="swatch" style={epicStyle(shortTitle(row.bead.title))}></span>
+                    <span class="title">{shortTitle(row.bead.title)}</span>
+                    <span class="id">{row.bead.id}</span>
+                  </span>
+                  {@render measures(row)}
+                {:else}
+                  <span class="name">
+                    {@render chevron(row)}
+                    <span class="swatch is-none"></span>
+                    <span class="title loose">No epic</span>
+                  </span>
+                  {@render measures(row)}
                 {/if}
-              </span>
-            {:else if row.kind === "epic"}
-              <span class="name">
-                {@render chevron(row)}
-                <span class="swatch" style={epicStyle(shortTitle(row.bead.title))}></span>
-                <span class="title">{shortTitle(row.bead.title)}</span>
-                <span class="id">{row.bead.id}</span>
-              </span>
-              {@render measures(row)}
-            {:else}
-              <span class="name">
-                {@render chevron(row)}
-                <span class="swatch is-none"></span>
-                <span class="title loose">No epic</span>
-              </span>
-              {@render measures(row)}
-            {/if}
+              </div>
+            {/each}
           </div>
         {/each}
         {#if view.rows.length === 0}
@@ -570,7 +583,7 @@
     height: 30px;
     margin-top: 6px;
     padding: 0 10px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--border-strong);
     color: var(--text-subtle);
   }
   .num {
@@ -580,14 +593,26 @@
   .rows {
     display: flex;
     flex-direction: column;
-    padding-top: 4px;
+    gap: 10px;
+    padding-top: 10px;
+  }
+  /* A bucket is a card: sunken header, hairline between its rows. */
+  .band {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .row + .row {
+    border-top: 1px solid var(--border);
+  }
+  .row[data-kind="bucket"] + .row {
+    border-top-color: var(--border);
   }
   .row {
     position: relative;
     min-width: 0;
     height: 30px;
     padding: 0 10px;
-    border-radius: var(--radius-control);
     color: var(--text);
     font-size: 13px;
     cursor: pointer;
@@ -611,11 +636,11 @@
   .row[data-kind="bucket"] {
     display: flex;
     align-items: center;
-    height: 34px;
-    margin-top: 10px;
+    height: 32px;
+    background: var(--surface-sunken);
   }
-  .row[data-kind="bucket"]:first-child {
-    margin-top: 0;
+  .row[data-kind="bucket"]:hover {
+    background: var(--surface-raised);
   }
   .bucket-name {
     font-weight: var(--strong-weight);
