@@ -35,6 +35,17 @@
       >
     {/if}
     <button type="button" class="x" aria-label="Dismiss" onclick={() => dismissToast(t.id)}>×</button>
+    {#if t.drainMs}
+      <!-- Decorative: the message already counts down in text. Keyed so each toast restarts it. -->
+      {#key t.id}
+        <span
+          class="drain"
+          aria-hidden="true"
+          style:--drain-ms="{t.drainMs}ms"
+          style:--drain-steps={Math.ceil(t.drainMs / 1000)}
+        ></span>
+      {/key}
+    {/if}
   {/if}
 </div>
 
@@ -46,6 +57,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    overflow: hidden;
     max-width: min(560px, calc(100vw - 32px));
     padding: 9px 10px 9px 14px;
     border: 0;
@@ -84,6 +96,26 @@
     color: var(--toast-text);
     cursor: pointer;
     font-weight: var(--strong-weight);
+  }
+  .drain {
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 3px;
+    background: var(--toast-text);
+    opacity: 0.45;
+    transform-origin: left;
+    animation: drain var(--drain-ms) linear forwards;
+  }
+  @keyframes drain {
+    to {
+      transform: scaleX(0);
+    }
+  }
+  /* No continuous motion: the bar shrinks in one-second steps, matching the text countdown. */
+  @media (prefers-reduced-motion: reduce) {
+    .drain {
+      animation: drain var(--drain-ms) steps(var(--drain-steps)) forwards;
+    }
   }
   .x {
     padding: 0 6px;

@@ -37,6 +37,7 @@ export function startDelete(store: BoardStore, id: string): void {
   const toastId = showToast(text(Math.ceil(UNDO_MS / 1000)), {
     action: { label: "Undo (z)", run: () => void undoDelete() },
     ms: UNDO_MS + 2000,
+    drainMs: UNDO_MS,
   });
   const undoWindow = new UndoWindow(UNDO_MS, {
     onTick: (s) => updateToast(toastId, text(s)),

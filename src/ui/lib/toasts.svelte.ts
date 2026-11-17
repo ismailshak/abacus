@@ -13,6 +13,8 @@ export interface Toast {
   message: string;
   tone: "info" | "error";
   action?: ToastAction;
+  /** Length of the countdown the toast's drain bar shows, in ms; the bar is omitted when unset. */
+  drainMs?: number;
 }
 
 let seq = 0;
@@ -22,7 +24,7 @@ export const toasts = $state<{ current: Toast | null }>({ current: null });
 
 export function showToast(
   message: string,
-  opts: { tone?: Toast["tone"]; action?: ToastAction; ms?: number } = {},
+  opts: { tone?: Toast["tone"]; action?: ToastAction; ms?: number; drainMs?: number } = {},
 ): number {
   clearTimeout(timer);
   const toast: Toast = {
@@ -30,6 +32,7 @@ export function showToast(
     message,
     tone: opts.tone ?? "info",
     ...(opts.action ? { action: opts.action } : {}),
+    ...(opts.drainMs ? { drainMs: opts.drainMs } : {}),
   };
   toasts.current = toast;
   const ms = opts.ms ?? (opts.action || toast.tone === "error" ? 6000 : 2600);
