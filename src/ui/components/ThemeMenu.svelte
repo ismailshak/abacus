@@ -147,7 +147,7 @@
     aria-label="Theme"
     aria-haspopup="listbox"
     aria-expanded={open}
-    use:tooltip={{ text: "Theme (t)", placement: "bottom" }}
+    use:tooltip={{ text: "Theme", placement: "bottom", command: "theme.menu" }}
     onclick={() => (themeChoice.menuOpen = !open)}
   >
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">

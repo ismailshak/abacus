@@ -235,7 +235,7 @@
     class:is-active={filters.linked}
     type="button"
     aria-pressed={filters.linked}
-    use:tooltip={"Only beads with an external link"}
+    use:tooltip={{ text: "Only beads with an external link", command: "filter.linked" }}
     onclick={() => (filters.linked = !filters.linked)}
   >
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">

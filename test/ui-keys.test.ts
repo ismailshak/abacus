@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { BINDINGS, helpGroups, KeySequencer, normalizeKey, type Binding } from "../src/ui/lib/keys.ts";
+import {
+  BINDINGS,
+  helpGroups,
+  keyCaps,
+  KeySequencer,
+  normalizeKey,
+  shortcutHint,
+  type Binding,
+} from "../src/ui/lib/keys.ts";
 
 const key = (
   k: string,
@@ -204,5 +212,28 @@ describe("bead modal scrolling", () => {
     const rows = helpGroups().find(([g]) => g === "Bead modal")?.[1] ?? [];
     expect(rows.find((r) => r.label === "Scroll down")?.seqs).toEqual(["ArrowDown"]);
     expect(rows.find((r) => r.label === "Scroll up a page")?.seqs).toEqual(["PageUp"]);
+  });
+});
+
+describe("keyCaps", () => {
+  test("splits sequences and names modifiers and arrows", () => {
+    expect(keyCaps("g x")).toEqual(["g", "x"]);
+    expect(keyCaps("S-ArrowLeft")).toEqual(["Shift", "←"]);
+    expect(keyCaps("C-d")).toEqual(["Ctrl", "d"]);
+    expect(keyCaps("M-z")).toEqual(["⌘", "z"]);
+  });
+});
+
+describe("shortcutHint", () => {
+  test("is the first key bound to the command, as a tooltip shows it", () => {
+    expect(shortcutHint("theme.menu")).toBe("t");
+    expect(shortcutHint("help.toggle")).toBe("?");
+    expect(shortcutHint("fold.toggle")).toBe("z a");
+    expect(shortcutHint("filter.linked")).toBe("f x");
+    expect(shortcutHint("card.edit")).toBe("e");
+  });
+
+  test("is null for a command with no key", () => {
+    expect(shortcutHint("no.such.command")).toBeNull();
   });
 });

@@ -108,7 +108,10 @@
         data-fold={fold.group}
         aria-expanded={!fold.folded}
         aria-label="{fold.folded ? 'Show' : 'Hide'} {fold.count} subtask{fold.count === 1 ? '' : 's'}"
-        use:tooltip={`${fold.folded ? `Show ${fold.count} subtask${fold.count === 1 ? "" : "s"}` : "Hide subtasks"} (z a)`}
+        use:tooltip={{
+          text: fold.folded ? `Show ${fold.count} subtask${fold.count === 1 ? "" : "s"}` : "Hide subtasks",
+          command: "fold.toggle",
+        }}
         onpointerdown={(e) => e.stopPropagation()}
         ><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"
           ><path d="M4 6l4 4 4-4" /></svg

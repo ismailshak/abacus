@@ -104,7 +104,7 @@
     class="icon-btn help"
     type="button"
     aria-label="Keyboard shortcuts"
-    use:tooltip={{ text: "Keyboard shortcuts (?)", placement: "bottom" }}
+    use:tooltip={{ text: "Keyboard shortcuts", placement: "bottom", command: "help.toggle" }}
     onclick={() => (ui.helpOpen = true)}
   >
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">

@@ -181,7 +181,11 @@
       {@render editor()}
     {:else if value !== ""}
       <!-- svelte-ignore a11y_no_static_element_interactions (the Edit button and `e` are the keyboard routes) -->
-      <div class="prose" ondblclick={() => void start()} use:tooltip={"Double-click to edit"}>
+      <div
+        class="prose"
+        ondblclick={() => void start()}
+        use:tooltip={{ text: "Double-click to edit", command: field === "description" ? "card.edit" : undefined }}
+      >
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
         {@html html}
       </div>

@@ -5,13 +5,27 @@
  *
  *   <button use:tooltip={{ text: "Copy", placement: "bottom" }}>   // placement defaults to "top"
  *   <span use:tooltip={maybeText}>                                   // a string, or null/undefined for none
+ *   <button use:tooltip={{ text: "Theme", command: "theme.menu" }}> // shows "Theme (t)"
+ *
+ * Give `command` whenever the element does what a key in lib/keys.ts does: the tooltip then names
+ * that key, read from the keymap, so it stays right when a binding changes.
  *
  * Screen readers: the action gives the element an aria-label when it has no text of its own, else an
  * aria-description, unless the element already sets that attribute itself.
  */
+import { shortcutHint } from "./keys.ts";
 import { TooltipController, type Placement, type Shown, type TipSpec } from "./tooltip-core.ts";
 
-export type TooltipParam = string | null | undefined | { text: string | null | undefined; placement?: Placement };
+export type TooltipParam =
+  | string
+  | null
+  | undefined
+  | {
+      text: string | null | undefined;
+      placement?: Placement;
+      /** A keys.ts command this element also runs; its first key is added to the text, e.g. "Theme (t)". */
+      command?: string;
+    };
 
 /** What the layer draws. A fresh object per show, so the layer repositions even for the same target. */
 export const tip = $state<{ current: { id: number; anchor: HTMLElement; spec: TipSpec } | null }>({ current: null });
@@ -29,9 +43,11 @@ const controller = new TooltipController<HTMLElement>((s: Shown<HTMLElement> | n
 
 function specOf(el: HTMLElement): TipSpec | null {
   const p = params.get(el);
-  const text = typeof p === "object" && p !== null ? p.text : p;
+  const o = typeof p === "object" && p !== null ? p : null;
+  const text = typeof p === "string" ? p : o?.text;
   if (!text) return null;
-  return { text, placement: (typeof p === "object" && p !== null ? p.placement : undefined) ?? "top" };
+  const hint = o?.command ? shortcutHint(o.command) : null;
+  return { text: hint ? `${text} (${hint})` : text, placement: o?.placement ?? "top" };
 }
 
 let windowReady = false;

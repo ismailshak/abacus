@@ -134,6 +134,44 @@ export function sequencesFor(command: string, bindings: readonly Binding[] = BIN
   return bindings.filter((b) => b.command === command).map((b) => b.seq);
 }
 
+const KEY_NAMES: Record<string, string> = {
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  Enter: "↵",
+  Space: "Space",
+  Escape: "Esc",
+};
+
+const MODIFIER_NAMES: [string, string][] = [
+  ["C-", "Ctrl"],
+  ["A-", "Alt"],
+  ["M-", "⌘"],
+  ["S-", "Shift"],
+];
+
+/** How a sequence is shown to people, one entry per key cap: "S-ArrowLeft" -> ["Shift", "←"]; "g x" -> ["g", "x"]. */
+export function keyCaps(seq: string): string[] {
+  return seq.split(" ").flatMap((k) => {
+    const mods: string[] = [];
+    let base = k;
+    for (const [prefix, name] of MODIFIER_NAMES) {
+      if (base.length > 2 && base.startsWith(prefix)) {
+        mods.push(name);
+        base = base.slice(2);
+      }
+    }
+    return [...mods, KEY_NAMES[base] ?? base];
+  });
+}
+
+/** The first key bound to a command, as a tooltip shows it ("z a", "?", "Shift ←"), or null when it has none. */
+export function shortcutHint(command: string, bindings: readonly Binding[] = BINDINGS): string | null {
+  const seq = sequencesFor(command, bindings)[0];
+  return seq === undefined ? null : keyCaps(seq).join(" ");
+}
+
 export interface HelpRow {
   label: string;
   /** Sequences bound to the command; for a range (priority) the first and last key. */

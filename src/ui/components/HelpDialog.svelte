@@ -1,6 +1,6 @@
 <!-- Keyboard shortcuts, generated from the keymap in lib/keys.ts. -->
 <script lang="ts">
-  import { helpGroups } from "../lib/keys.ts";
+  import { helpGroups, keyCaps } from "../lib/keys.ts";
   import { ui } from "../lib/ui.svelte.ts";
 
   let dialog = $state<HTMLDialogElement>();
@@ -10,38 +10,6 @@
     if (ui.helpOpen && !dialog.open) dialog.showModal();
     else if (!ui.helpOpen && dialog.open) dialog.close();
   });
-
-  const NAMES: Record<string, string> = {
-    ArrowUp: "↑",
-    ArrowDown: "↓",
-    ArrowLeft: "←",
-    ArrowRight: "→",
-    Enter: "↵",
-    Space: "Space",
-    Escape: "Esc",
-  };
-
-  const MODS: [string, string][] = [
-    ["C-", "Ctrl"],
-    ["A-", "Alt"],
-    ["M-", "⌘"],
-    ["S-", "Shift"],
-  ];
-
-  /** "S-ArrowLeft" -> ["Shift", "←"]; "g x" -> ["g", "x"]. */
-  function keyCaps(seq: string): string[] {
-    return seq.split(" ").flatMap((k) => {
-      const mods: string[] = [];
-      let base = k;
-      for (const [prefix, name] of MODS) {
-        if (base.length > 2 && base.startsWith(prefix)) {
-          mods.push(name);
-          base = base.slice(2);
-        }
-      }
-      return [...mods, NAMES[base] ?? base];
-    });
-  }
 
   const groups = helpGroups();
 </script>
