@@ -67,18 +67,23 @@
       "from": "id",
       "match": "^jira-([a-z]+)(\\d+)$",
       "url": "https://jira.example.com/browse/{1:upper}-{2}",
-      "label": "{1:upper}-{2}",
-      "reminders": {
-        "progress": { "status": "Doing" },
-        "review": { "status": "In review", "text": "{label} ({id}) is in review: set it to {status} in the tracker." },
-        "done": { "status": "Done" }
-      }
+      "label": "{1:upper}-{2}"
     },
     {
       "from": "external_ref",
       "match": "^(https?://\\S+)$",
       "url": "{1}",
       "label": "Link"
+    }
+  ],
+  "hooks": [
+    {
+      "name": "Sync tracker",
+      "event": "status-change",
+      "match": "^trk-([a-z]+)(\\d+)$",
+      "toLane": ["progress", "review", "done"],
+      "command": ["~/bin/sync-tracker", "{1:upper}-{2}", "{laneName}"],
+      "timeoutMs": 30000
     }
   ]
 }

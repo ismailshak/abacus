@@ -82,23 +82,58 @@
             "type": "string",
             "description": "URL template; {1}, {2} are capture groups, {1:upper} upper-cases."
           },
-          "label": { "type": "string" },
-          "reminders": {
-            "type": "object",
-            "description": "Keyed by lane key (board.lanes[].key). When a matching bead moves into that lane, remind to move the external item to `status`.",
-            "additionalProperties": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["status"],
-              "properties": {
-                "status": { "type": "string", "minLength": 1, "description": "Status name in the external tracker." },
-                "text": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Message template. Placeholders: {label} {key} {status} {lane} {id}, and {0}..{9} regex groups ({1:upper}, {1:lower})."
-                }
-              }
-            }
+          "label": { "type": "string" }
+        }
+      }
+    },
+    "hooks": {
+      "type": "array",
+      "description": "Local commands run when a bead's status changes through abacus (not for changes made elsewhere, e.g. bd on the CLI). See the README.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["event", "command"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "description": "Shown in toasts. Defaults to hooks[<index>]." },
+          "event": { "enum": ["status-change"], "description": "What triggers the hook." },
+          "from": {
+            "enum": ["id", "external_ref"],
+            "description": "Which bead field `match` tests. Defaults to id."
+          },
+          "match": {
+            "type": "string",
+            "description": "Regular expression tested against the field; a bead that does not match skips the hook. Omit to run for every bead. Capture groups are {0}..{9} in `command`."
+          },
+          "fromLane": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "description": "Lane keys (board.lanes[].key); the bead's old lane must be one of them."
+          },
+          "toLane": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "description": "Lane keys (board.lanes[].key); the bead's new lane must be one of them."
+          },
+          "fromStatus": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "description": "bd statuses; the old status must be one of them."
+          },
+          "toStatus": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "description": "bd statuses; the new status must be one of them."
+          },
+          "command": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" },
+            "description": "Program and arguments, run without a shell. A leading ~ in the first element is expanded. Placeholders: {id} {title} {status} {fromStatus} {lane} {fromLane} {laneName} {fromLaneName} and {0}..{9} regex groups ({1:upper}, {1:lower})."
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Kill the command after this many milliseconds. Defaults to 30000."
           }
         }
       }

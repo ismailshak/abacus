@@ -6,49 +6,25 @@
  *
  * Shared by the board (gx) and the detail modal.
  */
+import { fillTemplate, matchBead } from "../../shared/template.ts";
 import type { Bead, LinkRule } from "../../shared/types.ts";
 
 export interface ResolvedLink {
   url: string;
   label: string;
-  /** The rule that produced it (lets callers carry extra per-rule settings). */
+  /** The rule that produced it. */
   rule: LinkRule;
-  /** The rule's regex match (index 0 is the whole match), for templates that reuse its groups. */
+  /** The rule's regex match (index 0 is the whole match). */
   groups: readonly (string | undefined)[];
-}
-
-const compiled = new Map<string, RegExp | null>();
-
-function regexFor(source: string): RegExp | null {
-  let re = compiled.get(source);
-  if (re === undefined) {
-    try {
-      re = new RegExp(source);
-    } catch {
-      re = null;
-    }
-    compiled.set(source, re);
-  }
-  return re;
-}
-
-/** Fill a template from a regex match. Unknown groups become "". */
-export function fillTemplate(template: string, match: readonly (string | undefined)[]): string {
-  return template.replace(/\{(\d)(?::(upper|lower))?\}/g, (_, i: string, f: string | undefined) => {
-    const v = match[Number(i)] ?? "";
-    return f === "upper" ? v.toUpperCase() : f === "lower" ? v.toLowerCase() : v;
-  });
 }
 
 /** The link one rule produces for a bead, or null when the rule does not match. Invalid regexes never match. */
 export function matchRule(bead: Pick<Bead, "id" | "external_ref">, rule: LinkRule): ResolvedLink | null {
-  const source = rule.from === "id" ? bead.id : bead.external_ref;
-  if (!source) return null;
-  const m = regexFor(rule.match)?.exec(source);
+  const m = matchBead(bead, rule.from, rule.match);
   if (!m) return null;
   const url = fillTemplate(rule.url, m);
   if (!url) return null;
-  return { url, label: fillTemplate(rule.label ?? "{0}", m), rule, groups: [...m] };
+  return { url, label: fillTemplate(rule.label ?? "{0}", m), rule, groups: m };
 }
 
 /** Every link the rules produce for a bead, in rule order, without duplicate URLs. Invalid regexes are skipped. */

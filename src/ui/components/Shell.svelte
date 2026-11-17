@@ -8,7 +8,7 @@
   import BeadModal from "./BeadModal.svelte";
   import Board from "./Board.svelte";
   import HelpDialog from "./HelpDialog.svelte";
-  import Reminders from "./Reminders.svelte";
+  import HookToasts from "./HookToasts.svelte";
   import Toasts from "./Toasts.svelte";
   import TopBar from "./TopBar.svelte";
 
@@ -41,7 +41,7 @@
 </div>
 <BeadModal />
 <HelpDialog />
-<Reminders />
+<HookToasts />
 <Toasts />
 
 <style>

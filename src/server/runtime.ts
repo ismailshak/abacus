@@ -2,8 +2,10 @@ import type { UpgradeWebSocket } from "hono/ws";
 
 /** Result of a child program that has exited. */
 export interface SpawnResult {
-  /** Exit code; non-zero (or -1 when killed by the timeout) means failure. */
+  /** Exit code; non-zero (or -1 when killed, e.g. by the timeout) means failure. */
   code: number;
+  /** True when the process was killed because it ran past `timeoutMs`. */
+  timedOut?: boolean;
   stdout: string;
   stderr: string;
 }
@@ -14,6 +16,8 @@ export interface SpawnOptions {
   env?: Record<string, string>;
   /** Kill the process after this many milliseconds. */
   timeoutMs?: number;
+  /** Text written to the program's stdin, which is then closed. Absent: stdin is closed at once. */
+  stdin?: string;
 }
 
 /**
@@ -33,7 +37,7 @@ export interface Runtime {
   /** Serve an embedded/built UI asset for a URL pathname (e.g. "/assets/x.js"), or null if there is none. */
   staticAsset(pathname: string): Promise<Response | null>;
   /**
-   * Run a program with an argument array (no shell), stdin closed, and collect its output.
+   * Run a program with an argument array (no shell), stdin closed (or fed `stdin`), and collect its output.
    * Rejects only when the program cannot be started (e.g. not on PATH).
    */
   spawn(cmd: string[], opts: SpawnOptions): Promise<SpawnResult>;

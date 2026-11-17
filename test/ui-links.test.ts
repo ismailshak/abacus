@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { LinkRule } from "../src/shared/types.ts";
-import { fillTemplate, linkFor, linksFor } from "../src/ui/lib/links.ts";
+import { fillTemplate } from "../src/shared/template.ts";
+import { linkFor, linksFor } from "../src/ui/lib/links.ts";
 
 const RULES: LinkRule[] = [
   {

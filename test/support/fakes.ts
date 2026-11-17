@@ -1,6 +1,6 @@
 import type { UpgradeWebSocket } from "hono/ws";
 import type { BeadsBackend, WriteResult } from "../../src/server/beads/backend.ts";
-import type { Runtime } from "../../src/server/runtime.ts";
+import type { Runtime, SpawnOptions, SpawnResult } from "../../src/server/runtime.ts";
 import type { Bead, Mutation, StatusDef } from "../../src/shared/types.ts";
 
 /** A Runtime whose spawn/watch fail loudly unless overridden. */
@@ -141,3 +141,24 @@ export class FakeBackend implements BeadsBackend {
     return { patches: [patch], deleted: [] };
   }
 }
+
+export interface SpawnCall {
+  cmd: string[];
+  opts: SpawnOptions;
+}
+
+/**
+ * A Runtime.spawn that records each call and answers from `reply` (default: exit 0).
+ * `reply` may be async to simulate a slow program, or throw to simulate a program that cannot start.
+ */
+export function recordingSpawn(reply: (call: SpawnCall) => SpawnResult | Promise<SpawnResult> = () => OK) {
+  const calls: SpawnCall[] = [];
+  const spawn: Runtime["spawn"] = async (cmd, opts) => {
+    const call = { cmd, opts };
+    calls.push(call);
+    return reply(call);
+  };
+  return { calls, spawn };
+}
+
+export const OK: SpawnResult = { code: 0, stdout: "", stderr: "" };

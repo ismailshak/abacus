@@ -49,6 +49,13 @@ export interface StoreOptions {
   retryMs?: number;
   retryMaxMs?: number;
   log?: (message: string) => void;
+  /**
+   * Called once per mutation after bd confirmed the write (never for an optimistic apply, a rollback or a refresh).
+   * `before` is the bead as the view had it when the mutation was accepted, `after` as bd now has it; either is
+   * undefined when the bead did not exist then (or no longer does). Runs synchronously and must not throw or
+   * block: a throw is logged and ignored. Hooks hang off this (src/server/hooks.ts).
+   */
+  onConfirmed?: (mutation: Mutation, before: Bead | undefined, after: Bead | undefined) => void;
 }
 
 export type Listener = (event: ServerEvent) => void;
@@ -186,6 +193,11 @@ export class BeadStore {
     return { type: "snapshot", version: this.version, beads: [...this.view.values()], statuses: this.statuses };
   }
 
+  /** Send an event to every subscriber (used by hooks to report their runs). */
+  broadcast(event: ServerEvent): void {
+    this.emit(event);
+  }
+
   private emit(event: ServerEvent): void {
     for (const listener of this.listeners) {
       try {
@@ -269,6 +281,14 @@ export class BeadStore {
     }
   }
 
+  private notifyConfirmed(m: Mutation, before: Bead | undefined, after: Bead | undefined): void {
+    try {
+      this.opts.onConfirmed?.(m, before, after);
+    } catch (e) {
+      this.opts.log?.(`abacus: onConfirmed failed: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+
   /**
    * Validate, apply optimistically, and write through the backend. Resolves
    * when the write has finished (or the mutation was rejected up front).
@@ -294,6 +314,7 @@ export class BeadStore {
         this.applyResult(mutation, result);
         this.publish({ kind: "confirmed", mutationId });
         this.emit({ type: "settled", mutationId, ok: true });
+        this.notifyConfirmed(mutation, before.get(mutation.id), this.confirmed.get(mutation.id));
         // Deletes rewrite references in other beads' text; pick those up.
         if (mutation.op === "delete") this.requestReload();
         return { ok: true, mutationId };

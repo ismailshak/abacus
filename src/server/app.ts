@@ -7,10 +7,12 @@ import type {
   BeadsResponse,
   ConfigResponse,
   HealthResponse,
+  HookRetryResponse,
   StatusesResponse,
 } from "../shared/types.ts";
 import type { BeadStore } from "./beads/store.ts";
 import type { Loaded } from "./config.ts";
+import type { HookRunner } from "./hooks.ts";
 import type { Runtime } from "./runtime.ts";
 import { FONT_PREFIX } from "./theme.ts";
 
@@ -18,6 +20,8 @@ export interface AppDeps {
   runtime: Runtime;
   loaded: Pick<Loaded, "config" | "themeBundle">;
   store: BeadStore;
+  /** Absent: no hooks are configured to retry. */
+  hooks?: HookRunner;
 }
 
 export const HTTP_STATUS: Record<ApiErrorCode, 400 | 404 | 409 | 502 | 503> = {
@@ -30,7 +34,7 @@ export const HTTP_STATUS: Record<ApiErrorCode, 400 | 404 | 409 | 502 | 503> = {
   unavailable: 503,
 };
 
-export function createApp({ runtime, loaded, store }: AppDeps): Hono {
+export function createApp({ runtime, loaded, store, hooks }: AppDeps): Hono {
   const app = new Hono();
   const unavailable = (): { error: ApiError } => ({
     error: { code: "unavailable", message: store.error ?? "beads are loading" },
@@ -84,6 +88,14 @@ export function createApp({ runtime, loaded, store }: AppDeps): Hono {
     await store.ready();
     const res = await store.mutate(parsed);
     return res.ok ? c.json(res) : c.json(res, HTTP_STATUS[res.error.code]);
+  });
+
+  // Re-run a hook run exactly as it ran. Answers at once; the result arrives as a `hook` event with retryOf.
+  app.post("/api/hooks/:runId/retry", (c) => {
+    const runId = c.req.param("runId");
+    const next = hooks?.retry(runId) ?? null;
+    if (next === null) return c.json({ error: { code: "not_found", message: `no hook run ${runId}` } }, 404);
+    return c.json({ ok: true, runId: next } satisfies HookRetryResponse);
   });
 
   app.get(

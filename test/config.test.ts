@@ -142,38 +142,62 @@ describe("validation errors name the file and key", () => {
     expect(msg).toContain("links[0].match is not a valid regular expression");
   });
 
-  test("reminders: accepted, with lane keys from the merged lanes", async () => {
-    const link = {
-      from: "id",
-      match: "^x",
-      url: "u",
-      reminders: { done: { status: "Done", text: "{label} {1:upper}" } },
-    };
-    const { config } = await loadConfig(fakeRuntime({ [CFG]: JSON.stringify({ links: [link] }) }));
-    expect(config.links[0]?.reminders?.done?.status).toBe("Done");
+  test("a retired links[].reminders key points at hooks", async () => {
+    const link = { from: "id", match: "^x", url: "u", reminders: { done: { status: "Done" } } };
+    expect(await failure(fakeRuntime({ [CFG]: JSON.stringify({ links: [{ ...link, url: "u" }, link] }) }))).toContain(
+      "links[1].reminders was replaced by hooks (see README)",
+    );
   });
 
-  test("reminders: missing status, unknown key and bad lane key name the key", async () => {
-    const rule = (reminders: unknown) => JSON.stringify({ links: [{ from: "id", match: "^x", url: "u", reminders }] });
-    expect(await failure(fakeRuntime({ [CFG]: rule({ done: { text: "t" } }) }))).toContain(
-      "links[0].reminders.done.status is required",
-    );
-    expect(await failure(fakeRuntime({ [CFG]: rule({ done: { status: "Done", bogus: 1 } }) }))).toContain(
-      "links[0].reminders.done.bogus is not a known key",
-    );
-    const lane = await failure(fakeRuntime({ [CFG]: rule({ shipped: { status: "Done" } }) }));
-    expect(lane).toContain("links[0].reminders.shipped is not a lane key (lanes: backlog, progress, review, done)");
+  const hookCfg = (hook: Record<string, unknown>) =>
+    JSON.stringify({ hooks: [{ event: "status-change", command: ["x"], ...hook }] });
+
+  test("hooks: accepted, with lane keys from the merged lanes", async () => {
+    const hook = {
+      name: "Sync",
+      match: "^x-(\\d+)$",
+      toLane: ["done"],
+      command: ["~/bin/sync", "{1}", "{laneName}"],
+      timeoutMs: 5,
+    };
+    const { config } = await loadConfig(fakeRuntime({ [CFG]: hookCfg(hook) }));
+    expect(config.hooks).toEqual([{ event: "status-change", ...hook }]);
+    const custom = JSON.stringify({
+      board: { lanes: [{ key: "shipped", name: "S", statuses: ["closed"], write: "closed", sort: "recent" }] },
+      hooks: [{ event: "status-change", toLane: ["shipped"], command: ["x"] }],
+    });
+    expect((await loadConfig(fakeRuntime({ [CFG]: custom }))).config.hooks).toHaveLength(1);
   });
 
-  test("reminders: unknown placeholder in text", async () => {
-    const link = {
-      from: "id",
-      match: "^x",
-      url: "u",
-      reminders: { done: { status: "Done", text: "{lable} {status}" } },
-    };
-    const msg = await failure(fakeRuntime({ [CFG]: JSON.stringify({ links: [link] }) }));
-    expect(msg).toContain("links[0].reminders.done.text has unknown placeholders: {lable}");
+  test("hooks: schema shape errors name the key", async () => {
+    const msg = (hook: Record<string, unknown>) => failure(fakeRuntime({ [CFG]: hookCfg(hook) }));
+    expect(await msg({ command: [] })).toContain("hooks[0].command");
+    expect(await msg({ event: "nope" })).toContain("hooks[0].event must be one of: status-change");
+    expect(await msg({ timeoutMs: 0 })).toContain("hooks[0].timeoutMs must be an integer >= 1");
+    expect(await msg({ bogus: 1 })).toContain("hooks[0].bogus is not a known key");
+    const noCommand = JSON.stringify({ hooks: [{ event: "status-change" }] });
+    expect(await failure(fakeRuntime({ [CFG]: noCommand }))).toContain("hooks[0].command is required");
+  });
+
+  test("hooks: bad lane key", async () => {
+    const msg = await failure(fakeRuntime({ [CFG]: hookCfg({ toLane: ["review", "revew"] }) }));
+    expect(msg).toContain('hooks[0].toLane[1] "revew" is not a lane key (lanes: backlog, progress, review, done)');
+    expect(await failure(fakeRuntime({ [CFG]: hookCfg({ fromLane: ["nope"] }) }))).toContain("hooks[0].fromLane[0]");
+  });
+
+  test("hooks: unknown placeholder", async () => {
+    const msg = await failure(fakeRuntime({ [CFG]: hookCfg({ command: ["x", "{lable} {id} {laneName}"] }) }));
+    expect(msg).toContain("hooks[0].command[1] has unknown placeholders: {lable}");
+  });
+
+  test("hooks: group placeholder needs a match", async () => {
+    const msg = await failure(fakeRuntime({ [CFG]: hookCfg({ command: ["x", "{1:upper}"] }) }));
+    expect(msg).toContain('hooks[0].command[1] uses a regex group placeholder but the hook has no "match"');
+  });
+
+  test("hooks: match must be a valid regex", async () => {
+    const msg = await failure(fakeRuntime({ [CFG]: hookCfg({ match: "(" }) }));
+    expect(msg).toContain("hooks[0].match is not a valid regular expression");
   });
 
   test("theme file with a bad token type names the theme file", async () => {

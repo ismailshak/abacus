@@ -51,27 +51,75 @@ Custom tokens are allowed. Token and palette names must match `[A-Za-z][A-Za-z0-
 
 Fonts go in the theme's `fonts` array. A string is an `@import` stylesheet URL. An object declares an `@font-face` with `family`, optional `weight`, `style` and `display`, and either `src` (an https URL) or `file` (a font file next to a theme in `~/.config/abacus/themes/`, served at `/theme-fonts/<file>`). `file` is for local themes only; a missing file logs a warning and the font stack falls back.
 
-## Link rules and reminders
+## Link rules
 
 `links` in `config.json` turn a bead id or `external_ref` into a link to an item in another tracker (shown in the detail modal, opened with `gx` or `o`). Each rule has `from` (`id` or `external_ref`), `match` (a regex), `url` and optional `label` templates (`{1}`, `{2}` capture groups, `{1:upper}`, `{1:lower}`).
-
-A rule can also carry `reminders`, keyed by lane key (`board.lanes[].key`). abacus never writes to the other tracker; it only reminds you. When a bead matching the rule moves into a configured lane and the server has confirmed the change (drag, keyboard move, status select, claim or close; not a rolled-back one), a reminder appears naming the external item and the status it should move to, with a link. It stays until dismissed, in a stack at the bottom right of the board and as a banner under the links in that bead's modal. There is one reminder per bead (a newer move replaces it). A lane with no entry, such as Backlog, gets none. Dismissed state is kept in `localStorage` (key `abacus.reminders`), so reminders survive a reload; if storage is blocked they live in memory only.
 
 ```json
 {
   "from": "id",
-  "match": "^jx-([a-z]+)(\\d+)$",
+  "match": "^trk-([a-z]+)(\\d+)$",
   "url": "https://tracker.example.com/browse/{1:upper}-{2}",
-  "label": "{1:upper}-{2}",
-  "reminders": {
-    "progress": { "status": "Doing" },
-    "review": { "status": "In review", "text": "{label} is in review: set it to {status}." },
-    "done": { "status": "Done" }
-  }
+  "label": "{1:upper}-{2}"
 }
 ```
 
-`status` is required (the external tracker's status name). `text` is optional and defaults to `Move {label} to {status} in the tracker.` Placeholders: `{label}` or `{key}` (the link label), `{status}`, `{lane}` (the lane's name), `{id}` (the bead id) and `{0}` to `{9}` (regex groups, with `:upper` or `:lower`). Startup fails with a message naming the key if a reminder key is not a lane key, `status` is missing, or `text` uses an unknown placeholder.
+## Hooks
+
+`hooks` in `config.json` (default `[]`) run a local command when a bead's status changes, so you can keep another tracker in step from your own config. abacus knows nothing about any tracker: the command is yours (a script, a CLI) and nothing tracker-specific lives in this repo.
+
+```json
+{
+  "hooks": [
+    {
+      "name": "Sync tracker",
+      "event": "status-change",
+      "match": "^trk-([a-z]+)(\\d+)$",
+      "toLane": ["progress", "review", "done"],
+      "command": ["~/bin/sync-tracker", "{1:upper}-{2}", "{laneName}"],
+      "timeoutMs": 30000
+    }
+  ]
+}
+```
+
+| Key          | Meaning                                                                                                          |
+| ------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `name`       | Optional. Shown in toasts. Default `hooks[<index>]`.                                                             |
+| `event`      | Required. `status-change` (the only event so far).                                                               |
+| `from`       | Optional, `id` (default) or `external_ref`: the field `match` tests, as in link rules.                           |
+| `match`      | Optional regex on that field. A bead that does not match skips the hook; omitted, every bead matches.            |
+| `fromLane`   | Optional lane keys (`board.lanes[].key`); the old lane must be one of them.                                      |
+| `toLane`     | Optional lane keys; the new lane must be one of them.                                                            |
+| `fromStatus` | Optional bd statuses; the old status must be one of them.                                                        |
+| `toStatus`   | Optional bd statuses; the new status must be one of them.                                                        |
+| `command`    | Required argv array (at least one element), run without a shell. A leading `~` in the first element is expanded. |
+| `timeoutMs`  | Optional integer >= 1, default 30000. The command is killed after this long.                                     |
+
+Every filter given must match. A bead's lane is the first lane whose `statuses` contains its status; a status in no lane has no lane (`lane` is empty, and lane filters do not match it).
+
+**When they fire.** Only for status changes made through abacus (`POST /api/mutations`, op `status`: drag, keyboard move, status select, claim, close, reopen), and only once bd has confirmed the write and the status really changed. A refused or rolled-back change fires nothing. Changes made outside abacus, such as `bd update` on the CLI or another tool, do not fire hooks even though the board shows them after a refresh.
+
+**Placeholders** in each `command` element: `{id}`, `{title}`, `{status}` (new), `{fromStatus}`, `{lane}` and `{fromLane}` (lane keys), `{laneName}` and `{fromLaneName}` (lane display names), and `{0}` to `{9}` (regex groups of `match`, with `:upper` or `:lower`). The command is never passed through a shell, so a title such as `$(rm -rf ~)` arrives as plain text. Startup fails with a message naming the key (for example `hooks[0].toLane[1] "revew" is not a lane key (lanes: backlog, progress, review, done)`) if `match` is not a valid regex, a lane key does not exist, a placeholder is unknown, or a `{0}`..`{9}` placeholder is used without a `match`.
+
+**What the command gets.** Working directory: the config directory. Environment: the server's, plus `ABACUS_EVENT`, `ABACUS_BEAD_ID`, `ABACUS_STATUS`, `ABACUS_FROM_STATUS`, `ABACUS_LANE` and `ABACUS_FROM_LANE` (lane keys, empty for no lane). Stdin: the event as JSON.
+
+```json
+{
+  "event": "status-change",
+  "id": "trk-abc1",
+  "from": { "status": "open", "lane": "backlog" },
+  "to": { "status": "in_progress", "lane": "progress" },
+  "bead": { "id": "trk-abc1", "title": "...", "status": "in_progress", "...": "the confirmed bead" },
+  "groups": ["trk-abc1", "abc", "1"]
+}
+```
+
+`groups` is the regex match (empty without a `match`).
+
+**Ordering.** Hooks run off the bd write queue, so a slow hook never delays a board write. They have their own serial queue: all matching hooks for one change run in config order, one at a time, and two quick moves of the same bead reach your tracker in the order they were made.
+
+**Failures.** A non-zero exit, a timeout (killed) or a program that cannot be started is a failure. It never rolls back or changes the bead. The UI shows a toast that stays until dismissed with the hook name, bead id, exit code or "timed out", the end of stderr (about 2 KB) and Retry and Dismiss buttons; failures are also logged by the server. Retry re-runs the exact same command, environment and stdin; if it succeeds the toast clears, and if it fails the toast is replaced. A success shows a short note that clears itself.
 
 ## Data layer API
 
@@ -81,13 +129,14 @@ The server loads every bead once (`bd list --all -n 0 --json` in `beadsDir`) and
 UI ──HTTP/WS──> app.ts ──> BeadStore (memory, serial queue) ──> BeadsBackend ──> bd CLI (BdCliBackend)
 ```
 
-| Endpoint              | What it does                                                                                  |
-| --------------------- | --------------------------------------------------------------------------------------------- |
-| `GET /api/beads`      | `{ version, beads }`; `503 { error }` while bd cannot be loaded                               |
-| `GET /api/beads/:id`  | One bead, or `404 { error }`                                                                  |
-| `GET /api/statuses`   | `{ statuses }` from `bd statuses` (built-in plus custom, e.g. `review`)                       |
-| `POST /api/mutations` | One `Mutation` (plus optional `mutationId`); answers once bd has finished: `MutationResponse` |
-| `WS /api/events`      | `ServerEvent`s: `snapshot` on connect, then `diff`, `settled` and `sync`                      |
+| Endpoint                       | What it does                                                                                                                                                                 |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/beads`               | `{ version, beads }`; `503 { error }` while bd cannot be loaded                                                                                                              |
+| `GET /api/beads/:id`           | One bead, or `404 { error }`                                                                                                                                                 |
+| `GET /api/statuses`            | `{ statuses }` from `bd statuses` (built-in plus custom, e.g. `review`)                                                                                                      |
+| `POST /api/mutations`          | One `Mutation` (plus optional `mutationId`); answers once bd has finished: `MutationResponse`                                                                                |
+| `POST /api/hooks/:runId/retry` | Re-run a hook run exactly as it ran (the last 50 are kept); `{ ok, runId }` at once, the result follows as a `hook` event with `retryOf`; `404 { error }` for an unknown run |
+| `WS /api/events`               | `ServerEvent`s: `snapshot` on connect, then `diff`, `settled`, `sync` and `hook` (a hook run's result)                                                                       |
 
 Mutation ops: `status`, `priority`, `text` (title, description, design, acceptance_criteria, notes), `assignee`, `due`, `defer`, `bucket`, `labels`, `dep-add`, `dep-remove`, `delete`.
 
@@ -107,6 +156,6 @@ Live refresh: the server watches `<beadsDir>/.beads` and reloads (debounced, coa
 
 ## Portability rule
 
-Outside one entry file, `src/server/main.ts`, server code uses only web-standard APIs: no `Bun.*`, `bun:*` or `node:*`. Anything runtime-specific (files, env, home dir, static assets, spawning `bd`, file watching, WebSockets) goes through the `Runtime` interface in `src/server/runtime.ts`, which the entry implements and injects into `createApp`. Moving to Node is a one-file change. `test/portability.test.ts` and ESLint rules enforce it.
+Outside one entry file, `src/server/main.ts`, server code uses only web-standard APIs: no `Bun.*`, `bun:*` or `node:*`. Anything runtime-specific (files, env, home dir, static assets, spawning `bd` and hook commands, file watching, WebSockets) goes through the `Runtime` interface in `src/server/runtime.ts`, which the entry implements and injects into `createApp`. Moving to Node is a one-file change. `test/portability.test.ts` and ESLint rules enforce it.
 
 ESLint checks code quality only; Prettier owns formatting. `eslint-config-prettier` switches off every ESLint rule that overlaps with Prettier, and `bun run lint` runs its conflict checker. `bun run format` rewrites files with Prettier. The pre-commit hook (husky + lint-staged) runs only Prettier, on staged files.

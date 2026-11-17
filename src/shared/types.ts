@@ -6,21 +6,32 @@ export interface Lane {
   sort: "priority" | "started" | "recent";
 }
 
-/** What to remind about when a bead matching a link rule moves into a lane. */
-export interface LinkReminder {
-  /** The status name in the external tracker the item should move to. */
-  status: string;
-  /** Message template (see src/shared/reminders.ts); defaults to a neutral sentence. */
-  text?: string;
-}
-
 export interface LinkRule {
   from: "id" | "external_ref";
   match: string;
   url: string;
   label?: string;
-  /** Per lane key (`board.lanes[].key`): remind to update the external item. A lane without an entry gets no reminder. */
-  reminders?: Record<string, LinkReminder>;
+}
+
+/** A command run when a bead's status changes through abacus (config `hooks`; see README). */
+export interface Hook {
+  /** Shown in toasts; defaults to `hooks[<index>]`. */
+  name?: string;
+  event: "status-change";
+  /** Which bead field `match` tests; default "id". */
+  from?: "id" | "external_ref";
+  /** Regex on that field; no match skips the hook. Omitted: every bead. */
+  match?: string;
+  /** Lane keys (`board.lanes[].key`) of the old / new status. */
+  fromLane?: string[];
+  toLane?: string[];
+  /** bd statuses, old / new. */
+  fromStatus?: string[];
+  toStatus?: string[];
+  /** argv, no shell. Elements may use placeholders (src/shared/hooks.ts). */
+  command: string[];
+  /** Default 30000. */
+  timeoutMs?: number;
 }
 
 export interface Config {
@@ -44,6 +55,7 @@ export interface Config {
   epics: { colorFrom: string };
   buckets: { prefix: string; names: Record<string, string> };
   links: LinkRule[];
+  hooks: Hook[];
 }
 
 /** A web font in a theme: `file` sits next to a local theme file, `src` is a URL. */
@@ -232,4 +244,27 @@ export type ServerEvent =
   | { type: "settled"; mutationId: string; ok: true }
   | { type: "settled"; mutationId: string; ok: false; error: ApiError }
   /** Loading from bd failed (ok: false) or recovered (ok: true). */
-  | { type: "sync"; ok: boolean; error?: string };
+  | { type: "sync"; ok: boolean; error?: string }
+  /** A hook finished. retryOf names the run a manual retry re-ran. */
+  | HookEvent;
+
+/** Outcome of one hook run, sent to every client. */
+export type HookEvent = { type: "hook"; runId: string; hook: string; beadId: string; retryOf?: string } & (
+  | { ok: true }
+  | {
+      ok: false;
+      /** Exit code; -1 when killed by the timeout, or when the program could not be started. */
+      code: number;
+      timedOut: boolean;
+      /** The last ~2 KB of stderr. */
+      stderr: string;
+      /** One line: "exited with code 1", "timed out after 30000 ms" or the spawn error. */
+      message: string;
+    }
+);
+
+/** Response of POST /api/hooks/:runId/retry: the retry is queued; its result arrives as a hook event with retryOf. */
+export interface HookRetryResponse {
+  ok: true;
+  runId: string;
+}

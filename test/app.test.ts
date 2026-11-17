@@ -2,8 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { createApp } from "../src/server/app.ts";
 import { loadConfig } from "../src/server/config.ts";
 import { BeadStore } from "../src/server/beads/store.ts";
-import type { BeadsResponse, MutationResponse } from "../src/shared/types.ts";
-import { bead, FakeBackend, fakeRuntime } from "./support/fakes.ts";
+import { HookRunner } from "../src/server/hooks.ts";
+import type {
+  BeadsResponse,
+  HookEvent,
+  HookRetryResponse,
+  MutationResponse,
+  ServerEvent,
+} from "../src/shared/types.ts";
+import { bead, deferred, FakeBackend, fakeRuntime, OK, recordingSpawn } from "./support/fakes.ts";
 
 const assets: Record<string, string> = { "/index.html": "<html>ui</html>", "/assets/a.js": "console.log(1)" };
 const runtime = fakeRuntime({ staticAsset: async (p) => (assets[p] ? new Response(assets[p]) : null) });
@@ -122,5 +129,97 @@ describe("createApp", () => {
 
   test("the events endpoint needs a WebSocket upgrade", async () => {
     expect((await (await app()).request("/api/events")).status).toBe(426);
+  });
+});
+
+describe("hooks over the API", () => {
+  const hookConfig = { hooks: [{ name: "Sync", event: "status-change", command: ["tracker", "{id}", "{laneName}"] }] };
+  const files: Record<string, string> = { "/h/.config/abacus/config.json": JSON.stringify(hookConfig) };
+
+  /** The wiring main.ts does: the store tells the runner what bd confirmed, the runner reports through the store. */
+  async function hooked(reply?: Parameters<typeof recordingSpawn>[0]) {
+    const rec = recordingSpawn(reply);
+    const rt = fakeRuntime({ readTextFile: async (p) => files[p] ?? null, spawn: rec.spawn });
+    const loaded = await loadConfig(rt);
+    const backend = new FakeBackend([bead("t-1"), bead("t-2")]);
+    const store: BeadStore = new BeadStore({
+      backend,
+      bucketPrefix: "b-",
+      me: "",
+      onConfirmed: (m, b, a) => hooks.onConfirmed(m, b, a),
+    });
+    const hooks = new HookRunner({
+      runtime: rt,
+      hooks: loaded.config.hooks,
+      lanes: loaded.config.board.lanes,
+      cwd: loaded.configDir,
+      emit: (e) => store.broadcast(e),
+    });
+    const events: ServerEvent[] = [];
+    await store.start();
+    store.subscribe((e) => events.push(e));
+    const hookEvents = () => events.filter((e): e is HookEvent => e.type === "hook");
+    return { app: createApp({ runtime: rt, loaded, store, hooks }), store, hooks, backend, hookEvents, ...rec };
+  }
+
+  const move = (id: string, status: string) => post({ op: "status", id, status });
+
+  test("a status change runs the hook and a hook event is broadcast to subscribers", async () => {
+    const h = await hooked();
+    expect((await h.app.request("/api/mutations", move("t-1", "closed"))).status).toBe(200);
+    await h.hooks.idle();
+    expect(h.calls[0]?.cmd).toEqual(["tracker", "t-1", "Done"]);
+    expect(h.calls[0]?.opts.cwd).toBe("/h/.config/abacus");
+    expect(h.hookEvents()).toMatchObject([{ hook: "Sync", beadId: "t-1", ok: true }]);
+  });
+
+  test("a failing hook leaves the bead alone and the mutation succeeded", async () => {
+    const h = await hooked(() => ({ code: 2, stdout: "", stderr: "bad" }));
+    const res = await h.app.request("/api/mutations", move("t-1", "closed"));
+    expect(((await res.json()) as MutationResponse).ok).toBe(true);
+    await h.hooks.idle();
+    expect(h.hookEvents()[0]).toMatchObject({ ok: false, code: 2, stderr: "bad" });
+    expect(h.store.bead("t-1")?.status).toBe("closed");
+  });
+
+  test("a slow hook does not delay the next bd write", async () => {
+    const gate = deferred<void>();
+    const h = await hooked(async () => {
+      await gate.promise;
+      return OK;
+    });
+    await h.app.request("/api/mutations", move("t-1", "closed")); // answers although its hook is still running
+    const next = await h.app.request("/api/mutations", post({ op: "priority", id: "t-2", priority: 0 }));
+    expect(next.status).toBe(200);
+    expect(h.backend.beads.get("t-2")?.priority).toBe(0);
+    expect(h.calls).toHaveLength(1);
+    expect(h.hookEvents()).toEqual([]);
+    gate.resolve();
+    await h.hooks.idle();
+    expect(h.hookEvents()).toHaveLength(1);
+  });
+
+  test("POST /api/hooks/:runId/retry re-runs it and the result names the original", async () => {
+    const results = [{ code: 1, stdout: "", stderr: "no" }, OK];
+    const h = await hooked(() => results.shift() ?? OK);
+    await h.app.request("/api/mutations", move("t-1", "closed"));
+    await h.hooks.idle();
+    const failed = h.hookEvents()[0]!;
+    const res = await h.app.request(`/api/hooks/${failed.runId}/retry`, { method: "POST" });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as HookRetryResponse;
+    expect(body).toEqual({ ok: true, runId: expect.any(String) });
+    await h.hooks.idle();
+    expect(h.calls[1]).toEqual(h.calls[0]!);
+    expect(h.hookEvents()[1]).toMatchObject({ ok: true, runId: body.runId, retryOf: failed.runId });
+  });
+
+  test("retrying an unknown run is a 404 with the usual error shape", async () => {
+    const h = await hooked();
+    const res = await h.app.request("/api/hooks/nope/retry", { method: "POST" });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: { code: "not_found", message: "no hook run nope" } });
+    // Without a runner at all the route still answers 404.
+    expect((await (await app()).request("/api/hooks/x/retry", { method: "POST" })).status).toBe(404);
   });
 });

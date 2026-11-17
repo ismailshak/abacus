@@ -1,7 +1,8 @@
 import Ajv, { type ErrorObject, type ValidateFunction } from "ajv";
 import configSchema from "../../schemas/config.schema.json";
 import themeSchema from "../../schemas/theme.schema.json";
-import { unknownPlaceholders } from "../shared/reminders.ts";
+import { HOOK_PLACEHOLDERS } from "../shared/hooks.ts";
+import { expandHome, regexError, unknownPlaceholders, usesGroups } from "../shared/template.ts";
 import type { Config, Theme } from "../shared/types.ts";
 import { BUILTIN_THEMES } from "./builtin-themes.ts";
 import { DEFAULT_CONFIG } from "./defaults.ts";
@@ -28,11 +29,7 @@ const validateThemeSchema = ajv.compile(themeSchema);
 /** Keys (dotted) whose objects are replaced rather than merged by local config. */
 const REPLACE_PATHS = new Set(["buckets.names"]);
 
-export function expandHome(path: string, home: string): string {
-  if (path === "~") return home;
-  if (path.startsWith("~/")) return `${home}${path.slice(1)}`;
-  return path;
-}
+export { expandHome };
 
 function tildify(path: string, home: string): string {
   if (path === home) return "~";
@@ -59,9 +56,13 @@ export function merge(base: unknown, over: unknown, path = ""): unknown {
   return out;
 }
 
-/** Retired keys, with what replaced them, so an old config fails with a pointer instead of a bare "not a known key". */
+/**
+ * Retired keys, with what replaced them, so an old config fails with a pointer instead of a bare "not a known
+ * key". Array positions are written `[]` here and match any index: "links[].reminders" covers "links[0].reminders".
+ */
 const RETIRED_KEYS: Record<string, string> = {
   "board.showEpics": "board.showEpicCards (epics as cards) and board.showEpicTags (epic tags on child cards)",
+  "links[].reminders": "hooks (see README)",
 };
 
 /** "/links/0/match" -> "links[0].match" */
@@ -79,7 +80,7 @@ function describe(err: ErrorObject): string {
   switch (err.keyword) {
     case "additionalProperties": {
       const key = join(keyPath(err.instancePath), String(err.params.additionalProperty));
-      const replacement = RETIRED_KEYS[key];
+      const replacement = RETIRED_KEYS[key.replace(/\[\d+\]/g, "[]")];
       return replacement ? `${key} was replaced by ${replacement}` : `${key} is not a known key`;
     }
     case "required":
@@ -119,32 +120,38 @@ function parseJson(text: string, label: string): unknown {
 function checkLinkRegexes(config: Config, label: string): void {
   const bad: string[] = [];
   config.links.forEach((rule, i) => {
-    try {
-      new RegExp(rule.match);
-    } catch (e) {
-      bad.push(
-        `${label}: links[${i}].match is not a valid regular expression (${e instanceof Error ? e.message : String(e)})`,
-      );
-    }
+    const err = regexError(rule.match);
+    if (err !== null) bad.push(`${label}: links[${i}].match is not a valid regular expression (${err})`);
   });
   if (bad.length > 0) throw new ConfigError(bad.join("\n"));
 }
 
-/** Reminder keys must be lane keys, and reminder text may only use known placeholders. Runs after the merge so custom lanes count. */
-function checkReminders(config: Config, label: string): void {
+/**
+ * Hook semantics the schema cannot express: `match` compiles, lane filters name real lanes, `command` uses only
+ * known placeholders, and regex groups need a `match`. Runs after the merge so custom lanes count.
+ */
+function checkHooks(config: Config, label: string): void {
   const laneKeys = config.board.lanes.map((l) => l.key);
   const bad: string[] = [];
-  config.links.forEach((rule, i) => {
-    for (const [key, reminder] of Object.entries(rule.reminders ?? {})) {
-      const at = `links[${i}].reminders.${key}`;
-      if (!laneKeys.includes(key)) {
-        bad.push(`${label}: ${at} is not a lane key (lanes: ${laneKeys.join(", ")})`);
-      }
-      const unknown = unknownPlaceholders(reminder.text ?? "");
-      if (unknown.length > 0) {
-        bad.push(`${label}: ${at}.text has unknown placeholders: ${unknown.map((n) => `{${n}}`).join(", ")}`);
-      }
+  config.hooks.forEach((hook, i) => {
+    const at = `${label}: hooks[${i}]`;
+    if (hook.match !== undefined) {
+      const err = regexError(hook.match);
+      if (err !== null) bad.push(`${at}.match is not a valid regular expression (${err})`);
     }
+    for (const key of ["fromLane", "toLane"] as const) {
+      hook[key]?.forEach((lane, j) => {
+        if (!laneKeys.includes(lane))
+          bad.push(`${at}.${key}[${j}] "${lane}" is not a lane key (lanes: ${laneKeys.join(", ")})`);
+      });
+    }
+    hook.command.forEach((arg, j) => {
+      const unknown = unknownPlaceholders(arg, HOOK_PLACEHOLDERS);
+      if (unknown.length > 0)
+        bad.push(`${at}.command[${j}] has unknown placeholders: ${unknown.map((n) => `{${n}}`).join(", ")}`);
+      if (hook.match === undefined && usesGroups(arg))
+        bad.push(`${at}.command[${j}] uses a regex group placeholder but the hook has no "match"`);
+    });
   });
   if (bad.length > 0) throw new ConfigError(bad.join("\n"));
 }
@@ -214,7 +221,7 @@ export async function loadConfig(runtime: Runtime): Promise<Loaded> {
   const user = await loadUserConfig(runtime, file, tildify(file, home));
   const config = merge(DEFAULT_CONFIG, user) as Config;
   config.beadsDir = expandHome(config.beadsDir, home);
-  checkReminders(config, tildify(file, home));
+  checkHooks(config, tildify(file, home));
   const { theme, dir } = await loadTheme(runtime, configDir, config.theme);
   const themeBundle = await compileTheme(runtime, theme, dir, config.colorScheme);
   return { config, theme, themeBundle, configDir };

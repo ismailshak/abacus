@@ -44,4 +44,5 @@ export const DEFAULT_CONFIG: Config = {
     },
     { from: "external_ref", match: "^(https?://\\S+)$", url: "{1}", label: "Link" },
   ],
+  hooks: [],
 };

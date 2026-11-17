@@ -207,3 +207,72 @@ describe("BeadStore", () => {
     store.stop();
   });
 });
+
+describe("BeadStore onConfirmed", () => {
+  async function hooked(opts: { throws?: boolean } = {}) {
+    const backend = new FakeBackend([bead("t-1"), bead("t-2")]);
+    const calls: { op: string; before?: string; after?: string }[] = [];
+    const logs: string[] = [];
+    const store = new BeadStore({
+      backend,
+      bucketPrefix: "b-",
+      me: "",
+      log: (m) => logs.push(m),
+      onConfirmed: (m, before, after) => {
+        calls.push({ op: m.op, ...(before && { before: before.status }), ...(after && { after: after.status }) });
+        if (opts.throws) throw new Error("hook point broke");
+      },
+    });
+    await store.start();
+    return { backend, store, calls, logs };
+  }
+
+  test("fires once, after bd confirmed, with the bead before and after", async () => {
+    const { backend, store, calls } = await hooked();
+    backend.hold = true;
+    const done = store.mutate({ op: "status", id: "t-1", status: "in_progress" });
+    await Bun.sleep(0);
+    expect(store.bead("t-1")?.status).toBe("in_progress"); // optimistic: nothing yet
+    expect(calls).toEqual([]);
+    backend.held[0]?.done.resolve({ patches: [], deleted: [] });
+    await done;
+    expect(calls).toEqual([{ op: "status", before: "open", after: "in_progress" }]);
+  });
+
+  test("not on a rolled-back write", async () => {
+    const { backend, store, calls } = await hooked();
+    backend.onWrite = () => {
+      throw new BackendError("bd_failed", "nope");
+    };
+    const res = await store.mutate({ op: "status", id: "t-1", status: "closed" });
+    expect(res.ok).toBe(false);
+    await store.idle();
+    expect(calls).toEqual([]);
+  });
+
+  test("not on a refresh of outside changes", async () => {
+    const { backend, store, calls } = await hooked();
+    backend.beads.set("t-1", bead("t-1", { status: "closed" }));
+    backend.touch();
+    await store.idle();
+    expect(store.bead("t-1")?.status).toBe("closed");
+    expect(calls).toEqual([]);
+  });
+
+  test("a rejected mutation never reaches it; consecutive moves see the previous move as `before`", async () => {
+    const { store, calls } = await hooked();
+    await store.mutate({ op: "status", id: "t-9", status: "closed" });
+    await store.mutate({ op: "status", id: "t-1", status: "in_progress" });
+    await store.mutate({ op: "status", id: "t-1", status: "closed" });
+    expect(calls).toEqual([
+      { op: "status", before: "open", after: "in_progress" },
+      { op: "status", before: "in_progress", after: "closed" },
+    ]);
+  });
+
+  test("a throwing callback is logged and does not fail the write", async () => {
+    const { store, logs } = await hooked({ throws: true });
+    expect(await store.mutate({ op: "status", id: "t-1", status: "closed" })).toMatchObject({ ok: true });
+    expect(logs.join()).toContain("hook point broke");
+  });
+});

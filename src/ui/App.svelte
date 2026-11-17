@@ -3,7 +3,7 @@
   import type { ApiError, Config, ConfigResponse, Mutation } from "../shared/types.ts";
   import Shell from "./components/Shell.svelte";
   import { BoardStore } from "./lib/store.svelte.ts";
-  import { remindLaneChange } from "./lib/reminders.svelte.ts";
+  import { reportHook } from "./lib/hooks.svelte.ts";
   import { showToast } from "./lib/toasts.svelte.ts";
 
   type Boot =
@@ -32,7 +32,7 @@
       const s: BoardStore = new BoardStore({
         config,
         onError: (m, e) => reportError(s, m, e),
-        onLaneChange: (b, lane) => remindLaneChange(b, lane, config.links),
+        onHook: reportHook,
       });
       store = s;
       s.start();

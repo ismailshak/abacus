@@ -1,0 +1,60 @@
+import { describe, expect, test } from "bun:test";
+import {
+  expandHome,
+  fillTemplate,
+  matchBead,
+  regexError,
+  unknownPlaceholders,
+  usesGroups,
+} from "../src/shared/template.ts";
+
+describe("fillTemplate", () => {
+  const m = ["jx-abc-1", "abc", "1"];
+
+  test("groups with :upper and :lower; unmatched groups are empty", () => {
+    expect(fillTemplate("{0}|{1:upper}|{2}|{1:lower}|{7}", m)).toBe("jx-abc-1|ABC|1|abc|");
+  });
+
+  test("named placeholders fill from `named`; names it lacks are left as written", () => {
+    expect(fillTemplate("{id}/{1:upper}/{nope}", m, { id: "w-1" })).toBe("w-1/ABC/{nope}");
+  });
+
+  test("a value that looks like a placeholder is not expanded again", () => {
+    expect(fillTemplate("{title}", [], { title: "{id}" })).toBe("{id}");
+  });
+});
+
+describe("placeholders", () => {
+  test("unknownPlaceholders lists each bad name once; groups are known", () => {
+    expect(unknownPlaceholders("{id} {1:upper} {lable} {lable} {2:title}", ["id"])).toEqual(["lable", "2:title"]);
+  });
+
+  test("usesGroups", () => {
+    expect(usesGroups("a {id}")).toBe(false);
+    expect(usesGroups("a {3:lower}")).toBe(true);
+  });
+});
+
+describe("matchBead", () => {
+  const b = { id: "jx-abc-7", external_ref: "gh-42" };
+
+  test("tests the chosen field", () => {
+    expect(matchBead(b, "id", "^jx-([a-z]+)-(\\d+)$")).toEqual(["jx-abc-7", "abc", "7"]);
+    expect(matchBead(b, "external_ref", "^gh-(\\d+)$")).toEqual(["gh-42", "42"]);
+    expect(matchBead(b, "external_ref", "^jx")).toBeNull();
+  });
+
+  test("empty field and invalid regex never match", () => {
+    expect(matchBead({ id: "x", external_ref: null }, "external_ref", ".*")).toBeNull();
+    expect(matchBead(b, "id", "(")).toBeNull();
+    expect(regexError("(")).toContain("");
+    expect(regexError("^ok$")).toBeNull();
+  });
+});
+
+test("expandHome expands only a leading ~", () => {
+  expect(expandHome("~", "/h")).toBe("/h");
+  expect(expandHome("~/bin/x", "/h")).toBe("/h/bin/x");
+  expect(expandHome("~x/bin", "/h")).toBe("~x/bin");
+  expect(expandHome("/a/~/b", "/h")).toBe("/a/~/b");
+});
