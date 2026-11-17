@@ -41,9 +41,10 @@ export function startDelete(store: BoardStore, id: string): void {
   const undoWindow = new UndoWindow(UNDO_MS, {
     onTick: (s) => updateToast(toastId, text(s)),
     onCommit: () => {
-      // Send first so the bead never reappears between releasing the hold and the optimistic delete.
-      void store.mutate(m);
+      // Release the hold, then send, in the same tick: the mutation is checked against the
+      // store, which must show the bead again, and nothing renders in between.
       release();
+      void store.mutate(m);
       held = null;
       dismissToast(toastId);
     },
