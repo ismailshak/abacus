@@ -257,6 +257,7 @@ describe("themes", () => {
       { name: "a", source: "local" },
       { name: "b", source: "local" },
       { name: "default", source: "builtin" },
+      { name: "iceberg", source: "builtin" },
     ]);
     expect(loaded.themes.warnings.join("\n")).toContain('skipping theme "broken"');
   });
@@ -268,7 +269,10 @@ describe("themes", () => {
       listDir: async (p) => (p === DIR ? ["default.json"] : []),
     });
     const loaded = await loadConfig(rt);
-    expect(loaded.themes.list()).toEqual([{ name: "default", source: "local" }]);
+    expect(loaded.themes.list()).toEqual([
+      { name: "default", source: "local" },
+      { name: "iceberg", source: "builtin" },
+    ]);
     expect(loaded.themeBundle.css).toContain("--surface: #123456;");
   });
 
@@ -291,6 +295,7 @@ describe("themes", () => {
         { name: "a", source: "local" },
         { name: "b", source: "local" },
         { name: "default", source: "builtin" },
+        { name: "iceberg", source: "builtin" },
       ],
       defaultTheme: "b",
       defaultScheme: "dark",

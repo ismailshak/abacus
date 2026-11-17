@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import Ajv from "ajv";
 import defaultTheme from "../themes/default.json";
+import icebergTheme from "../themes/iceberg.json";
 import themeSchema from "../schemas/theme.schema.json";
 import { loadConfig } from "../src/server/config.ts";
 import { buildTheme, resolveTokens } from "../src/server/theme.ts";
@@ -147,8 +148,14 @@ describe("theme schema", () => {
   const validate = new Ajv({ allErrors: true }).compile(themeSchema);
   const ok = (t: unknown) => validate(t) === true;
 
-  test("the built-in default theme is valid", () => {
+  test("the built-in themes are valid", () => {
     expect(ok(defaultTheme)).toBe(true);
+    expect(ok(icebergTheme)).toBe(true);
+  });
+
+  test("the built-in iceberg theme defines every default token, light and dark, with no warnings", () => {
+    const { warnings } = resolveTokens(icebergTheme as Theme, defaultTheme as Theme);
+    expect(warnings).toEqual([]);
   });
 
   test("rejects values and names that could break out of the stylesheet", () => {
