@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { BackendError } from "../src/server/beads/backend.ts";
-import { BdCliBackend, planCommands } from "../src/server/beads/bd-cli.ts";
+import { BdCliBackend, planCommands, refusalCode } from "../src/server/beads/bd-cli.ts";
 import type { SpawnResult } from "../src/server/runtime.ts";
 import type { Bead, Mutation } from "../src/shared/types.ts";
 import { bead, fakeRuntime } from "./support/fakes.ts";
@@ -19,28 +19,91 @@ const view = new Map<string, Bead>(
 const plan = (m: Mutation) => planCommands(m, view, "b-").map((c) => c.args);
 
 describe("planCommands", () => {
-  test("status", () => {
-    expect(plan({ op: "status", id: "t-1", status: "in_progress" })).toEqual([["update", "t-1", "--claim", "--json"]]);
+  test("status: bd refusals and forced moves", () => {
     expect(plan({ op: "status", id: "t-3", status: "in_progress", force: true })).toEqual([
       ["update", "t-3", "--assignee=", "--force", "--json"],
       ["update", "t-3", "--claim", "--json"],
     ]);
-    expect(plan({ op: "status", id: "t-1", status: "review" })).toEqual([
-      ["update", "t-1", "--status=review", "--json"],
-    ]);
     expect(plan({ op: "status", id: "t-1", status: "closed", reason: "done", force: true })).toEqual([
       ["close", "t-1", "--reason=done", "--force", "--json"],
     ]);
-    expect(plan({ op: "status", id: "t-2", status: "closed" })).toEqual([]);
-    expect(plan({ op: "status", id: "t-2", status: "open" })).toEqual([["reopen", "t-2", "--json"]]);
-    expect(plan({ op: "status", id: "t-2", status: "review" })).toEqual([
-      ["reopen", "t-2", "--json"],
-      ["update", "t-2", "--status=review", "--json"],
-    ]);
-    expect(plan({ op: "status", id: "t-2", status: "in_progress" })).toEqual([
-      ["reopen", "t-2", "--json"],
-      ["update", "t-2", "--claim", "--json"],
-    ]);
+  });
+
+  // Every move between the default lanes' statuses (Backlog = open, deferred,
+  // blocked; In Progress; Review; Done = closed) onto each lane's write status.
+  describe("status: every lane move", () => {
+    const from = (status: string, extra: Partial<Bead> = {}) =>
+      new Map([["x", bead("x", { status, ...(status === "closed" ? { close_reason: "finished" } : {}), ...extra })]]);
+    const move = (status: string, to: string, extra: Partial<Bead> = {}, force = false) =>
+      planCommands({ op: "status", id: "x", status: to, ...(force ? { force } : {}) }, from(status, extra), "b-").map(
+        (c) => ({ args: c.args.slice(2, -1), ...(c.undo ? { undo: c.undo.slice(2, -1) } : {}) }),
+      );
+    const reopen = { args: [], undo: ["--reason=finished", "--force"] };
+    const toOpen = (status: string) => ({ args: ["--status=open"], undo: [`--status=${status}`] });
+    const claim = { args: ["--claim"] };
+    const close = { args: [] };
+    const set = (s: string) => ({ args: [`--status=${s}`] });
+
+    const table: [string, string, { args: string[]; undo?: string[] }[]][] = [
+      ["open", "in_progress", [claim]],
+      ["open", "review", [set("review")]],
+      ["open", "closed", [close]],
+      ["deferred", "open", [set("open")]],
+      ["deferred", "in_progress", [toOpen("deferred"), claim]],
+      ["deferred", "review", [set("review")]],
+      ["deferred", "closed", [close]],
+      ["blocked", "open", [set("open")]],
+      ["blocked", "in_progress", [toOpen("blocked"), claim]],
+      ["blocked", "review", [set("review")]],
+      ["blocked", "closed", [close]],
+      ["in_progress", "open", [set("open")]],
+      ["in_progress", "in_progress", []],
+      ["in_progress", "review", [set("review")]],
+      ["in_progress", "closed", [close]],
+      ["review", "open", [set("open")]],
+      ["review", "in_progress", [toOpen("review"), claim]],
+      ["review", "closed", [close]],
+      ["closed", "open", [reopen]],
+      ["closed", "in_progress", [reopen, claim]],
+      ["closed", "review", [reopen, set("review")]],
+      ["closed", "closed", []],
+    ];
+    for (const [a, b, steps] of table) test(`${a} -> ${b}`, () => expect(move(a, b)).toEqual(steps));
+
+    test("only the final step lacks an undo, so a refusal can be rolled back", () => {
+      for (const [a, b] of table) {
+        const steps = move(a, b);
+        expect(steps.slice(0, -1).every((s) => "undo" in s)).toBe(true);
+      }
+    });
+
+    test("taking over someone else's bead clears the assignee after leaving the old status", () => {
+      expect(move("review", "in_progress", { assignee: "alex" }, true)).toEqual([
+        toOpen("review"),
+        { args: ["--assignee=", "--force"], undo: ["--assignee=alex", "--force"] },
+        claim,
+      ]);
+      expect(move("in_progress", "in_progress", { assignee: "alex" }, true)).toEqual([
+        toOpen("in_progress"),
+        { args: ["--assignee=", "--force"], undo: ["--assignee=alex", "--force"] },
+        claim,
+      ]);
+      expect(move("closed", "in_progress", { assignee: "alex" }, true)).toEqual([
+        reopen,
+        { args: ["--assignee=", "--force"], undo: ["--assignee=alex", "--force"] },
+        claim,
+      ]);
+    });
+
+    test("command verbs", () => {
+      const verbs = (s: string, t: string) =>
+        planCommands({ op: "status", id: "x", status: t }, from(s), "b-").map((c) => c.args[0]);
+      expect(verbs("closed", "in_progress")).toEqual(["reopen", "update"]);
+      expect(verbs("review", "closed")).toEqual(["close"]);
+      expect(
+        planCommands({ op: "status", id: "x", status: "open" }, from("closed", { close_reason: null }), "b-")[0]?.undo,
+      ).toEqual(["close", "x", "--force", "--json"]);
+    });
   });
 
   test("fields use --flag=value so values starting with - stay values", () => {
@@ -152,6 +215,66 @@ describe("BdCliBackend", () => {
       .write({ op: "status", id: "t-3", status: "in_progress" }, view)
       .catch((e) => e)) as BackendError;
     expect(err.toApiError()).toEqual({ code: "claimed", message: 'already assigned to "alex"' });
+  });
+
+  test("a refused claim after leaving the old status puts the status back", async () => {
+    const reviewView = new Map([["r-1", bead("r-1", { status: "review", assignee: "alex" })]]);
+    const calls: string[][] = [];
+    const runtime = fakeRuntime({
+      spawn: async (cmd) => {
+        calls.push(cmd.slice(1));
+        if (cmd.includes("--claim"))
+          return {
+            code: 1,
+            stdout: "",
+            stderr: '{"error":"x","failed":[{"id":"r-1","error":"issue already claimed by alex"}]}',
+          };
+        return { code: 0, stdout: "[]", stderr: "" };
+      },
+    });
+    const backend = new BdCliBackend({ runtime, beadsDir: "/db", bucketPrefix: "b-" });
+    const err = (await backend
+      .write({ op: "status", id: "r-1", status: "in_progress" }, reviewView)
+      .catch((e) => e)) as BackendError;
+    expect(err.toApiError()).toEqual({ code: "claimed", message: "issue already claimed by alex" });
+    expect(calls).toEqual([
+      ["update", "r-1", "--status=open", "--json"],
+      ["update", "r-1", "--claim", "--json"],
+      ["update", "r-1", "--status=review", "--json"],
+    ]);
+  });
+
+  test("undo runs last step first and a failed undo is reported", async () => {
+    const closedView = new Map([
+      ["c-1", bead("c-1", { status: "closed", close_reason: "finished", assignee: "alex" })],
+    ]);
+    const calls: string[][] = [];
+    const runtime = fakeRuntime({
+      spawn: async (cmd) => {
+        calls.push(cmd.slice(1));
+        if (cmd.includes("--claim")) return { code: 1, stdout: "", stderr: "Error: claim refused" };
+        if (cmd[1] === "close") return { code: 1, stdout: "", stderr: "Error: close refused" };
+        return { code: 0, stdout: "[]", stderr: "" };
+      },
+    });
+    const backend = new BdCliBackend({ runtime, beadsDir: "/db", bucketPrefix: "b-" });
+    const err = (await backend
+      .write({ op: "status", id: "c-1", status: "in_progress", force: true }, closedView)
+      .catch((e) => e)) as BackendError;
+    expect(err.message).toBe("claim refused (and undoing the earlier steps failed: close refused)");
+    expect(calls.slice(3)).toEqual([
+      ["update", "c-1", "--assignee=alex", "--force", "--json"],
+      ["close", "c-1", "--reason=finished", "--force", "--json"],
+    ]);
+  });
+
+  test("refusal codes", () => {
+    expect(refusalCode("issue already claimed by alex")).toBe("claimed");
+    expect(refusalCode("cannot close blocked issue t-1 (use --force to override)")).toBe("blocked");
+    expect(refusalCode('cannot close t-1: assignee is "alex", actor is "me"; reclaim or use --force to override')).toBe(
+      "blocked",
+    );
+    expect(refusalCode("issue not claimable: status review")).toBe("bd_failed");
   });
 
   test("delete reports every deleted id", async () => {

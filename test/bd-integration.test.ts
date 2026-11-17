@@ -1,6 +1,7 @@
 // End-to-end against the real bd binary, in a synthetic scratch database.
 // Skipped when bd is not on PATH or ABACUS_SKIP_BD_TESTS=1.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { BdCliBackend } from "../src/server/beads/bd-cli.ts";
 import { BeadStore } from "../src/server/beads/store.ts";
 import { bunRuntime } from "../src/server/main.ts";
@@ -174,6 +175,105 @@ describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integr
       for (const key of ["epic", "seeds", "plant"]) expect(left.has(ids[key] ?? "")).toBe(false);
       await store.idle();
       expect(new Set(store.beads().beads.map((b) => b.id))).toEqual(left);
+    },
+    T,
+  );
+});
+
+// Every board lane move (default lanes write open, in_progress, review and
+// closed; Backlog also shows deferred and blocked) through the store into
+// real bd, plus refused claims that must leave the bead as it was.
+describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integration: lane moves", () => {
+  const SOURCES = ["open", "deferred", "blocked", "in_progress", "review", "closed"];
+  const TARGETS = ["open", "in_progress", "review", "closed"];
+  const moves = SOURCES.flatMap((from) => TARGETS.filter((to) => to !== from).map((to) => ({ from, to })));
+  const title = (from: string, to: string) => `${from} to ${to}`;
+
+  let db: ScratchDb;
+  let store: BeadStore;
+  const idOf = new Map<string, string>();
+
+  beforeAll(async () => {
+    db = createScratchDb("mv");
+    const titles = [...moves.map((m) => title(m.from, m.to)), "taken review", "taken closed"];
+    const plan = `${db.dir}/../moves.md`;
+    writeFileSync(plan, titles.map((t) => `## ${t}\n`).join("\n"));
+    for (const b of db.json<{ id: string; title: string }[]>("create", "-f", plan, "--json")) idOf.set(b.title, b.id);
+    const ids = (pred: (from: string) => boolean) =>
+      moves.filter((m) => pred(m.from)).map((m) => idOf.get(title(m.from, m.to)) ?? "");
+    const taken = [idOf.get("taken review") ?? "", idOf.get("taken closed") ?? ""];
+    db.json("update", ...taken, "--assignee=alex", "--json");
+    db.json("update", ...ids((f) => f === "review"), taken[0] ?? "", "--status=review", "--json");
+    for (const status of ["deferred", "blocked", "in_progress"])
+      db.json("update", ...ids((f) => f === status), `--status=${status}`, "--json");
+    db.json("close", ...ids((f) => f === "closed"), taken[1] ?? "", "--reason=finished", "--force", "--json");
+
+    const base = bunRuntime();
+    const runtime: Runtime = {
+      ...base,
+      spawn: (cmd, opts) => base.spawn(cmd, { ...opts, env: { ...db.env, ...opts.env } }),
+    };
+    const backend = new BdCliBackend({ runtime, beadsDir: db.dir, bucketPrefix: "b-", debounceMs: 100 });
+    store = new BeadStore({ backend, bucketPrefix: "b-", me: "tester" });
+    await store.start();
+  }, T);
+
+  afterAll(() => {
+    store?.stop();
+    db?.remove();
+  });
+
+  const inBd = () =>
+    new Map(
+      db
+        .json<Record<string, unknown>[]>("list", "--all", "-n", "0", "--json")
+        .map((b) => [String(b.title), b] as const),
+    );
+
+  test(
+    "every lane move lands in bd",
+    async () => {
+      expect(store.beads().beads.length).toBe(moves.length + 2);
+      for (const { from, to } of moves) {
+        const id = idOf.get(title(from, to)) ?? "";
+        expect(store.bead(id)?.status).toBe(from);
+        const res = await store.mutate({ op: "status", id, status: to });
+        if (!res.ok) throw new Error(`${from} -> ${to}: ${res.error.code} ${res.error.message}`);
+        expect(store.bead(id)?.status).toBe(to);
+      }
+      const after = inBd();
+      for (const { from, to } of moves) {
+        const raw = after.get(title(from, to));
+        expect({ move: `${from} -> ${to}`, status: raw?.status }).toEqual({ move: `${from} -> ${to}`, status: to });
+        if (to === "in_progress") expect(raw?.assignee).toBe("tester");
+        if (to === "closed") expect(raw?.closed_at).toBeTruthy();
+        else expect(raw?.closed_at ?? null).toBeNull();
+      }
+    },
+    T,
+  );
+
+  test(
+    "a refused claim from review or closed leaves the bead as it was, and force takes it over",
+    async () => {
+      for (const [name, status] of [
+        ["taken review", "review"],
+        ["taken closed", "closed"],
+      ] as const) {
+        const id = idOf.get(name) ?? "";
+        const refused = await store.mutate({ op: "status", id, status: "in_progress" });
+        expect(refused.ok === false && refused.error.code).toBe("claimed");
+        expect(store.bead(id)).toMatchObject({ status, assignee: "alex" });
+        const raw = inBd().get(name);
+        expect(raw).toMatchObject({ status, assignee: "alex" });
+        if (status === "closed") expect(raw?.close_reason).toBe("finished");
+
+        const forced = await store.mutate({ op: "status", id, status: "in_progress", force: true });
+        if (!forced.ok) throw new Error(`${name}: ${forced.error.code} ${forced.error.message}`);
+        expect(inBd().get(name)).toMatchObject({ status: "in_progress", assignee: "tester" });
+      }
+      await store.idle();
+      expect(store.bead(idOf.get("taken closed") ?? "")).toMatchObject({ status: "in_progress", assignee: "tester" });
     },
     T,
   );

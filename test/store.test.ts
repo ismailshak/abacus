@@ -61,6 +61,7 @@ describe("BeadStore", () => {
     backend.onWrite = () => {
       throw new BackendError("claimed", "already assigned to alex");
     };
+    const loadsBefore = backend.loads;
     const res = await store.mutate({ op: "status", id: "t-1", status: "in_progress", mutationId: "m1" });
     expect(res).toEqual({
       ok: false,
@@ -71,6 +72,9 @@ describe("BeadStore", () => {
     expect(kinds(events)).toEqual(["snapshot", "diff:optimistic", "diff:rollback", "settled:false"]);
     const rollback = events[2];
     expect(rollback?.type === "diff" && rollback.upserted[0]?.status).toBe("open");
+    // A failed write re-reads storage in case an undo did not take.
+    await store.idle();
+    expect(backend.loads).toBe(loadsBefore + 1);
   });
 
   test("a conflict refreshes the bead to bd's current value", async () => {

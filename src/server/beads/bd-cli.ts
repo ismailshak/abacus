@@ -17,16 +17,64 @@ const TEXT_FLAGS: Record<TextField, string> = {
   notes: "--notes",
 };
 
-/** One bd invocation. `output` says how to read its stdout. */
+/**
+ * One bd invocation. `output` says how to read its stdout. `undo` is the
+ * command that reverses it, for a multi-step write whose later step fails.
+ */
 export interface BdCommand {
   args: string[];
   output: "issues" | "none" | "delete";
+  undo?: string[];
 }
 
 const update = (id: string, ...flags: string[]): BdCommand => ({
   args: ["update", id, ...flags, "--json"],
   output: "issues",
 });
+
+/** An update that `undoFlags` reverses. */
+const undoable = (id: string, flags: string[], undoFlags: string[]): BdCommand => ({
+  ...update(id, ...flags),
+  undo: ["update", id, ...undoFlags, "--json"],
+});
+
+/**
+ * Status moves. bd's `--claim` only takes an `open` bead that is unassigned
+ * (or assigned to the caller), so a claim from any other status first sets
+ * the status to open, and a forced claim first clears the assignee. Every step
+ * before the last carries an undo, so a refused claim leaves the bead as it was.
+ */
+function planStatus(m: Extract<Mutation, { op: "status" }>, bead: Bead | undefined): BdCommand[] {
+  const from = bead?.status ?? "open";
+  if (m.status === "closed") {
+    if (from === "closed") return [];
+    const flags = [...(m.reason ? [`--reason=${m.reason}`] : []), ...(m.force ? ["--force"] : [])];
+    return [{ args: ["close", m.id, ...flags, "--json"], output: "issues" }];
+  }
+  const steps: BdCommand[] = [];
+  let status = from;
+  if (from === "closed") {
+    const reason = bead?.close_reason ? [`--reason=${bead.close_reason}`] : [];
+    steps.push({
+      args: ["reopen", m.id, "--json"],
+      output: "issues",
+      undo: ["close", m.id, ...reason, "--force", "--json"],
+    });
+    status = "open";
+  }
+  if (m.status !== "in_progress") {
+    if (status !== m.status) steps.push(update(m.id, `--status=${m.status}`));
+    return steps;
+  }
+  // Already in progress: nothing to do unless taking it over.
+  if (status === "in_progress" && !m.force) return steps;
+  if (status !== "open") steps.push(undoable(m.id, ["--status=open"], [`--status=${status}`]));
+  // --claim refuses a bead assigned to someone else even with --force; clear the assignee first.
+  if (m.force && bead?.assignee)
+    steps.push(undoable(m.id, ["--assignee=", "--force"], [`--assignee=${bead.assignee}`, "--force"]));
+  steps.push(update(m.id, "--claim"));
+  return steps;
+}
 
 /**
  * The bd commands for a mutation, in order. Pure; `view` is the graph the
@@ -36,23 +84,8 @@ const update = (id: string, ...flags: string[]): BdCommand => ({
 export function planCommands(m: Mutation, view: ReadonlyMap<string, Bead>, bucketPrefix: string): BdCommand[] {
   const bead = view.get(m.id);
   switch (m.op) {
-    case "status": {
-      const wasClosed = bead?.status === "closed";
-      if (m.status === "closed") {
-        if (wasClosed) return [];
-        const flags = [...(m.reason ? [`--reason=${m.reason}`] : []), ...(m.force ? ["--force"] : [])];
-        return [{ args: ["close", m.id, ...flags, "--json"], output: "issues" }];
-      }
-      const steps: BdCommand[] = wasClosed ? [{ args: ["reopen", m.id, "--json"], output: "issues" }] : [];
-      if (m.status === "in_progress") {
-        // --claim refuses an issue assigned to someone else even with --force; clear the assignee first.
-        if (m.force && bead?.assignee) steps.push(update(m.id, "--assignee=", "--force"));
-        steps.push(update(m.id, "--claim"));
-      } else if (!(wasClosed && m.status === "open")) {
-        steps.push(update(m.id, `--status=${m.status}`));
-      }
-      return steps;
-    }
+    case "status":
+      return planStatus(m, bead);
     case "priority":
       return [update(m.id, `--priority=${m.priority}`)];
     case "text":
@@ -164,17 +197,38 @@ export class BdCliBackend implements BeadsBackend {
     if (m.op === "text") await this.checkBase(m);
     const commands = planCommands(m, view, this.opts.bucketPrefix);
     const result: WriteResult = { patches: [], deleted: [] };
+    const done: BdCommand[] = [];
     for (const cmd of commands) {
       const res = await this.run(cmd.args);
       if (res.code !== 0) {
         const message = bdErrorMessage(res);
-        throw new BackendError(refusalCode(message), message);
+        const undoFailed = await this.undo(done);
+        throw new BackendError(
+          refusalCode(message),
+          undoFailed ? `${message} (and undoing the earlier steps failed: ${undoFailed})` : message,
+        );
       }
+      done.push(cmd);
       const json = tryJson(res.stdout);
       if (cmd.output === "issues" && Array.isArray(json)) result.patches.push(...json.map(normalizePatch));
       if (cmd.output === "delete" && m.op === "delete") result.deleted.push(...deleteIds(m, view));
     }
     return result;
+  }
+
+  /** Reverse completed steps, last first. Returns the first failure's message, or null. */
+  private async undo(done: readonly BdCommand[]): Promise<string | null> {
+    let failure: string | null = null;
+    for (const cmd of [...done].reverse()) {
+      if (!cmd.undo) continue;
+      try {
+        const res = await this.run(cmd.undo);
+        if (res.code !== 0) failure ??= bdErrorMessage(res);
+      } catch (e) {
+        failure ??= e instanceof Error ? e.message : String(e);
+      }
+    }
+    return failure;
   }
 
   /** Reject a text edit whose base no longer matches what bd has. */

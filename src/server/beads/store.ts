@@ -303,6 +303,8 @@ export class BeadStore {
         if (error.current) this.confirmed.set(error.current.id, error.current);
         this.publish({ kind: "rollback", mutationId });
         this.emit({ type: "settled", mutationId, ok: false, error });
+        // A failed multi-step write is undone in bd, but re-read to be sure the view matches storage.
+        this.requestReload();
         return { ok: false, mutationId, error };
       }
     });

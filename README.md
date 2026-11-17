@@ -51,6 +51,8 @@ Flow of a mutation:
 2. Applied in memory and broadcast as a `diff` with cause `optimistic`.
 3. Run through bd in one serial queue. Success sends a `confirmed` diff (bd's own values, e.g. `updated_at`) and `settled ok`. Failure sends a `rollback` diff, then `settled` with the error (`claimed` or `blocked` 409, retry with `force`; `conflict` 409; `bd_failed` 502).
 
+Status moves: `bd update --claim` only takes an `open` bead that is unassigned or already yours, so a move to `in_progress` from any other status first sets the status to `open` (reopening a closed bead), and a forced claim first clears the assignee. If a later step is refused, the earlier steps are undone in bd before the error is reported, and the store re-reads bd after every failed write. `bd close` refuses a bead with open blockers or children, or one assigned to someone else, unless forced (`blocked`).
+
 `text` edits carry `base`, the value the edit started from. If bd's current value differs, the edit is a `conflict` and the error's `current` holds bd's bead.
 
 Live refresh: the server watches `<beadsDir>/.beads` and reloads (debounced, coalesced, in the same queue) when the embedded Dolt manifest changes, falling back to `.beads/last-touched` for other backends. Changes are diffed per bead, so the reload after our own write is normally silent.
