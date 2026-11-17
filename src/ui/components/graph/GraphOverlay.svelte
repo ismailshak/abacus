@@ -3,13 +3,13 @@
   decision 5). Shows `graph.scope` (lib/graph/graph.svelte.ts): an epic as a top-down tree
   with outside neighbours as ghosts, or the neighbourhood of one bead. Esc closes.
 
-  Pipeline: model.ts (which beads, which edges) -> layout.ts + ELK in a worker (positions,
-  tree buses, link curves) -> this component: an SVG for the lines under absolutely placed
+  Pipeline: model.ts (which beads, which edges) -> layout.ts + ELK in a worker for an epic,
+  around.ts by hand for a bead (positions, tree buses, link curves) -> this component: an SVG for the lines under absolutely placed
   HTML nodes (GraphNode), both inside one "world" layer moved by the pan/zoom transform.
 
   Keys (scope "graph", lib/keys.ts): hjkl/arrows move focus spatially, Enter opens the bead
   modal, c centres on the focused bead, e goes to its epic, u goes up a scope, f fits,
-  +/- zoom. Mouse: the wheel and a pinch zoom at the pointer; a trackpad's two-finger scroll,
+  +/- zoom, 1/2 show one or two hops around a bead. Mouse: the wheel and a pinch zoom at the pointer; a trackpad's two-finger scroll,
   middle-button drag (or dragging the empty canvas) pan. With the bead modal open on top, hjkl keep moving through the graph.
 -->
 <script lang="ts">
@@ -18,7 +18,8 @@
   import { getApp } from "../../lib/context.ts";
   import { elkRunner } from "../../lib/graph/elk.ts";
   import { closeGraph, graph, openGraph } from "../../lib/graph/graph.svelte.ts";
-  import { layoutGraph, type GraphLayout, type Rect } from "../../lib/graph/layout.ts";
+  import { aroundCounts, aroundRoles, layoutFor, roleLabel } from "../../lib/graph/around.ts";
+  import type { GraphLayout, Rect } from "../../lib/graph/layout.ts";
   import {
     buildGraph,
     epicOf,
@@ -73,14 +74,14 @@
     const m = model;
     if (!m) return;
     const mine = ++run;
-    layoutGraph(m, elkRunner()).then(
+    layoutFor(m, elkRunner()).then(
       (l) => {
         if (mine !== run) return;
         layout = l;
         laidOut = m;
         failed = null;
         if (import.meta.env.DEV)
-          console.debug(`graph ${keyOf(m.scope)}: ${m.nodes.length} nodes, ELK ${l.elkMs.toFixed(1)} ms`);
+          console.debug(`graph ${keyOf(m.scope)}: ${m.nodes.length} nodes, layout ${l.elkMs.toFixed(1)} ms`);
       },
       (e: unknown) => {
         if (mine === run) failed = e instanceof Error ? e.message : String(e);
@@ -162,7 +163,16 @@
     const id = graph.focus;
     if (id === null || !model) return false;
     if (id === model.root) return true;
-    openGraph(scopeFor(id, store.index), id);
+    const next = scopeFor(id, store.index);
+    openGraph(next.kind === "bead" && hops !== null ? { ...next, hops } : next, id);
+    return true;
+  }
+
+  /** Around a bead: show one or two hops out. */
+  function setHops(n: 1 | 2): boolean {
+    const s = graph.scope;
+    if (s?.kind !== "bead") return false;
+    if ((s.hops ?? 1) !== n) openGraph({ kind: "bead", id: s.id, hops: n }, graph.focus ?? s.id);
     return true;
   }
 
@@ -195,6 +205,8 @@
       "graph.epic": toEpic,
       "graph.scopeUp": scopeUp,
       "graph.fit": fit,
+      "graph.hops1": () => setHops(1),
+      "graph.hops2": () => setHops(2),
       "graph.zoomIn": () => zoom(1.25),
       "graph.zoomOut": () => zoom(0.8),
       "graph.close": closeGraph,
@@ -300,6 +312,22 @@
     writePref(LEGEND_PREF, legendOpen);
   }
   const hasGhosts = $derived(laidOut?.nodes.some((n) => n.ghost) ?? false);
+
+  // Around a bead: how far out, each neighbour's role, and the counts the old peek showed.
+  const hops = $derived(graph.scope?.kind === "bead" ? (graph.scope.hops ?? 1) : null);
+  const aroundBead = $derived(laidOut?.scope.kind === "bead" ? laidOut : null);
+  const roles = $derived(aroundBead ? aroundRoles(aroundBead) : new Map<string, never>());
+  const counts = $derived.by(() => {
+    if (!aroundBead) return [];
+    const c = aroundCounts(aroundBead);
+    return [
+      [c.blockers, "Blocked by"],
+      [c.blocked, "Blocks"],
+      [c.related, "Related"],
+    ]
+      .filter(([n]) => (n as number) > 0)
+      .map(([n, label]) => `${label} ${n}`);
+  });
 </script>
 
 <div class="overlay" role="dialog" aria-modal="true" aria-label="Dependency graph{root ? `: ${root.title}` : ''}">
@@ -312,8 +340,31 @@
         <span class="id">{root.id}</span>
       {/if}
       {#if laidOut}<span class="count">{laidOut.nodes.length} beads</span>{/if}
+      {#if aroundBead && counts.length > 0}
+        <span class="count links">
+          {#each counts as c (c)}<span>{c}</span>{/each}
+        </span>
+      {/if}
     </div>
     <div class="tools">
+      {#if hops !== null}
+        <div class="hops" role="group" aria-label="How far out">
+          {#each [1, 2] as const as n (n)}
+            <button
+              type="button"
+              class="tool"
+              class:is-on={hops === n}
+              aria-pressed={hops === n}
+              onclick={() => setHops(n)}
+              use:tooltip={{
+                text: n === 1 ? "Direct neighbours only" : "Neighbours of neighbours too",
+                command: `graph.hops${n}`,
+                placement: "bottom",
+              }}>{n === 1 ? "1 hop" : "2 hops"}</button
+            >
+          {/each}
+        </div>
+      {/if}
       <button
         type="button"
         class="tool"
@@ -434,12 +485,17 @@
               statusName={statusName(node.bead.status)}
               epicName={node.ghost ? ghostEpic(node.id) : null}
               root={node.id === laidOut.root}
+              centre={aroundBead !== null && node.id === laidOut.root}
+              role={roles.has(node.id) ? roleLabel(roles.get(node.id)!, node.bead.status === "closed") : null}
               focused={node.id === graph.focus}
               onpick={pick}
             />
           {/if}
         {/each}
       </div>
+      {#if aroundBead && aroundBead.nodes.length === 1}
+        <p class="alone">Nothing around this bead: no blockers, dependents, related beads, parent or children.</p>
+      {/if}
     {:else}
       <p class="empty">Laying out…</p>
     {/if}
@@ -468,6 +524,7 @@
           <span><kbd>c</kbd> centre</span>
           <span><kbd>e</kbd> epic</span>
           <span><kbd>u</kbd> up</span>
+          {#if hops !== null}<span><kbd>1</kbd><kbd>2</kbd> hops</span>{/if}
           <span><kbd>?</kbd> all keys</span>
         </p>
       {/if}
@@ -588,6 +645,28 @@
     width: 30px;
     padding: 0;
     justify-content: center;
+  }
+  .hops {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .tool.is-on {
+    border-color: var(--chrome-muted);
+    color: var(--chrome-text);
+  }
+  .count.links {
+    display: inline-flex;
+    gap: 10px;
+  }
+  .alone {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    color: var(--text-subtle);
+    font-size: 13px;
   }
   .zoom {
     display: flex;

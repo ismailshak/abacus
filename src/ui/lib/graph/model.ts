@@ -6,7 +6,10 @@
  *   epic  every descendant of a bead (by parent) under it as the root, plus
  *         beads outside the tree linked to a member, as ghosts.
  *   bead  one bead and its neighbours within 1 or 2 hops, where a hop is any
- *         link or a parent/child step.
+ *         link or a parent/child step. Tree steps keep going one way: up from
+ *         the parent to the grandparent, down from a child to grandchildren, and
+ *         never from a bead reached by a link, so 2 hops shows no siblings and
+ *         no blockers' children.
  */
 import type { GraphIndex } from "../../../shared/graph.ts";
 import type { Bead } from "../../../shared/types.ts";
@@ -124,19 +127,25 @@ function childEdge(parent: string, child: string): GraphEdge {
 function beadGraph(scope: GraphScope & { kind: "bead" }, centre: Bead, index: GraphIndex): GraphModel {
   const hops = scope.hops ?? 1;
   const dist = new Map([[centre.id, 0]]);
+  // How each bead was reached, which decides the tree steps it may take next.
+  const how = new Map<string, "centre" | "up" | "down" | "link">([[centre.id, "centre"]]);
   let frontier = [centre.id];
   for (let hop = 1; hop <= hops; hop++) {
     const next: string[] = [];
     for (const id of frontier) {
       const bead = index.byId.get(id);
-      const around = [
-        ...linksOf(id, index).map((e) => (e.from === id ? e.to : e.from)),
-        ...(bead?.parent && index.byId.has(bead.parent) ? [bead.parent] : []),
-        ...(index.children.get(id) ?? []),
+      const came = how.get(id)!;
+      const up = came === "centre" || came === "up";
+      const down = came === "centre" || came === "down";
+      const around: [string, "up" | "down" | "link"][] = [
+        ...linksOf(id, index).map((e): [string, "link"] => [e.from === id ? e.to : e.from, "link"]),
+        ...(up && bead?.parent ? [[bead.parent, "up"] as [string, "up"]] : []),
+        ...(down ? (index.children.get(id) ?? []).map((c): [string, "down"] => [c, "down"]) : []),
       ];
-      for (const other of around) {
+      for (const [other, step] of around) {
         if (dist.has(other) || !index.byId.has(other)) continue;
         dist.set(other, hop);
+        how.set(other, step);
         next.push(other);
       }
     }

@@ -106,6 +106,21 @@ describe("buildGraph: bead scope", () => {
     expect(edgeIds(m)).toContain("blocks:c>d");
   });
 
+  test("two hops follow the tree one way only: no siblings, no children of linked beads", () => {
+    const tree = index(
+      bead("g", { issue_type: "epic" }),
+      bead("p", { parent: "g", issue_type: "feature" }),
+      bead("b", { parent: "p", dependencies: [dep("x", "blocks")] }),
+      bead("sib", { parent: "p" }),
+      bead("k", { parent: "b" }),
+      bead("kk", { parent: "k" }),
+      bead("x"),
+      bead("xk", { parent: "x" }),
+    );
+    const m = buildGraph({ kind: "bead", id: "b", hops: 2 }, tree);
+    expect(ids(m)).toEqual(["b", "k", "p", "x", "g", "kk"]);
+  });
+
   test("a parent outside the neighbourhood gives no tree edge", () => {
     const m = buildGraph({ kind: "bead", id: "c" }, idx);
     expect(ids(m)).toEqual(["c", "b", "d"]);

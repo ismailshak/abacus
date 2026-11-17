@@ -449,10 +449,16 @@ function fanLines(fan: Fan, at: Rect, nodes: Map<string, Rect>): string {
 
 // ---------------------------------------------------------------- links
 
-type Side = "top" | "bottom";
+type Side = "top" | "bottom" | "left" | "right";
+const across = (s: Side) => s === "left" || s === "right";
 
-/** Which sides a link leaves and enters by: down, up, or an arch over the top within a row. */
-export function linkSides(a: Rect, b: Rect): [Side, Side] {
+/**
+ * Which sides a link leaves and enters by: down, up, or an arch over the top within a row.
+ * `sideways` (beads level with each other around a bead) runs it straight across instead.
+ */
+export function linkSides(a: Rect, b: Rect, sideways = false): [Side, Side] {
+  if (sideways && b.x >= a.x + a.w) return ["right", "left"];
+  if (sideways && a.x >= b.x + b.w) return ["left", "right"];
   if (b.y >= a.y + a.h) return ["bottom", "top"];
   if (a.y >= b.y + b.h) return ["top", "bottom"];
   return ["top", "top"];
@@ -472,11 +478,20 @@ export function spreadAnchors(r: Rect, n: number): number[] {
   });
 }
 
+/** Spread `n` anchors down a node's left or right edge, ordered by where the other ends are. */
+export function spreadAcross(r: Rect, n: number): number[] {
+  const lo = r.y + r.h * 0.2;
+  const hi = r.y + r.h * 0.8;
+  return Array.from({ length: n }, (_, i) => lo + ((hi - lo) * (i + 1)) / (n + 1));
+}
+
+/** `sideways(from, to)`: the pair is level (around a bead), so its link runs across; see linkSides. */
 export function linkPaths(
   model: GraphModel,
   prep: Pick<Prepared, "kids" | "box" | "fans">,
   placed: Map<string, Rect>,
   nodes: Map<string, Rect>,
+  sideways: (from: string, to: string) => boolean = () => false,
 ): LinkPath[] {
   // Child edges no bus draws (see busTargets) are drawn as curves too.
   const drawn = new Set<string>();
@@ -486,33 +501,41 @@ export function linkPaths(
   }
   const edges = model.edges.filter((e) => nodes.has(e.from) && nodes.has(e.to) && !drawn.has(e.id));
 
-  const slots = new Map<string, { edge: GraphEdge; end: "from" | "to"; otherX: number }[]>();
+  const slots = new Map<string, { edge: GraphEdge; end: "from" | "to"; other: number }[]>();
   const sidesOf = new Map<string, [Side, Side]>();
   for (const e of edges) {
     const a = nodes.get(e.from)!;
     const b = nodes.get(e.to)!;
-    const sides = linkSides(a, b);
+    const sides = linkSides(a, b, sideways(e.from, e.to));
     sidesOf.set(e.id, sides);
-    const push = (node: string, side: Side, end: "from" | "to", other: Rect) => {
+    const push = (node: string, side: Side, end: "from" | "to", o: Rect) => {
       const key = `${node}:${side}`;
-      slots.set(key, [...(slots.get(key) ?? []), { edge: e, end, otherX: other.x + other.w / 2 }]);
+      const other = across(side) ? o.y + o.h / 2 : o.x + o.w / 2;
+      slots.set(key, [...(slots.get(key) ?? []), { edge: e, end, other }]);
     };
     push(e.from, sides[0], "from", b);
     push(e.to, sides[1], "to", a);
   }
+  // Along the edge each link leaves by: x on the top or bottom, y on the left or right.
   const anchor = new Map<string, number>();
   for (const [key, list] of slots) {
     const node = key.slice(0, key.lastIndexOf(":"));
-    list.sort((p, q) => p.otherX - q.otherX || compareIds(p.edge.id, q.edge.id));
-    const xs = spreadAnchors(nodes.get(node)!, list.length);
-    list.forEach((s, i) => anchor.set(`${s.edge.id}:${s.end}`, xs[i]!));
+    const side = key.slice(key.lastIndexOf(":") + 1) as Side;
+    list.sort((p, q) => p.other - q.other || compareIds(p.edge.id, q.edge.id));
+    const r = nodes.get(node)!;
+    const at = across(side) ? spreadAcross(r, list.length) : spreadAnchors(r, list.length);
+    list.forEach((s, i) => anchor.set(`${s.edge.id}:${s.end}`, at[i]!));
   }
+  const point = (r: Rect, side: Side, along: number): Point =>
+    side === "left"
+      ? { x: r.x, y: along }
+      : side === "right"
+        ? { x: r.x + r.w, y: along }
+        : { x: along, y: side === "top" ? r.y : r.y + r.h };
   return edges.map((edge) => {
-    const a = nodes.get(edge.from)!;
-    const b = nodes.get(edge.to)!;
     const [sa, sb] = sidesOf.get(edge.id)!;
-    const p0 = { x: anchor.get(`${edge.id}:from`)!, y: sa === "top" ? a.y : a.y + a.h };
-    const p3 = { x: anchor.get(`${edge.id}:to`)!, y: sb === "top" ? b.y : b.y + b.h };
+    const p0 = point(nodes.get(edge.from)!, sa, anchor.get(`${edge.id}:from`)!);
+    const p3 = point(nodes.get(edge.to)!, sb, anchor.get(`${edge.id}:to`)!);
     return { edge, d: curve(p0, p3, sa, sb) };
   });
 }
@@ -520,7 +543,12 @@ export function linkPaths(
 export function curve(p0: Point, p3: Point, sa: Side, sb: Side): string {
   let c1: Point;
   let c2: Point;
-  if (sa === "top" && sb === "top") {
+  if (across(sa)) {
+    const dx = Math.max(24, Math.abs(p3.x - p0.x) / 2);
+    const s = sa === "right" ? 1 : -1;
+    c1 = { x: p0.x + s * dx, y: p0.y };
+    c2 = { x: p3.x - s * dx, y: p3.y };
+  } else if (sa === "top" && sb === "top") {
     const h = Math.min(90, Math.max(28, Math.abs(p3.x - p0.x) * 0.25));
     const top = Math.min(p0.y, p3.y) - h;
     c1 = { x: p0.x, y: top };

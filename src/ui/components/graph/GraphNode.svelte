@@ -2,6 +2,8 @@
   One bead in the dependency graph, drawn like a small board card: a status stripe in its lane's
   colour, type icon and title, then id and status. Closed beads say so (a check and "Closed"),
   not only by fading; ghosts (outside the graph's epic) are dashed and name the epic they are in.
+  Around a bead, its neighbours carry their role ("Blocks this", "Waiting on this", "Related")
+  and the bead itself (`centre`) stands out.
   A button with `data-id`, so Enter and Space reach the graph's keys rather than clicking it.
 -->
 <script lang="ts">
@@ -18,11 +20,26 @@
     /** For ghosts: the epic the bead belongs to. */
     epicName: string | null;
     root: boolean;
+    /** The bead a bead-scope graph is around. */
+    centre?: boolean;
+    /** Around a bead: how this neighbour relates to it. */
+    role?: string | null;
     focused: boolean;
     onpick: (id: string) => void;
   }
 
-  const { node, rect, lane, statusName, epicName, root, focused, onpick }: Props = $props();
+  const {
+    node,
+    rect,
+    lane,
+    statusName,
+    epicName,
+    root,
+    centre = false,
+    role = null,
+    focused,
+    onpick,
+  }: Props = $props();
   const closed = $derived(node.bead.status === "closed");
 </script>
 
@@ -32,6 +49,7 @@
   class:is-ghost={node.ghost}
   class:is-closed={closed}
   class:is-root={root}
+  class:is-centre={centre}
   class:is-focused={focused}
   data-id={node.id}
   tabindex={focused ? 0 : -1}
@@ -40,7 +58,9 @@
   style:width="{rect.w}px"
   style:height="{rect.h}px"
   style:--status={lane ? `var(--lane-${lane})` : "var(--text-subtle)"}
-  aria-label="{node.id}: {node.bead.title}, {statusName}{node.ghost ? ', outside this graph' : ''}"
+  aria-label="{node.id}: {node.bead.title}, {statusName}{node.ghost ? ', outside this graph' : ''}{role
+    ? `, ${role}`
+    : ''}"
   onclick={() => onpick(node.id)}
 >
   <span class="title"><TypeIcon type={node.bead.issue_type} /><span class="text">{node.bead.title}</span></span>
@@ -54,6 +74,7 @@
       <span class="status">{statusName}</span>
     {/if}
     {#if node.ghost && epicName}<span class="epic">in {epicName}</span>{/if}
+    {#if role}<span class="role">{role}</span>{/if}
   </span>
 </button>
 
@@ -114,6 +135,14 @@
     font-weight: var(--title-weight);
     line-height: 1.25;
   }
+  /* The bead a neighbourhood is around: a heavier frame in the focus colour's family. */
+  .node.is-centre {
+    border-width: 2px;
+    border-color: color-mix(in srgb, var(--focus) 55%, var(--border-strong));
+    box-shadow:
+      var(--shadow-raised),
+      0 0 0 5px color-mix(in srgb, var(--focus) 12%, transparent);
+  }
   .is-root .title {
     font-weight: var(--strong-weight);
   }
@@ -163,6 +192,13 @@
     stroke-width: 1.8;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .role {
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-muted);
+    font-weight: var(--strong-weight);
   }
   .epic {
     overflow: hidden;
