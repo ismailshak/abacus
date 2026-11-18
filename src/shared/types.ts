@@ -76,6 +76,8 @@ export interface Config {
     staleActiveDays: number;
     /** Stale: any other bead (open, blocked) idle this long. */
     staleOpenDays: number;
+    /** Show the overdue count on the Dock icon (desktop app). */
+    dockBadge: boolean;
   };
   statusNames: Record<string, string>;
   priorities: string[];

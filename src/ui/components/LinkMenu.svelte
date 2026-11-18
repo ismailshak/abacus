@@ -168,8 +168,8 @@
     max-height: min(320px, 60vh);
     overflow-y: auto;
     padding: 4px;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: var(--scrollbar-width);
+    scrollbar-color: var(--scrollbar-color);
   }
   .pop-list:focus {
     outline: none;
@@ -188,7 +188,7 @@
     border-radius: var(--radius-control);
     color: var(--text);
     font-size: 13px;
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .row.is-active {
     background: var(--surface-selected);

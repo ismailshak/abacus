@@ -42,6 +42,13 @@ textarea {
   outline-offset: 2px;
 }
 
+/* Thin themed scrollbars in the browser; the system's own in the app (see html.native below). */
+:root {
+  --pointer: pointer;
+  --scrollbar-width: thin;
+  --scrollbar-color: var(--border-strong) transparent;
+}
+
 kbd {
   display: inline-block;
   min-width: 18px;
@@ -122,4 +129,43 @@ kbd {
     transition-duration: 0ms !important;
     animation-duration: 0ms !important;
   }
+}
+
+/* The desktop app: hand these to the host OS rather than mimic it, and switch off web-only behaviour. */
+:root.native {
+  /* Focus colour and the pointing hand stay the theme's and the web's: our controls are drawn in the
+     theme, not as native ones, so the system ring looks foreign and the arrow loses the click affordance. */
+  --scrollbar-width: auto;
+  --scrollbar-color: auto;
+}
+
+/* The page itself never rubber-bands; inner scroll areas keep macOS's elastic scrolling. */
+html.native,
+html.native body {
+  overscroll-behavior: none;
+}
+
+/* Chrome is not text: no selecting it, arrow cursor. Fields and bead text opt back in. */
+html.native body {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+html.native input,
+html.native textarea,
+html.native [contenteditable],
+html.native .detail .prose,
+html.native .detail h1,
+html.native .detail .stamps {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: auto;
+}
+
+/* Links and icons can't be dragged out of the window. */
+html.native a,
+html.native img,
+html.native svg {
+  -webkit-user-drag: none;
 }

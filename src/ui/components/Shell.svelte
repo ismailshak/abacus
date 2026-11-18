@@ -9,15 +9,18 @@
   import { createKeyHandler, registerCommands } from "../lib/keyboard.ts";
   import type { BoardStore } from "../lib/store.svelte.ts";
   import { openBead, ui } from "../lib/ui.svelte.ts";
+  import { isNative } from "../lib/native.ts";
   import { keyScope } from "../lib/view.ts";
   import { bigPicture, readView, route, showView } from "../lib/view.svelte.ts";
   import BeadModal from "./BeadModal.svelte";
+  import DockBadge from "./DockBadge.svelte";
   import BigPicture from "./BigPicture.svelte";
   import Board from "./Board.svelte";
   import GraphOverlay from "./graph/GraphOverlay.svelte";
   import HelpDialog from "./HelpDialog.svelte";
   import HookToasts from "./HookToasts.svelte";
   import LinkMenu from "./LinkMenu.svelte";
+  import PopupMenu from "./PopupMenu.svelte";
   import Toasts from "./Toasts.svelte";
   import Tooltip from "./Tooltip.svelte";
   import TopBar from "./TopBar.svelte";
@@ -98,7 +101,9 @@
 <HookToasts />
 <Toasts />
 <LinkMenu />
+<PopupMenu />
 <Tooltip />
+{#if isNative}<DockBadge />{/if}
 
 <style>
   .app {

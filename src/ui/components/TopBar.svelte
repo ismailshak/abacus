@@ -236,7 +236,7 @@
     color: var(--chrome-muted);
     font-size: 12.5px;
     white-space: nowrap;
-    cursor: pointer;
+    cursor: var(--pointer);
     transition:
       color var(--dur-fast) var(--ease-out),
       background-color var(--dur-fast) var(--ease-out);
@@ -332,7 +332,7 @@
     border-radius: var(--radius-control);
     background: none;
     color: var(--chrome-muted);
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .search-clear:hover {
     color: var(--chrome-text);
@@ -367,7 +367,7 @@
     border-radius: var(--radius-control);
     background: none;
     color: var(--chrome-muted);
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .icon-btn:hover {
     color: var(--chrome-text);

@@ -128,7 +128,7 @@
     background: none;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-control);
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .retry {
     margin-left: 6px;
@@ -209,7 +209,7 @@
     font-size: 12px;
     color: var(--text-subtle);
     text-align: left;
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .head svg {
     flex: none;

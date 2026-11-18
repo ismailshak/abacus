@@ -721,7 +721,7 @@
     font-size: 12px;
     font-weight: var(--label-weight);
     letter-spacing: var(--label-tracking);
-    cursor: pointer;
+    cursor: var(--pointer);
     transition:
       border-color var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
@@ -949,7 +949,7 @@
     font-weight: var(--label-weight);
     letter-spacing: var(--label-tracking);
     text-transform: var(--label-transform);
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .legend-toggle:hover {
     color: var(--text);

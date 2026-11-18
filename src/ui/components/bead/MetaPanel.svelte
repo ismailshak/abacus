@@ -361,7 +361,7 @@
     border-radius: var(--radius-pill);
     background: none;
     color: var(--text-subtle);
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .chips button:hover {
     color: var(--text);

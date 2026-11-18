@@ -176,7 +176,7 @@
     color: var(--text);
     font-size: 13px;
     text-align: left;
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .open:hover {
     background: var(--surface-sunken);
@@ -210,7 +210,7 @@
     border-radius: var(--radius-control);
     background: none;
     color: var(--text-subtle);
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .rm:hover {
     color: var(--danger-text);
@@ -248,7 +248,7 @@
     color: var(--text);
     font-size: 13px;
     text-align: left;
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .results button:hover,
   .results button.on {

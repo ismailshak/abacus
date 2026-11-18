@@ -336,9 +336,14 @@ describe("theme lookup", () => {
 describe("attention config", () => {
   test("defaults, and a local override merges key by key", async () => {
     const { config } = await loadConfig(fakeRuntime());
-    expect(config.attention).toEqual({ dueSoonDays: 7, staleActiveDays: 7, staleOpenDays: 30 });
+    expect(config.attention).toEqual({ dueSoonDays: 7, staleActiveDays: 7, staleOpenDays: 30, dockBadge: true });
     const rt = fakeRuntime({ [CFG]: JSON.stringify({ attention: { dueSoonDays: 3 } }) });
-    expect((await loadConfig(rt)).config.attention).toEqual({ dueSoonDays: 3, staleActiveDays: 7, staleOpenDays: 30 });
+    expect((await loadConfig(rt)).config.attention).toEqual({
+      dueSoonDays: 3,
+      staleActiveDays: 7,
+      staleOpenDays: 30,
+      dockBadge: true,
+    });
   });
 
   test("rejects a threshold below its minimum", async () => {

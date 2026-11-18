@@ -70,7 +70,7 @@
     font: inherit;
     font-family: var(--font-mono);
     color: var(--text-muted);
-    cursor: pointer;
+    cursor: var(--pointer);
     transition:
       color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),

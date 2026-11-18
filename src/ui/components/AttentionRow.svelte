@@ -72,7 +72,7 @@
     border-radius: var(--radius-control);
     color: var(--text);
     font-size: 13px;
-    cursor: pointer;
+    cursor: var(--pointer);
     transition: background-color var(--dur-fast) var(--ease-out);
   }
   .row:hover {

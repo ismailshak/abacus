@@ -75,7 +75,7 @@
     border-radius: var(--radius-card);
     color: var(--text-subtle);
     font-size: 12px;
-    cursor: pointer;
+    cursor: var(--pointer);
     user-select: none;
     -webkit-user-select: none;
     transition:
@@ -109,7 +109,7 @@
     font-family: var(--font-mono);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .fold:hover {
     color: var(--text);

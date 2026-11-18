@@ -354,7 +354,7 @@
     font-size: 12.5px;
     text-align: left;
     white-space: nowrap;
-    cursor: pointer;
+    cursor: var(--pointer);
     transition: color var(--dur-fast) var(--ease-out);
   }
   .bar:hover {
@@ -449,8 +449,8 @@
     min-height: 0;
     padding: 0 6px 8px;
     overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: var(--scrollbar-width);
+    scrollbar-color: var(--scrollbar-color);
   }
   .empty {
     margin: 0;

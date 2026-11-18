@@ -252,7 +252,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-raised);
-    cursor: pointer;
+    cursor: var(--pointer);
     user-select: none;
     -webkit-user-select: none;
     transition:
@@ -400,7 +400,7 @@
     font-family: var(--font-mono);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .fold:hover {
     color: var(--text);
@@ -419,7 +419,7 @@
     margin: 0;
     background: none;
     font-family: inherit;
-    cursor: pointer;
+    cursor: var(--pointer);
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -467,7 +467,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .epic-tag:hover {
     filter: brightness(1.06);
@@ -484,7 +484,7 @@
     color: var(--external-ref-text, var(--text-subtle));
   }
   button.ext-ref {
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   button.ext-ref:hover {
     background: var(--surface-sunken);

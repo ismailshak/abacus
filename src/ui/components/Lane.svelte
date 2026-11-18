@@ -155,7 +155,7 @@
     background: var(--surface-raised);
     color: var(--text-muted);
     font-size: 12px;
-    cursor: pointer;
+    cursor: var(--pointer);
     transition:
       border-color var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
@@ -185,8 +185,8 @@
     flex-direction: column;
     gap: var(--card-gap);
     padding: 9px 8px 12px; /* room above the first card for a dependency label */
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: var(--scrollbar-width);
+    scrollbar-color: var(--scrollbar-color);
   }
   .lane-empty {
     margin: 4px 0;

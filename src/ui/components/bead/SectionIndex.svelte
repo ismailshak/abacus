@@ -232,7 +232,7 @@
     letter-spacing: var(--label-tracking);
     text-transform: var(--label-transform);
     white-space: nowrap;
-    cursor: pointer;
+    cursor: var(--pointer);
     transition:
       color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out);

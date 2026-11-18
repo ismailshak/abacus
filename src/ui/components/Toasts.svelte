@@ -94,7 +94,7 @@
     border-radius: var(--radius-control);
     background: none;
     color: var(--toast-text);
-    cursor: pointer;
+    cursor: var(--pointer);
     font-weight: var(--strong-weight);
   }
   .drain {

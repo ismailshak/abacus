@@ -1,6 +1,6 @@
 /**
  * Menus built from the command registry. Pure: what a right-click on each kind of target offers, as a
- * MenuSpec the native adapter (native-menu.ts) turns into a menu. Labels come from COMMAND_HELP
+ * MenuSpec that PopupMenu.svelte shows (popup-menu.ts fromSpec turns it into menu items). Labels come from COMMAND_HELP
  * (`menuLabel ?? label`) and keys from BINDINGS, so a menu item names the keys that do the same thing,
  * and choosing it runs the same command with the same sequence (keyboard.ts runCommand).
  *

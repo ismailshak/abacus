@@ -100,7 +100,7 @@
     color: var(--text);
     font: inherit;
     text-align: left;
-    cursor: pointer;
+    cursor: var(--pointer);
     transition:
       border-color var(--dur-fast) var(--ease-out),
       box-shadow var(--dur-fast) var(--ease-out),

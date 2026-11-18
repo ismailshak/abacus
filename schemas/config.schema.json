@@ -83,6 +83,10 @@
           "type": "integer",
           "minimum": 1,
           "description": "Any other bead (open, blocked) with no update for this many days is stale (default 30). Closed and deferred beads are never stale."
+        },
+        "dockBadge": {
+          "type": "boolean",
+          "description": "Show the number of overdue beads on the Dock icon (desktop app)."
         }
       }
     },

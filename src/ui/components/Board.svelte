@@ -753,7 +753,7 @@
     background: var(--surface-raised);
     color: var(--text);
     font-size: 13px;
-    cursor: pointer;
+    cursor: var(--pointer);
     transition: border-color var(--dur-fast) var(--ease-out);
   }
   .no-match button:hover {

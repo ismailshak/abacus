@@ -121,7 +121,7 @@
     border-radius: var(--radius-control);
     background: none;
     color: var(--text);
-    cursor: pointer;
+    cursor: var(--pointer);
     font: inherit;
   }
   button:disabled {

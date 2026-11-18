@@ -7,16 +7,18 @@
 mod shell_env;
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
-use tauri::menu::Menu;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::webview::PageLoadEvent;
 use tauri::{
     AppHandle, Manager, RunEvent, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 use tauri_plugin_window_state::StateFlags;
@@ -26,6 +28,7 @@ use tauri_plugin_window_state::StateFlags;
 /// browser build's 4747.
 const PORT: u16 = 47318;
 const MAIN: &str = "main";
+const SETTINGS: &str = "settings";
 const ERROR: &str = "error";
 const READY_PREFIX: &str = "abacus ready ";
 /// How long Cmd+Q waits for the server to drain after SIGTERM before killing it. The server's own drain is 2s.
@@ -50,6 +53,11 @@ struct Sidecar {
     quitting: AtomicBool,
 }
 
+/// Where the server reads config.json, resolved from the sidecar's environment. A Dock-launched app's own env
+/// lacks the login shell's ABACUS_CONFIG, so Settings… must use the same one the server got.
+#[derive(Default)]
+struct ConfigDir(Mutex<Option<PathBuf>>);
+
 fn main() {
     tauri::Builder::default()
         // First, so a second launch focuses this one before anything else starts.
@@ -66,8 +74,14 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         // The standard macOS menus. The Edit menu is what makes Cmd+C/V/X/A work in text inputs.
-        .menu(|app| Menu::default(app))
+        .menu(build_menu)
+        .on_menu_event(|app, event| {
+            if event.id() == SETTINGS {
+                open_settings(app);
+            }
+        })
         .manage(Sidecar::default())
+        .manage(ConfigDir::default())
         .setup(|app| {
             let app = app.handle();
             if tauri::is_dev() {
@@ -78,12 +92,16 @@ fn main() {
                     .dev_url
                     .clone()
                     .expect("devUrl is set in tauri.conf.json");
+                // No sidecar spawn from here, so this process's env is the nearest thing to what the server got.
+                let vars: Vec<_> = std::env::vars().collect();
+                *app.state::<ConfigDir>().0.lock().unwrap() = Some(config_dir(&vars));
                 open_window(app, MAIN, WebviewUrl::External(url), None)?;
             } else {
                 // Off the main thread: asking the login shell for its environment takes a moment (up to a timeout).
                 let app = app.clone();
                 std::thread::spawn(move || {
                     let env = sidecar_env();
+                    *app.state::<ConfigDir>().0.lock().unwrap() = Some(config_dir(&env.vars));
                     if let Err(e) = spawn_sidecar(&app, env) {
                         show_error(&app, &format!("Could not start the abacus server: {e}"));
                     }
@@ -364,4 +382,56 @@ fn show_existing(app: &AppHandle) {
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
+}
+
+/// The standard macOS menus with Settings… (Cmd+,) added to the app menu, where Tauri's default has none. The Edit
+/// menu is what makes Cmd+C/V/X/A work in text inputs.
+fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::default(app)?;
+    // The first submenu is the app menu: About, separator, Services… Settings… goes after the first separator.
+    if let Some(tauri::menu::MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
+        let settings = MenuItem::with_id(app, SETTINGS, "Settings…", true, Some("CmdOrCtrl+,"))?;
+        let separator = PredefinedMenuItem::separator(app)?;
+        app_menu.insert_items(&[&settings, &separator], 2)?;
+    }
+    Ok(menu)
+}
+
+/// Mirrors `configDirFor` in src/server/config.ts: $ABACUS_CONFIG (with a leading `~` expanded) if non-empty,
+/// else ~/.config/abacus.
+fn config_dir(vars: &[(String, String)]) -> PathBuf {
+    let get = |key: &str| vars.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+    let home = get("HOME")
+        .map(str::to_string)
+        .or_else(|| std::env::var("HOME").ok())
+        .unwrap_or_default();
+    match get("ABACUS_CONFIG").filter(|v| !v.is_empty()) {
+        Some("~") => PathBuf::from(home),
+        Some(v) if v.starts_with("~/") => PathBuf::from(format!("{home}{}", &v[1..])),
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(format!("{home}/.config/abacus")),
+    }
+}
+
+/// Open config.json in the user's default app for .json; if it doesn't exist yet, reveal its folder in Finder
+/// (creating the folder if needed) so there's somewhere to put one.
+fn open_settings(app: &AppHandle) {
+    let dir = app
+        .state::<ConfigDir>()
+        .0
+        .lock()
+        .unwrap()
+        .clone()
+        .unwrap_or_else(|| config_dir(&std::env::vars().collect::<Vec<_>>()));
+    let file = dir.join("config.json");
+    let result = if file.exists() {
+        app.opener().open_path(file.to_string_lossy(), None::<&str>)
+    } else {
+        std::fs::create_dir_all(&dir)
+            .map_err(tauri_plugin_opener::Error::from)
+            .and_then(|_| app.opener().reveal_item_in_dir(&dir))
+    };
+    if let Err(e) = result {
+        eprintln!("abacus: could not open settings ({}): {e}", file.display());
+    }
 }

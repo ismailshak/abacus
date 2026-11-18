@@ -48,7 +48,8 @@
   "attention": {
     "dueSoonDays": 7,
     "staleActiveDays": 7,
-    "staleOpenDays": 30
+    "staleOpenDays": 30,
+    "dockBadge": true
   },
   "statusNames": {
     "open": "Open",

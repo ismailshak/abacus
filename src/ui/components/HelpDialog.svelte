@@ -120,7 +120,7 @@
     align-items: center;
     gap: 10px;
     color: var(--text-subtle);
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   summary::before {
     content: "▸";

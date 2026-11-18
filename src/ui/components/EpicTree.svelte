@@ -656,7 +656,7 @@
     color: var(--text-muted);
     font: inherit;
     font-size: 12px;
-    cursor: pointer;
+    cursor: var(--pointer);
     transition:
       border-color var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
@@ -729,7 +729,7 @@
     padding: 0 10px;
     color: var(--text);
     font-size: 13px;
-    cursor: pointer;
+    cursor: var(--pointer);
     /* Room for the sticky header when a keyboard move scrolls a row into view. */
     scroll-margin-top: 84px;
     scroll-margin-bottom: 8px;
@@ -793,7 +793,7 @@
     border-radius: var(--radius-control);
     background: none;
     color: var(--text-subtle);
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .fold:hover {
     background: var(--surface-sunken);
@@ -935,7 +935,7 @@
     color: var(--text-muted);
     font: inherit;
     font-size: 12px;
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .next-link:hover {
     color: var(--text);

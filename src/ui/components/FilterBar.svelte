@@ -281,7 +281,7 @@
     background: none;
     color: var(--chrome-muted);
     font-size: 12.5px;
-    cursor: pointer;
+    cursor: var(--pointer);
     transition:
       background-color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),
@@ -324,7 +324,7 @@
     background: none;
     color: var(--accent);
     font-size: 12px;
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .clear-all:hover {
     color: var(--accent-hover);

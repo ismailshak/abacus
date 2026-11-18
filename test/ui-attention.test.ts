@@ -27,7 +27,7 @@ function input(beads: Bead[], over: Partial<AttentionInput> = {}): AttentionInpu
     byId: new Map(beads.map((b) => [b.id, b])),
     now: NOW,
     me: "me",
-    settings: { dueSoonDays: 7, staleActiveDays: 7, staleOpenDays: 30 },
+    settings: { dueSoonDays: 7, staleActiveDays: 7, staleOpenDays: 30, dockBadge: true },
     ...over,
   };
 }
@@ -181,13 +181,17 @@ describe("selectDueSoon", () => {
     const beads = [bead("w-edge", { due_at: nov(24) }), bead("w-out", { due_at: nov(25) })];
     expect(ids(selectDueSoon(input(beads)))).toEqual(["w-edge"]);
     expect(
-      ids(selectDueSoon(input(beads, { settings: { dueSoonDays: 8, staleActiveDays: 7, staleOpenDays: 30 } }))),
+      ids(
+        selectDueSoon(
+          input(beads, { settings: { dueSoonDays: 8, staleActiveDays: 7, staleOpenDays: 30, dockBadge: true } }),
+        ),
+      ),
     ).toEqual(["w-edge", "w-out"]);
   });
 
   test("a window of 0 days lists only what is due today", () => {
     const beads = [bead("w-today", { due_at: nov(17) }), bead("w-tomorrow", { due_at: nov(18) })];
-    const settings = { dueSoonDays: 0, staleActiveDays: 7, staleOpenDays: 30 };
+    const settings = { dueSoonDays: 0, staleActiveDays: 7, staleOpenDays: 30, dockBadge: true };
     expect(ids(selectDueSoon(input(beads, { settings })))).toEqual(["w-today"]);
   });
 
@@ -248,7 +252,7 @@ describe("selectStale", () => {
       bead("w-b", { updated_at: nov(12, 12) }),
     ];
     expect(ids(selectStale(input(beads)))).toEqual([]);
-    const settings = { dueSoonDays: 7, staleActiveDays: 2, staleOpenDays: 5 };
+    const settings = { dueSoonDays: 7, staleActiveDays: 2, staleOpenDays: 5, dockBadge: true };
     expect(ids(selectStale(input(beads, { settings })))).toEqual(["w-b", "w-a"]);
   });
 

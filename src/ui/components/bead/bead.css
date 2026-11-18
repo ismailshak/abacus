@@ -23,7 +23,7 @@
   font-weight: var(--label-weight);
   letter-spacing: var(--label-tracking);
   text-transform: var(--label-transform);
-  cursor: pointer;
+  cursor: var(--pointer);
   transition:
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out);
@@ -91,7 +91,7 @@
   border: 0;
   background: none;
   color: var(--text-muted);
-  cursor: pointer;
+  cursor: var(--pointer);
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -194,7 +194,7 @@
   letter-spacing: inherit;
   text-transform: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--pointer);
 }
 .detail .fold svg {
   flex: none;
@@ -315,8 +315,8 @@
   font-size: 12.5px;
   line-height: 1.55;
   overflow-x: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: var(--scrollbar-width);
+  scrollbar-color: var(--scrollbar-color);
 }
 .detail .prose pre code {
   padding: 0;
@@ -342,7 +342,7 @@
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 0.9em;
-  cursor: pointer;
+  cursor: var(--pointer);
   text-decoration: underline;
   text-decoration-color: var(--border-strong);
   text-underline-offset: 2px;
@@ -360,8 +360,8 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   overflow-x: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: var(--scrollbar-width);
+  scrollbar-color: var(--scrollbar-color);
 }
 .detail .prose table {
   border-collapse: collapse;

@@ -238,7 +238,7 @@
     background: none;
     color: var(--text-subtle);
     font-size: 12px;
-    cursor: pointer;
+    cursor: var(--pointer);
     opacity: 0;
     transition: opacity var(--dur-fast) var(--ease-out);
   }

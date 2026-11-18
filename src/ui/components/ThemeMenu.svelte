@@ -236,7 +236,7 @@
     border-radius: var(--radius-control);
     background: none;
     color: var(--chrome-muted);
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .icon-btn:hover,
   .icon-btn.is-open {
@@ -274,8 +274,8 @@
     max-height: min(420px, 70vh);
     overflow-y: auto;
     padding: 4px;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: var(--scrollbar-width);
+    scrollbar-color: var(--scrollbar-color);
   }
   .pop-list:focus {
     outline: none;
@@ -305,7 +305,7 @@
     color: var(--text);
     font-size: 13px;
     text-align: left;
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .row.is-active {
     background: var(--surface-selected);
@@ -349,7 +349,7 @@
     background: none;
     color: var(--text-muted);
     font-size: 12.5px;
-    cursor: pointer;
+    cursor: var(--pointer);
   }
   .seg.is-selected {
     background: var(--surface-raised);
