@@ -62,13 +62,18 @@
 
   // Remember where help was opened from (key, menu or button alike), so it can lead with that context's keys.
   $effect.pre(() => {
-    if (ui.helpOpen) ui.helpScope = untrack(() => keyScope(scopeState(false)));
+    if (!ui.helpOpen) return;
+    ui.helpScope = untrack(() => keyScope(scopeState(false)));
+    ui.helpElsewhere = false;
   });
 
   $effect(() =>
     registerCommands({
       "help.toggle": () => {
         ui.helpOpen = !ui.helpOpen;
+      },
+      "help.elsewhere": () => {
+        ui.helpElsewhere = !ui.helpElsewhere;
       },
       "view.board": () => showView("board"),
       "view.bigPicture": () => showView("big-picture"),

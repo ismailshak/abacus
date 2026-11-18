@@ -16,7 +16,9 @@ export const ui = $state<{
   helpOpen: boolean;
   /** The context the help dialog was opened from (set by Shell when helpOpen turns true); the dialog leads with its keys. */
   helpScope: KeyScope;
-}>({ openId: null, focusId: null, helpOpen: false, helpScope: "board" });
+  /** The help dialog's Elsewhere section is unfolded. Folded again each time the dialog opens. */
+  helpElsewhere: boolean;
+}>({ openId: null, focusId: null, helpOpen: false, helpScope: "board", helpElsewhere: false });
 
 /** Show a bead in the modal. Focus goes to the bead too, or to `focus` (a group header opens its parent but keeps the focus). */
 export function openBead(id: string, focus: string = id): void {

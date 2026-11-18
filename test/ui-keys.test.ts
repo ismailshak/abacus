@@ -353,10 +353,12 @@ describe("helpSections", () => {
   const hereCmds = (s: ReturnType<typeof helpSections>) => s.here.flatMap(([, r]) => cmds(r));
   const elseCmds = (s: ReturnType<typeof helpSections>) => s.elsewhere.flatMap(([, r]) => cmds(r));
 
-  test("every documented command lands in exactly one place", () => {
+  test("every documented command lands in exactly one place, except keys that only work inside help", () => {
     const all = helpGroups()
-      .flatMap(([, r]) => cmds(r))
+      .flatMap(([, r]) => r.filter((row) => !row.scopes.every((sc) => sc === "help")))
+      .map((row) => row.command)
       .sort();
+    expect(all).not.toContain("help.elsewhere");
     for (const scope of ["board", "tree", "attention", "modal", "graph"] as const) {
       const s = helpSections(scope);
       expect([...hereCmds(s), ...cmds(s.everywhere), ...elseCmds(s)].sort()).toEqual(all);

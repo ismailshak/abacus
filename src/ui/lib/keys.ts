@@ -186,6 +186,7 @@ export const COMMAND_HELP: readonly CommandHelp[] = [
   { command: "theme.menu", group: "Other", label: "Choose theme" },
   { command: "theme.scheme", group: "Other", label: "Cycle light, dark, system" },
   { command: "help.toggle", group: "Other", label: "Show or hide this help" },
+  { command: "help.elsewhere", group: "Other", label: "Show or hide the keys for other places" },
 ];
 
 const BOARD: readonly KeyScope[] = ["board"];
@@ -339,6 +340,7 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "t", command: "theme.menu", scopes: VIEWS },
   { seq: "T", command: "theme.scheme", scopes: VIEWS },
   { seq: "?", command: "help.toggle", scopes: ALL },
+  { seq: "a", command: "help.elsewhere", scopes: ["help"] },
 ];
 
 /** Every sequence bound to a command, for the help dialog, each once (a command can bind the same keys in several scopes). */
@@ -462,6 +464,8 @@ export function helpSections(scope: KeyScope = "board", bindings: readonly Bindi
   };
   for (const [group, rows] of helpGroups(bindings)) {
     for (const row of rows) {
+      // Keys that only work inside the help dialog are shown where they act (the Elsewhere toggle), not as a row.
+      if (row.scopes.every((s) => s === "help")) continue;
       if (isEverywhere(row) && row.scopes.includes(context)) everywhere.push(row);
       else if (row.scopes.includes(context)) push(here, group, row);
       else push(elsewhere, group, row);
