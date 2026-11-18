@@ -12,6 +12,7 @@ import { BeadStore } from "./beads/store.ts";
 import { HookRunner } from "./hooks.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import type { Runtime } from "./runtime.ts";
+import { createShutdown } from "./shutdown.ts";
 
 /** Map of URL pathname -> file path of an embedded asset (supplied by the generated compile entry). */
 export type EmbeddedAssets = Record<string, string>;
@@ -109,11 +110,36 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
     log: console.error,
     onConfirmed: (m, before, after) => hooks.onConfirmed(m, before, after),
   });
+  const app = createApp({ runtime, loaded, store, hooks });
+  let server: ReturnType<typeof Bun.serve>;
+  try {
+    server = Bun.serve({ port, hostname: "127.0.0.1", fetch: app.fetch, websocket, idleTimeout: 60 });
+  } catch (e) {
+    if ((e as { code?: string }).code === "EADDRINUSE") {
+      console.error(`port ${port} is already in use`);
+      process.exit(1);
+    }
+    throw e;
+  }
   void store.start();
   for (const warning of [...loaded.themes.warnings, ...loaded.themeBundle.warnings]) console.warn(`abacus: ${warning}`);
-  const app = createApp({ runtime, loaded, store, hooks });
-  const server = Bun.serve({ port, hostname: "127.0.0.1", fetch: app.fetch, websocket, idleTimeout: 60 });
   console.log(`abacus listening on http://${server.hostname}:${server.port} (config: ${loaded.configDir})`);
+  // Machine-readable, for a parent process (the desktop app) to wait on.
+  console.log(`abacus ready http://${server.hostname}:${server.port}`);
+
+  const shutdown = createShutdown({
+    stop: () => store.stop(),
+    idle: () => store.idle(),
+    exit: (code) => process.exit(code),
+  });
+  process.on("SIGTERM", () => shutdown.signal());
+  process.on("SIGINT", () => shutdown.signal());
+  // Launched as a sidecar: the parent holds our stdin, so its death (even by SIGKILL) closes it and we follow.
+  if (runtime.env("ABACUS_SIDECAR") === "1") {
+    process.stdin.on("end", () => void shutdown.graceful());
+    process.stdin.on("close", () => void shutdown.graceful());
+    process.stdin.resume();
+  }
 }
 
 if (import.meta.main) await main();

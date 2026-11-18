@@ -29,6 +29,7 @@ const post = (body: unknown) => ({
 describe("createApp", () => {
   test("health", async () => {
     const res = await (await app()).request("/api/health");
+    expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, version: expect.any(String) });
   });
 
