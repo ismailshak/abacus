@@ -1,6 +1,6 @@
 <!--
   One bead on the board: title, then a meta row of priority, blocked marker, bucket tag,
-  epic tag, other assignee and due date. Colours, fonts and radii come only from var(--token).
+  epic tag, external-ref marker, other assignee and due date. Colours, fonts and radii come only from var(--token).
   While a search is active the matched terms are marked in the title, and a card that matches
   only in its body gets one more line: the field and an excerpt around the hit.
   The board delegates pointer, click and focus handling by `data-id`; the card handles only
@@ -17,6 +17,7 @@
   import { getApp } from "../lib/context.ts";
   import { dueInfo } from "../lib/dates.ts";
   import { epicStyle } from "../lib/epic.svelte.ts";
+  import { externalRefMarker } from "../lib/external-ref.ts";
   import { highlight, parseTerms, snippetFor } from "../lib/filter.ts";
   import type { GroupInfo } from "../lib/folds.ts";
   import { addValue, filters } from "../lib/filters.svelte.ts";
@@ -50,6 +51,8 @@
   const bucket = $derived(config.board.showBuckets ? bucketTag(bead, config) : null);
   /** The raw label of the bucket the tag shows (the first one). */
   const bucketKey = $derived(bucket ? (bucketsOf(bead, config.buckets)[0] ?? null) : null);
+  /** Set when the bead is tied to an outside system; the config's links only word it and give it a URL. */
+  const extRef = $derived(config.board.showExternalRefs ? externalRefMarker(bead, config.links) : null);
   const terms = $derived(parseTerms(filters.query));
   const titleParts = $derived(terms.length > 0 ? highlight(bead.title, terms) : null);
   const snippet = $derived(terms.length > 0 ? snippetFor(bead, terms) : null);
@@ -141,6 +144,27 @@
         onclick={() => addValue(filters.epics, epic.id)}>{epicName}</button
       >
     {/if}
+    {#if extRef}
+      {#if extRef.url}
+        {@const url = extRef.url}
+        <!-- Mouse affordance only: g x opens the same link from the keyboard. The board ignores clicks and drags that start on a button. -->
+        <button
+          type="button"
+          class="ext-ref"
+          tabindex="-1"
+          use:tooltip={extRef.raw}
+          onpointerdown={(e) => e.stopPropagation()}
+          onclick={(e) => {
+            e.stopPropagation();
+            window.open(url, "_blank", "noopener");
+          }}>{@render extIcon()}<span class="ext-ref-text">{extRef.label}</span></button
+        >
+      {:else}
+        <span class="ext-ref" use:tooltip={extRef.raw}
+          >{@render extIcon()}<span class="ext-ref-text">{extRef.label}</span></span
+        >
+      {/if}
+    {/if}
     {#if waiting.length > 0}
       <span class="waiting" use:tooltip={`Waiting on ${waitingNames.join(", ")}`}>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
@@ -166,6 +190,12 @@
     {/if}
   </div>
 </div>
+
+{#snippet extIcon()}
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+    <path d="M9 3h4v4M13 3 7.5 8.5M6 4H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1v-2" />
+  </svg>
+{/snippet}
 
 <style>
   .card {
@@ -386,6 +416,39 @@
   }
   .epic-tag:hover {
     filter: brightness(1.06);
+  }
+  /* Quieter than priority, blocked and the epic tag: no fill, text-sized; its label ellipsizes when the row is tight. */
+  .ext-ref {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 90px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--external-ref-text, var(--text-subtle));
+    font: inherit;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  button.ext-ref {
+    cursor: pointer;
+  }
+  button.ext-ref:hover .ext-ref-text {
+    text-decoration: underline;
+  }
+  .ext-ref svg {
+    width: 11px;
+    height: 11px;
+    flex: none;
+  }
+  .ext-ref-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .waiting {
     display: inline-flex;

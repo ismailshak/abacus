@@ -43,7 +43,8 @@
     "green-400": "#3DD68C",
     "green-500": "#30A46C",
     "teal-400": "#0BD8B6",
-    "teal-500": "#12A594"
+    "teal-500": "#12A594",
+    "teal-700": "#0B6B60"
   },
   "tokens": {
     "color-scheme": "light",
@@ -88,6 +89,7 @@
     "rel-blocker": "$red-500",
     "rel-blocked": "$orange-500",
     "rel-related": "$teal-500",
+    "external-ref-text": "$teal-700",
     "lane-backlog": "$gray-400",
     "lane-progress": "$amber-500",
     "lane-review": "$violet-500",
@@ -160,6 +162,7 @@
     "rel-blocker": "$red-400",
     "rel-blocked": "$orange-400",
     "rel-related": "$teal-400",
+    "external-ref-text": "$teal-400",
     "lane-backlog": "$gray-500",
     "lane-progress": "$amber-400",
     "lane-review": "$violet-400",

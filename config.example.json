@@ -11,6 +11,7 @@
     "showEpicCards": false,
     "showEpicTags": true,
     "showBuckets": true,
+    "showExternalRefs": true,
     "showDeferred": false,
     "lanes": [
       {

@@ -47,6 +47,7 @@ export interface Config {
     showEpicCards: boolean;
     showEpicTags: boolean;
     showBuckets: boolean;
+    showExternalRefs: boolean;
     showDeferred: boolean;
     lanes: Lane[];
   };

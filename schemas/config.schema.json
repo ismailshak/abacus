@@ -30,6 +30,10 @@
         "showEpicCards": { "type": "boolean", "description": "Show epics as cards on the board." },
         "showEpicTags": { "type": "boolean", "description": "Show the parent epic's tag on child cards." },
         "showBuckets": { "type": "boolean" },
+        "showExternalRefs": {
+          "type": "boolean",
+          "description": "Mark cards whose bead has an external_ref; link rules on external_ref set its label and URL."
+        },
         "showDeferred": { "type": "boolean" },
         "lanes": {
           "type": "array",

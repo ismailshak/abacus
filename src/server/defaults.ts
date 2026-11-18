@@ -13,6 +13,7 @@ export const DEFAULT_CONFIG: Config = {
     showEpicCards: false,
     showEpicTags: true,
     showBuckets: true,
+    showExternalRefs: true,
     showDeferred: false,
     lanes: [
       { key: "backlog", name: "Backlog", statuses: ["open", "deferred", "blocked"], write: "open", sort: "priority" },
