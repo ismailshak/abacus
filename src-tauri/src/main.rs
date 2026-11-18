@@ -64,6 +64,7 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_opener::init())
         // The standard macOS menus. The Edit menu is what makes Cmd+C/V/X/A work in text inputs.
         .menu(|app| Menu::default(app))
         .manage(Sidecar::default())

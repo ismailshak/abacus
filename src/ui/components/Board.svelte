@@ -5,6 +5,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import type { Bead } from "../../shared/types.ts";
+  import { openExternal } from "../lib/external.ts";
   import {
     boardOptions,
     buildBoard,
@@ -505,7 +506,7 @@
         const b = focusedBead();
         if (!b) return false;
         const link = linkFor(b, config.links);
-        if (link) window.open(link.url, "_blank", "noopener");
+        if (link) openExternal(link.url);
         else showToast(`No external link for ${b.id}`);
       },
       "card.graph": () => {
