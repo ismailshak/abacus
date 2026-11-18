@@ -40,6 +40,9 @@
 </section>
 
 <style>
+  /* Sized to its notes, not the viewport: the popover UA rule's height and inset are reset
+     explicitly, and the notes pack at the bottom at their own height even if the box does grow.
+     The box itself lets clicks through, so only the notes block the board behind them. */
   .stack {
     position: fixed;
     inset: auto 16px 16px auto;
@@ -49,13 +52,18 @@
     background: none;
     overflow: visible;
     display: none;
+    align-content: end;
     gap: 8px;
     width: min(340px, calc(100vw - 32px));
+    height: auto;
+    max-height: calc(100dvh - 32px);
+    pointer-events: none;
   }
   .stack:popover-open {
     display: grid;
   }
   .item {
+    pointer-events: auto;
     padding: 10px 12px;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
