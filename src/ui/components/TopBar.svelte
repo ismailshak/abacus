@@ -110,7 +110,6 @@
   {#if store.loaded}
     <span class="meta">{openCount} open</span>
   {/if}
-  <SyncIndicator />
   <div class="search" class:has-value={filters.query !== ""} hidden={!onBoard}>
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
       <circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" />
@@ -142,6 +141,7 @@
     {/if}
   </div>
   <span class="spacer"></span>
+  <SyncIndicator />
   <div class="hints" aria-hidden="true">
     {#each hints as h (h.label)}
       <span
