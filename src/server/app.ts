@@ -6,12 +6,14 @@ import type {
   ApiError,
   ApiErrorCode,
   BeadsResponse,
+  CommentsResponse,
   ConfigResponse,
   HealthResponse,
   HookRetryResponse,
   StatusesResponse,
   ThemesResponse,
 } from "../shared/types.ts";
+import { BackendError } from "./beads/backend.ts";
 import type { BeadStore } from "./beads/store.ts";
 import type { Loaded } from "./config.ts";
 import type { HookRunner } from "./hooks.ts";
@@ -93,6 +95,21 @@ export function createApp({ runtime, loaded, store, hooks }: AppDeps): Hono {
     const bead = store.bead(c.req.param("id"));
     if (!bead) return c.json({ error: { code: "not_found", message: `no bead ${c.req.param("id")}` } }, 404);
     return c.json(bead);
+  });
+
+  app.get("/api/beads/:id/comments", async (c) => {
+    if (!(await store.ready())) return c.json(unavailable(), 503);
+    const id = c.req.param("id");
+    if (!store.bead(id)) return c.json({ error: { code: "not_found", message: `no bead ${id}` } }, 404);
+    try {
+      return c.json({ comments: await store.comments(id) } satisfies CommentsResponse);
+    } catch (e) {
+      const error =
+        e instanceof BackendError
+          ? e.toApiError()
+          : { code: "bd_failed", message: e instanceof Error ? e.message : String(e) };
+      return c.json({ error }, HTTP_STATUS[error.code as ApiErrorCode]);
+    }
   });
 
   // When each waiting:<name> label was added (bd's audit events), for the Waiting on column's wait times.

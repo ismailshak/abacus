@@ -11,7 +11,9 @@
   import type { BeadActions } from "../../lib/bead-actions.svelte.ts";
   import { renderMarkdown } from "../../lib/markdown.ts";
   import { modalRequests } from "../../lib/modal.svelte.ts";
+  import { isFolded, unfold } from "../../lib/section-folds.svelte.ts";
   import { FIELD_LABELS, isSaveKey, normalizeDraft } from "../../lib/text-edit.ts";
+  import SectionFold from "./SectionFold.svelte";
 
   interface Props {
     bead: Bead;
@@ -43,6 +45,7 @@
 
   async function start(from: string = value, startBase: string = value): Promise<void> {
     if (editing) return;
+    unfold(field);
     base = startBase;
     draft = from;
     editing = true;
@@ -166,9 +169,9 @@
     {#if conflict}{@render conflictBox(conflict)}{/if}
   </div>
 {:else}
-  <section class="text-section" data-section={field}>
+  <section class="text-section" class:folded={isFolded(field)} data-section={field}>
     <header>
-      <h3 class="label">{label}</h3>
+      <h3 class="label"><SectionFold section={field} {label} /></h3>
       {#if editing}
         <span class="muted">Markdown</span>
       {:else if value !== ""}
@@ -223,22 +226,6 @@
   }
   .title-edit {
     margin-bottom: 8px;
-  }
-  .text-section {
-    margin-top: 22px;
-  }
-  .text-section:first-of-type {
-    margin-top: 0;
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 22px;
-    margin-bottom: 6px;
-  }
-  h3 {
-    margin: 0;
   }
   .muted {
     font-size: 11.5px;
@@ -312,73 +299,6 @@
     margin-top: 6px;
     font-size: 11.5px;
     color: var(--text-subtle);
-  }
-  .prose {
-    font-size: 14px;
-    line-height: 1.6;
-    color: var(--text);
-    overflow-wrap: anywhere;
-  }
-  .prose :global(p) {
-    margin: 0 0 8px;
-  }
-  .prose :global(h4) {
-    margin: 12px 0 6px;
-    font-size: 14px;
-    font-weight: var(--strong-weight);
-  }
-  .prose :global(ul),
-  .prose :global(ol) {
-    margin: 0 0 8px;
-    padding-left: 20px;
-  }
-  .prose :global(li) {
-    margin: 2px 0;
-  }
-  .prose :global(code) {
-    padding: 1px 4px;
-    border-radius: var(--radius-control);
-    background: var(--surface-sunken);
-    font-family: var(--font-mono);
-    font-size: 0.88em;
-  }
-  .prose :global(pre) {
-    margin: 0 0 8px;
-    padding: 10px 12px;
-    border-radius: var(--radius-control);
-    background: var(--surface-sunken);
-    overflow-x: auto;
-  }
-  .prose :global(pre code) {
-    padding: 0;
-    background: none;
-  }
-  .prose :global(blockquote) {
-    margin: 0 0 8px;
-    padding-left: 12px;
-    border-left: 2px solid var(--border-strong);
-    color: var(--text-muted);
-  }
-  .prose :global(a) {
-    color: var(--text);
-    text-decoration: underline;
-    text-decoration-color: var(--accent-line);
-    text-underline-offset: 2px;
-  }
-  .prose :global(.bref) {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-    font-family: var(--font-mono);
-    font-size: 0.9em;
-    cursor: pointer;
-    text-decoration: underline;
-    text-decoration-color: var(--border-strong);
-    text-underline-offset: 2px;
-  }
-  .prose :global(.bref:hover) {
-    text-decoration-color: var(--accent-line);
   }
   .conflict {
     margin-top: 10px;

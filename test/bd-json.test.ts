@@ -6,6 +6,7 @@ import {
   bdErrorMessage,
   KNOWN_KEYS,
   normalizeBead,
+  normalizeComments,
   normalizeList,
   normalizePatch,
   normalizeStatuses,
@@ -136,5 +137,22 @@ describe("normalizeBead", () => {
   test("rejects records without an id", () => {
     expect(() => normalizeBead({ title: "x" })).toThrow();
     expect(() => normalizeList({})).toThrow();
+  });
+});
+
+describe("normalizeComments", () => {
+  test("keeps well-formed comments oldest first and skips junk", () => {
+    const raw = [
+      { id: "b", issue_id: "x", author: "Bo", text: "later", created_at: "2026-02-02T00:00:00Z" },
+      { id: "a", author: "Al", text: "first", created_at: "2026-01-01T00:00:00Z" },
+      { id: "c", author: "Cy", text: 5, created_at: "2026-01-01T00:00:00Z" },
+      { id: "d", author: "Di", text: "no time", created_at: "nope" },
+      null,
+    ];
+    expect(normalizeComments(raw).map((c) => [c.id, c.author, c.text])).toEqual([
+      ["a", "Al", "first"],
+      ["b", "Bo", "later"],
+    ]);
+    expect(normalizeComments({ not: "an array" })).toEqual([]);
   });
 });

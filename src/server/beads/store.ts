@@ -14,6 +14,7 @@ import { applyMutation, checkMutation, isoSeconds, type MutationContext } from "
 import type {
   ApiError,
   Bead,
+  BeadComment,
   BeadsResponse,
   Config,
   DiffCause,
@@ -215,6 +216,11 @@ export class BeadStore {
       }),
     );
     return { since };
+  }
+
+  /** The bead's comments, oldest first, read fresh from storage (the graph only holds the count). */
+  async comments(id: string): Promise<BeadComment[]> {
+    return this.opts.backend.loadComments(id);
   }
 
   statusList(): StatusDef[] {

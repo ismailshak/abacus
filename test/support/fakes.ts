@@ -1,7 +1,7 @@
 import type { UpgradeWebSocket } from "hono/ws";
 import type { BeadsBackend, WriteResult } from "../../src/server/beads/backend.ts";
 import type { Runtime, SpawnOptions, SpawnResult } from "../../src/server/runtime.ts";
-import type { Bead, Config, LabelAdd, Mutation, StatusDef } from "../../src/shared/types.ts";
+import type { Bead, BeadComment, Config, LabelAdd, Mutation, StatusDef } from "../../src/shared/types.ts";
 
 /** Label-mode bucket config: labels starting "b-". */
 export const LABEL_BUCKETS: Config["buckets"] = { from: "label", prefix: "b-", match: "^(.+)-[^-]+$", names: {} };
@@ -129,6 +129,15 @@ export class FakeBackend implements BeadsBackend {
   async loadLabelAdds(id: string): Promise<LabelAdd[]> {
     this.labelAddLoads.push(id);
     return this.labelAdds.get(id) ?? [];
+  }
+
+  /** Comments per bead id, for loadComments. */
+  comments = new Map<string, BeadComment[]>();
+  failComments: Error | null = null;
+
+  async loadComments(id: string): Promise<BeadComment[]> {
+    if (this.failComments) throw this.failComments;
+    return this.comments.get(id) ?? [];
   }
 
   async write(m: Mutation): Promise<WriteResult> {

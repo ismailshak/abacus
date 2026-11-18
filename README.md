@@ -71,6 +71,8 @@ Token groups (every one is optional; see `themes/default.json` for the full list
 | Dependency links     | `rel-blocker`, `rel-blocked`, `rel-related` (colours of the graph's links)                                                                             |
 | Shape and motion     | `radius`, `radius-card`, `radius-control`, `radius-pill`, `radius-tag`, `radius-dot`, `dur-fast`, `dur-med`, `ease-out`                                |
 
+`font-prose` is optional and not in `default`: the font of a bead's text in the modal, falling back to `font-ui`. Set it to keep that text in a proportional face when the UI font is monospaced.
+
 Custom tokens are allowed. Token and palette names must match `[A-Za-z][A-Za-z0-9-]*`, and values may not contain `; { } < >` or newlines.
 
 Fonts go in the theme's `fonts` array. A string is an `@import` stylesheet URL. An object declares an `@font-face` with `family`, optional `weight`, `style` and `display`, and either `src` (an https URL) or `file` (a font file next to a theme in `~/.config/abacus/themes/`, served at `/theme-fonts/<theme>/<file>`). `file` is for local themes only; a missing file logs a warning and the font stack falls back.

@@ -5,7 +5,7 @@
  * Bead shape in src/shared/types.ts.
  */
 import { sortDependencies } from "../../shared/mutations.ts";
-import type { Bead, LabelAdd, StatusDef } from "../../shared/types.ts";
+import type { Bead, BeadComment, LabelAdd, StatusDef } from "../../shared/types.ts";
 
 /** Every key bd 1.3.4 is known to emit on an issue. The fixture test fails when bd adds or renames one. */
 export const KNOWN_KEYS: ReadonlySet<string> = new Set([
@@ -124,6 +124,24 @@ export function normalizeLabelAdds(raw: unknown): LabelAdd[] {
     if (m?.[1] && !Number.isNaN(Date.parse(at))) out.push({ label: m[1], at });
   }
   return out;
+}
+
+/** `bd comments <id> --json`: an array of comments. Entries without text or a usable time are skipped; oldest first. */
+export function normalizeComments(raw: unknown): BeadComment[] {
+  if (!Array.isArray(raw)) return [];
+  const out: BeadComment[] = [];
+  for (const [i, c] of (raw as Record<string, unknown>[]).entries()) {
+    if (!isRaw(c) || typeof c["text"] !== "string") continue;
+    const at = typeof c["created_at"] === "string" ? c["created_at"] : "";
+    if (Number.isNaN(Date.parse(at))) continue;
+    out.push({
+      id: typeof c["id"] === "string" && c["id"] !== "" ? c["id"] : `${at}#${i}`,
+      author: typeof c["author"] === "string" ? c["author"] : "",
+      text: c["text"],
+      created_at: at,
+    });
+  }
+  return out.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 }
 
 export function normalizeStatuses(raw: unknown): StatusDef[] {

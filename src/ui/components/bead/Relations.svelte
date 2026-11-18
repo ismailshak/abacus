@@ -13,7 +13,9 @@
     searchBeads,
     type DepKind,
   } from "../../lib/relations.ts";
+  import { isFolded } from "../../lib/section-folds.svelte.ts";
   import { openBead } from "../../lib/ui.svelte.ts";
+  import SectionFold from "./SectionFold.svelte";
 
   interface Props {
     bead: Bead;
@@ -72,9 +74,9 @@
 {/snippet}
 
 {#if children.length > 0}
-  <section class="rel">
+  <section class="rel text-section" class:folded={isFolded("children")} data-section="children">
     <header>
-      <h3 class="label">Children</h3>
+      <h3 class="label"><SectionFold section="children" label="Children" /></h3>
       <span class="muted">{doneCount} of {children.length} done</span>
     </header>
     <progress max={children.length} value={doneCount} aria-label="Children done"></progress>
@@ -84,8 +86,8 @@
   </section>
 {/if}
 
-<section class="rel">
-  <header><h3 class="label">Dependencies</h3></header>
+<section class="rel text-section" class:folded={isFolded("dependencies")} data-section="dependencies">
+  <header><h3 class="label"><SectionFold section="dependencies" label="Dependencies" /></h3></header>
   {#each groups as g (g.label)}
     <h4>{g.label}</h4>
     <ul>
@@ -131,18 +133,6 @@
 </section>
 
 <style>
-  .rel {
-    margin-top: 24px;
-  }
-  header {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-bottom: 6px;
-  }
-  h3 {
-    margin: 0;
-  }
   h4 {
     margin: 10px 0 4px;
     font-size: 12px;

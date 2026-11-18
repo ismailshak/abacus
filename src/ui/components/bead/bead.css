@@ -120,3 +120,283 @@
   display: flex;
   gap: 6px;
 }
+
+/* Sections of the main column (text fields, comments, relations): <section class="text-section" data-section="…">
+   with a <header> holding an <h3 class="label">, then the body. The heading hangs into a gutter left of the
+   body, with the fold chevron (SectionFold.svelte) in it, and a rule runs from the heading to the column's
+   edge, so a long bead reads as clearly separate blocks. Anything else in the header (an Edit button, a
+   note) sits after the rule; a .count sits by the heading. */
+.detail .text-section {
+  --section-indent: 22px;
+  margin-top: 44px;
+  padding-left: var(--section-indent);
+  /* Room for the sticky section index when something scrolls a section into view. */
+  scroll-margin-top: 64px;
+}
+.detail .section-index + .text-section {
+  margin-top: 20px;
+}
+.detail .text-section > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+  margin: 0 0 14px calc(-1 * var(--section-indent));
+}
+.detail .text-section > header::after {
+  content: "";
+  flex: 1 1 24px;
+  order: 1;
+  height: 1px;
+  background: var(--border-strong);
+}
+.detail .text-section > header > :not(h3, .count) {
+  order: 2;
+}
+/* A section without a fold toggle lines its heading up with the body instead. */
+.detail .text-section > header:not(:has(.fold)) {
+  margin-left: 0;
+}
+.detail .text-section > header .label {
+  margin: 0;
+  font-size: calc(var(--label-size) + 4px);
+  font-weight: var(--strong-weight);
+  line-height: 1.25;
+  color: var(--text);
+}
+.detail .text-section > header .count {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-subtle);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.detail .text-section.folded > :not(header) {
+  display: none;
+}
+.detail .text-section.folded > header {
+  margin-bottom: 0;
+}
+.detail .text-section.folded > header::after {
+  background: var(--border);
+}
+.detail .fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.detail .fold svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text-subtle);
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+.detail .fold:hover svg {
+  color: var(--text);
+}
+.detail .fold[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+/* Rendered markdown (lib/markdown.ts): the text fields and comments. Text wraps at the column's width, so it
+   follows the modal's size; tables and code blocks scroll sideways when wider. Headings in the text start
+   at h4 and stay visibly below the section heading. */
+.detail .prose {
+  font-family: var(--font-prose, var(--font-ui));
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.detail .prose > :first-child {
+  margin-top: 0;
+}
+.detail .prose > :last-child {
+  margin-bottom: 0;
+}
+.detail .prose p {
+  margin: 0 0 0.9em;
+}
+.detail .prose h4,
+.detail .prose h5,
+.detail .prose h6 {
+  font-weight: var(--strong-weight);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.detail .prose h4 {
+  margin: 1.9em 0 0.7em;
+  padding-bottom: 0.35em;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+  color: var(--text);
+}
+.detail .prose h5 {
+  margin: 1.6em 0 0.5em;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.detail .prose h6 {
+  margin: 1.4em 0 0.4em;
+  font-size: 13px;
+  color: var(--text-subtle);
+}
+.detail .prose h4 + h5,
+.detail .prose h5 + h6 {
+  margin-top: 0.8em;
+}
+.detail .prose ul,
+.detail .prose ol {
+  margin: 0 0 0.9em;
+  padding-left: 1.6em;
+}
+.detail .prose ul ul,
+.detail .prose ul ol,
+.detail .prose ol ul,
+.detail .prose ol ol {
+  margin: 0.3em 0 0.4em;
+  padding-left: 1.4em;
+}
+.detail .prose ul ul {
+  list-style-type: circle;
+}
+.detail .prose ul ul ul {
+  list-style-type: square;
+}
+.detail .prose ol ol {
+  list-style-type: lower-alpha;
+}
+.detail .prose ol ol ol {
+  list-style-type: lower-roman;
+}
+.detail .prose li {
+  margin: 0.3em 0;
+  padding-left: 0.2em;
+}
+.detail .prose li::marker {
+  color: var(--text-subtle);
+}
+.detail .prose li > p {
+  margin: 0 0 0.4em;
+}
+.detail .prose hr {
+  height: 0;
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.detail .prose code {
+  padding: 1px 4px;
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+.detail .prose pre {
+  margin: 0 0 1.1em;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.detail .prose pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+.detail .prose blockquote {
+  margin: 0 0 0.9em;
+  padding-left: 14px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-muted);
+}
+.detail .prose a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-line);
+  text-underline-offset: 2px;
+}
+.detail .prose .bref {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 2px;
+}
+.detail .prose .bref:hover {
+  text-decoration-color: var(--accent-line);
+}
+
+/* Tables hug their content up to the column's width, then scroll sideways. Cells keep a minimum width and
+   wrap only between words, so a wide table scrolls instead of squeezing to a word per line. */
+.detail .prose .table-wrap {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.2em 0 1.2em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.detail .prose table {
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.detail .prose th,
+.detail .prose td {
+  min-width: 10ch;
+  padding: 7px 12px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.detail .prose th + th,
+.detail .prose td + td {
+  border-left: 1px solid var(--border);
+}
+.detail .prose th {
+  border-bottom: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-weight: var(--strong-weight);
+  vertical-align: bottom;
+}
+.detail .prose tbody tr + tr td {
+  border-top: 1px solid var(--border);
+}
+.detail .prose tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--surface-raised) 50%, transparent);
+}
+.detail .prose .align-center {
+  text-align: center;
+}
+.detail .prose .align-right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

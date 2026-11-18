@@ -251,6 +251,21 @@ export interface LabelAdd {
   at: string;
 }
 
+/** One comment on a bead, as bd reports it. */
+export interface BeadComment {
+  id: string;
+  author: string;
+  /** Markdown. */
+  text: string;
+  /** ISO 8601 UTC. */
+  created_at: string;
+}
+
+/** Payload of GET /api/beads/:id/comments: oldest first. */
+export interface CommentsResponse {
+  comments: BeadComment[];
+}
+
 /**
  * Payload of GET /api/waiting: for every open bead carrying a `waiting:<name>` label, when each of those labels
  * was last added (bead id -> label -> ISO time). A label with no recorded event is left out; readers fall back

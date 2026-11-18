@@ -5,11 +5,12 @@
  */
 import { deleteIds } from "../../shared/mutations.ts";
 import { isBucketLabel } from "../../shared/graph.ts";
-import type { Bead, Config, LabelAdd, Mutation, StatusDef, TextField } from "../../shared/types.ts";
+import type { Bead, BeadComment, Config, LabelAdd, Mutation, StatusDef, TextField } from "../../shared/types.ts";
 import type { Runtime, SpawnResult } from "../runtime.ts";
 import { BackendError, type BeadsBackend, type WriteResult } from "./backend.ts";
 import {
   bdErrorMessage,
+  normalizeComments,
   normalizeLabelAdds,
   normalizeList,
   normalizePatch,
@@ -234,6 +235,10 @@ export class BdCliBackend implements BeadsBackend {
   /** `bd history --events`: each label add is a `label_added` event whose comment reads "Added label: <label>". */
   async loadLabelAdds(id: string): Promise<LabelAdd[]> {
     return normalizeLabelAdds(await this.read(["history", id, "--events", "--json"]));
+  }
+
+  async loadComments(id: string): Promise<BeadComment[]> {
+    return normalizeComments(await this.read(["comments", id, "--json"]));
   }
 
   async write(m: Mutation, view: ReadonlyMap<string, Bead>): Promise<WriteResult> {

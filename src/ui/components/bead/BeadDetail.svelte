@@ -14,11 +14,13 @@
   import { tooltip } from "../../lib/tooltip.svelte.ts";
   import { closeBead } from "../../lib/ui.svelte.ts";
   import "./bead.css";
+  import Comments from "./Comments.svelte";
   import EditableText from "./EditableText.svelte";
   import CopyId from "../CopyId.svelte";
   import TypeIcon from "../TypeIcon.svelte";
   import MetaPanel from "./MetaPanel.svelte";
   import Relations from "./Relations.svelte";
+  import SectionIndex from "./SectionIndex.svelte";
 
   interface Props {
     bead: Bead;
@@ -28,6 +30,7 @@
   }
   const { bead, actions, refocus }: Props = $props();
   const { store } = getApp();
+  let main = $state<HTMLDivElement>();
 
   const isBead = (id: string) => store.beads.has(id);
   const epic = $derived(epicOf(bead, store.beads));
@@ -49,7 +52,7 @@
 </script>
 
 <div class="detail">
-  <div class="main">
+  <div class="main" bind:this={main}>
     <div class="top">
       <CopyId id={bead.id} />
       <span class="type"><TypeIcon type={bead.issue_type} />{bead.issue_type}</span>
@@ -64,6 +67,7 @@
     </div>
 
     <EditableText {bead} field="title" {actions} {isBead} done={refocus} />
+    <SectionIndex root={main} />
 
     {#each sections as f (f.field)}
       {#if visible(f)}
@@ -86,6 +90,8 @@
       </div>
     {/if}
 
+    <Comments {bead} {isBead} />
+
     <Relations {bead} {actions} />
 
     <p class="stamps muted">
@@ -101,12 +107,15 @@
   .detail {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 300px;
-    height: min(820px, calc(100vh - 48px));
+    height: calc(100vh - 48px);
     min-height: 0;
   }
   .main {
+    /* The section index bleeds into this padding to span the column. */
+    --main-pad-x: 36px;
     min-width: 0;
-    padding: 18px 28px 28px;
+    /* --tail-space is set by SectionIndex so the last section can scroll up under the index. */
+    padding: 18px var(--main-pad-x) max(48px, var(--tail-space, 0px));
     overflow-y: auto;
   }
   .top {
@@ -136,16 +145,19 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-top: 18px;
+    margin-top: 28px;
   }
   .stamps {
-    margin: 28px 0 0;
+    margin: 40px 0 0;
     font-size: 12px;
   }
   @media (max-width: 760px) {
     .detail {
       grid-template-columns: minmax(0, 1fr);
       overflow-y: auto;
+    }
+    .main {
+      --main-pad-x: 20px;
     }
   }
 </style>

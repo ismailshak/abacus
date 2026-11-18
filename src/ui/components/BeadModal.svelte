@@ -2,7 +2,8 @@
   The bead detail modal: shows the bead `ui.openId` names (see bead/BeadDetail.svelte) and
   registers the modal's keyboard commands. While it is open the key scope is "modal"
   (lib/keys.ts), so j/k/h/l/gg/G still move through cards and the modal follows.
-  The arrow, PageUp/PageDown and Ctrl-d/u keys scroll the main column instead.
+  The arrow, PageUp/PageDown and Ctrl-d/u keys scroll the main column instead, and [ and ] jump
+  between its sections (bead/SectionIndex.svelte).
 
   Esc cancels an edit first (EditableText stops it), then a delete confirm, then closes.
   The native <dialog> traps focus and puts it back on the card that opened it.
@@ -17,6 +18,7 @@
   import { scrollDelta } from "../lib/modal-scroll.ts";
   import { requestDelete, requestEdit } from "../lib/modal.svelte.ts";
   import { graphHook } from "../lib/open-graph.ts";
+  import { clearFolds } from "../lib/section-folds.svelte.ts";
   import { closeBead, focusedBeadId, openBead, ui } from "../lib/ui.svelte.ts";
   import BeadDetail from "./bead/BeadDetail.svelte";
 
@@ -30,6 +32,11 @@
     if (!dialog) return;
     if (ui.openId !== null && !dialog.open) dialog.showModal();
     else if (ui.openId === null && dialog.open) dialog.close();
+  });
+
+  // Folded sections carry over as j/k move between beads, but not to the next time the modal opens.
+  $effect(() => {
+    if (ui.openId === null) clearFolds();
   });
 
   /** The bead the keys act on: the one shown, else the focused card (or a focused group header's parent). */
@@ -143,7 +150,8 @@
 
 <style>
   .modal {
-    width: min(1040px, calc(100vw - 48px));
+    width: min(1400px, calc(100vw - 64px));
+    max-width: none;
     max-height: calc(100vh - 48px);
     padding: 0;
     overflow: hidden;
@@ -152,6 +160,11 @@
     background: var(--surface-overlay);
     color: var(--text);
     box-shadow: var(--shadow-overlay);
+  }
+  @media (max-width: 760px) {
+    .modal {
+      width: calc(100vw - 24px);
+    }
   }
   .modal::backdrop {
     background: var(--scrim);

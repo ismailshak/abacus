@@ -94,6 +94,20 @@ describe("createApp", () => {
     expect(((await (await a.request("/api/statuses")).json()) as { statuses: unknown[] }).statuses.length).toBe(6);
   });
 
+  test("GET /api/beads/:id/comments serves that bead's comments", async () => {
+    const backend = new FakeBackend([bead("t-1", { comment_count: 1 }), bead("t-2")]);
+    const comment = { id: "c1", author: "Ann", text: "**hi**", created_at: "2026-02-02T00:00:00Z" };
+    backend.comments.set("t-1", [comment]);
+    const a = await app(backend);
+    expect(await (await a.request("/api/beads/t-1/comments")).json()).toEqual({ comments: [comment] });
+    expect(await (await a.request("/api/beads/t-2/comments")).json()).toEqual({ comments: [] });
+    expect((await a.request("/api/beads/t-9/comments")).status).toBe(404);
+    backend.failComments = new Error("bd comments: boom");
+    const failed = await a.request("/api/beads/t-1/comments");
+    expect(failed.status).toBe(502);
+    expect(await failed.json()).toEqual({ error: { code: "bd_failed", message: "bd comments: boom" } });
+  });
+
   test("beads are 503 unavailable when loading fails", async () => {
     const backend = new FakeBackend([]);
     backend.failLoad = new Error("bd not found");
