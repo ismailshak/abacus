@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
   expandHome,
+  fieldValues,
   fillTemplate,
+  isMetadataField,
   matchBead,
+  matchBeadAll,
   regexError,
   unknownPlaceholders,
   usesGroups,
@@ -57,4 +60,38 @@ test("expandHome expands only a leading ~", () => {
   expect(expandHome("~/bin/x", "/h")).toBe("/h/bin/x");
   expect(expandHome("~x/bin", "/h")).toBe("~x/bin");
   expect(expandHome("/a/~/b", "/h")).toBe("/a/~/b");
+});
+
+describe("metadata fields", () => {
+  const b = {
+    id: "x-1",
+    external_ref: null,
+    metadata: { refs: ["r-1", "", 7, "r-2"], one: "r-3", n: 4, empty: [] as unknown[] },
+  };
+
+  test("isMetadataField needs a key after the prefix", () => {
+    expect(isMetadataField("metadata.refs")).toBe(true);
+    expect(isMetadataField("metadata.")).toBe(false);
+    expect(isMetadataField("external_ref")).toBe(false);
+  });
+
+  test("fieldValues: array elements that are non-empty strings, a string, or nothing", () => {
+    expect(fieldValues(b, "metadata.refs")).toEqual(["r-1", "r-2"]);
+    expect(fieldValues(b, "metadata.one")).toEqual(["r-3"]);
+    expect(fieldValues(b, "metadata.n")).toEqual([]);
+    expect(fieldValues(b, "metadata.empty")).toEqual([]);
+    expect(fieldValues(b, "metadata.missing")).toEqual([]);
+    expect(fieldValues(b, "metadata.constructor")).toEqual([]);
+    expect(fieldValues({ id: "x", external_ref: null }, "metadata.refs")).toEqual([]);
+  });
+
+  test("matchBeadAll gives one match per matching element; matchBead the first", () => {
+    expect(matchBeadAll(b, "metadata.refs", "^r-(\\d)$")).toEqual([
+      ["r-1", "1"],
+      ["r-2", "2"],
+    ]);
+    expect(matchBead(b, "metadata.refs", "^r-(\\d)$")).toEqual(["r-1", "1"]);
+    expect(matchBeadAll(b, "metadata.refs", "^zz")).toEqual([]);
+    expect(matchBeadAll(b, "metadata.refs", "(")).toEqual([]);
+  });
 });

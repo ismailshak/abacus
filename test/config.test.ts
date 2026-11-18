@@ -3,6 +3,7 @@ import example from "../config.example.json";
 import { ConfigError, expandHome, loadConfig } from "../src/server/config.ts";
 import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import type { Runtime } from "../src/server/runtime.ts";
+import type { LinkRule } from "../src/shared/types.ts";
 import { fakeRuntime as baseRuntime } from "./support/fakes.ts";
 
 const HOME = "/home/tester";
@@ -198,6 +199,34 @@ describe("validation errors name the file and key", () => {
       fakeRuntime({ [CFG]: JSON.stringify({ links: [{ from: "id", match: "(", url: "x" }] }) }),
     );
     expect(msg).toContain("links[0].match is not a valid regular expression");
+  });
+
+  test("metadata link rules: from metadata.<key> and card are accepted", async () => {
+    const rule: LinkRule = {
+      from: "metadata.refs",
+      match: "^x",
+      url: "{0}",
+      card: { icon: "pull-request", name: "Ref" },
+    };
+    const { config } = await loadConfig(fakeRuntime({ [CFG]: JSON.stringify({ links: [rule] }) }));
+    expect(config.links).toEqual([rule]);
+  });
+
+  test("metadata link rules: bad from, unknown icon, card off a metadata rule", async () => {
+    const at = (rule: Record<string, unknown>) => failure(fakeRuntime({ [CFG]: JSON.stringify({ links: [rule] }) }));
+    expect(await at({ from: "metadata.", match: "^x", url: "u" })).toContain("links[0].from");
+    expect(await at({ from: "notes", match: "^x", url: "u" })).toContain("links[0].from");
+    expect(await at({ from: "metadata.refs", match: "^x", url: "u", card: { icon: "rocket" } })).toContain(
+      "links[0].card.icon",
+    );
+    expect(await at({ from: "external_ref", match: "^x", url: "u", card: {} })).toContain(
+      "links[0].card only applies to metadata.<key> rules",
+    );
+  });
+
+  test("hooks do not accept metadata.<key>", async () => {
+    const hooks = [{ event: "status-change", from: "metadata.refs", command: ["x"] }];
+    expect(await failure(fakeRuntime({ [CFG]: JSON.stringify({ hooks }) }))).toContain("hooks[0].from");
   });
 
   test("a retired links[].reminders key points at hooks", async () => {

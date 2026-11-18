@@ -2,7 +2,7 @@ import Ajv, { type ErrorObject, type ValidateFunction } from "ajv";
 import configSchema from "../../schemas/config.schema.json";
 import themeSchema from "../../schemas/theme.schema.json";
 import { HOOK_PLACEHOLDERS } from "../shared/hooks.ts";
-import { expandHome, regexError, unknownPlaceholders, usesGroups } from "../shared/template.ts";
+import { expandHome, isMetadataField, regexError, unknownPlaceholders, usesGroups } from "../shared/template.ts";
 import type { Config, Theme } from "../shared/types.ts";
 import { BUILTIN_THEMES } from "./builtin-themes.ts";
 import { DEFAULT_CONFIG } from "./defaults.ts";
@@ -127,11 +127,13 @@ function checkBucketMatch(match: string, label: string): void {
     throw new ConfigError(`${label}: buckets.match needs a capture group; group 1 is the bucket`);
 }
 
-function checkLinkRegexes(config: Config, label: string): void {
+function checkLinkRules(config: Config, label: string): void {
   const bad: string[] = [];
   config.links.forEach((rule, i) => {
     const err = regexError(rule.match);
     if (err !== null) bad.push(`${label}: links[${i}].match is not a valid regular expression (${err})`);
+    if (rule.card !== undefined && !isMetadataField(rule.from))
+      bad.push(`${label}: links[${i}].card only applies to metadata.<key> rules (external_ref has its own marker)`);
   });
   if (bad.length > 0) throw new ConfigError(bad.join("\n"));
 }
@@ -172,7 +174,7 @@ async function loadUserConfig(runtime: Runtime, file: string, label: string): Pr
   const data = parseJson(text, label);
   if (!isPlainObject(data)) throw new ConfigError(`${label}: must be a JSON object`);
   const valid = validate<Record<string, unknown>>(validateConfigSchema, data, label);
-  checkLinkRegexes({ ...DEFAULT_CONFIG, links: (valid.links as Config["links"] | undefined) ?? [] }, label);
+  checkLinkRules({ ...DEFAULT_CONFIG, links: (valid.links as Config["links"] | undefined) ?? [] }, label);
   const match = (valid.buckets as { match?: string } | undefined)?.match;
   if (match !== undefined) checkBucketMatch(match, label);
   return valid;

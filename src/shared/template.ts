@@ -6,10 +6,33 @@
  * A template mixes named placeholders (the caller says which exist, e.g.
  * {id}) with regex capture groups {0}..{9}, optionally {1:upper} or {1:lower}.
  */
-import type { Bead } from "./types.ts";
+import type { Bead, LinkField } from "./types.ts";
 
 /** Which bead field a rule's regex is tested against. */
-export type MatchField = "id" | "external_ref";
+export type MatchField = LinkField;
+
+/** The parts of a bead a rule can test. `metadata` is optional so callers that never use it can leave it out. */
+export type Matchable = Pick<Bead, "id" | "external_ref"> & { metadata?: Readonly<Record<string, unknown>> };
+
+const METADATA = "metadata.";
+
+/** Whether a field names a metadata key (`metadata.<key>`). */
+export function isMetadataField(from: string): from is `metadata.${string}` {
+  return from.startsWith(METADATA) && from.length > METADATA.length;
+}
+
+/**
+ * The strings a field holds: none when it is empty or missing, one for a string, and each
+ * non-empty string element of an array (other elements and other value types are ignored).
+ */
+export function fieldValues(bead: Matchable, from: MatchField): string[] {
+  if (from === "id") return bead.id ? [bead.id] : [];
+  if (from === "external_ref") return bead.external_ref ? [bead.external_ref] : [];
+  const key = from.slice(METADATA.length);
+  const meta = bead.metadata;
+  const value = meta && Object.hasOwn(meta, key) ? meta[key] : undefined;
+  return (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === "string" && v !== "");
+}
 
 const compiled = new Map<string, RegExp | null>();
 
@@ -37,19 +60,24 @@ export function regexError(source: string): string | null {
 }
 
 /**
- * Test one field of a bead against a regex. Returns the match (index 0 is the
- * whole match, absent groups are undefined), or null when the field is empty,
- * the regex is invalid or nothing matches.
+ * Test every value of one bead field against a regex (see fieldValues). Returns one match per
+ * matching value, in order (index 0 is the whole match, absent groups are undefined); empty
+ * when the field is empty, the regex is invalid or nothing matches.
  */
-export function matchBead(
-  bead: Pick<Bead, "id" | "external_ref">,
-  from: MatchField,
-  match: string,
-): (string | undefined)[] | null {
-  const source = from === "id" ? bead.id : bead.external_ref;
-  if (!source) return null;
-  const m = regexFor(match)?.exec(source);
-  return m ? [...m] : null;
+export function matchBeadAll(bead: Matchable, from: MatchField, match: string): (string | undefined)[][] {
+  const re = regexFor(match);
+  if (!re) return [];
+  const out: (string | undefined)[][] = [];
+  for (const value of fieldValues(bead, from)) {
+    const m = re.exec(value);
+    if (m) out.push([...m]);
+  }
+  return out;
+}
+
+/** The first match of matchBeadAll, or null. */
+export function matchBead(bead: Matchable, from: MatchField, match: string): (string | undefined)[] | null {
+  return matchBeadAll(bead, from, match)[0] ?? null;
 }
 
 const PLACEHOLDER = /\{([^{}]*)\}/g;

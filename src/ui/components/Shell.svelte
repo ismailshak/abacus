@@ -17,6 +17,7 @@
   import GraphOverlay from "./graph/GraphOverlay.svelte";
   import HelpDialog from "./HelpDialog.svelte";
   import HookToasts from "./HookToasts.svelte";
+  import LinkMenu from "./LinkMenu.svelte";
   import Toasts from "./Toasts.svelte";
   import Tooltip from "./Tooltip.svelte";
   import TopBar from "./TopBar.svelte";
@@ -96,6 +97,7 @@
 <HelpDialog />
 <HookToasts />
 <Toasts />
+<LinkMenu />
 <Tooltip />
 
 <style>

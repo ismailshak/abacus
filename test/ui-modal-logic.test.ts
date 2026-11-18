@@ -33,6 +33,7 @@ function bead(id: string, extra: Partial<Bead> = {}): Bead {
     parent: null,
     dependencies: [],
     external_ref: null,
+    metadata: {},
     due_at: null,
     defer_until: null,
     created_at: "2026-01-01T00:00:00Z",

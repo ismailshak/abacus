@@ -1,5 +1,6 @@
 <!--
-  One bead on the board: title (with an external-ref icon at its end when the bead has one), then a
+  One bead on the board: title (with an external-ref icon at its end when the bead has one, then one
+  icon per configured metadata link source, e.g. PRs, with a count when it holds several), then a
   meta row of priority, blocked marker, bucket tag, epic tag, other assignee and due date. Colours, fonts and radii come only from var(--token).
   While a search is active the matched terms are marked in the title, and a card that matches
   only in its body gets one more line: the field and an excerpt around the hit.
@@ -19,6 +20,8 @@
   import { epicStyle } from "../lib/epic.svelte.ts";
   import { openExternal } from "../lib/external.ts";
   import { externalRefMarker } from "../lib/external-ref.ts";
+  import { cardLinkMarkers, cardLinkTip } from "../lib/card-links.ts";
+  import { toggleLinkMenu } from "../lib/link-menu.svelte.ts";
   import { highlight, parseTerms, snippetFor } from "../lib/filter.ts";
   import type { GroupInfo } from "../lib/folds.ts";
   import { addValue, filters } from "../lib/filters.svelte.ts";
@@ -58,6 +61,8 @@
   const extTip = $derived(
     extRef === null ? "" : extRef.url ? `Open ${extRef.label} (${extRef.raw})` : `External ref: ${extRef.raw}`,
   );
+  /** Link sources the config marks on cards (rules with `card`), each with its resolved links. */
+  const linkMarkers = $derived(cardLinkMarkers(bead, config.links));
   const terms = $derived(parseTerms(filters.query));
   const titleParts = $derived(terms.length > 0 ? highlight(bead.title, terms) : null);
   const snippet = $derived(terms.length > 0 ? snippetFor(bead, terms) : null);
@@ -113,6 +118,28 @@
         <span class="ext-ref" use:tooltip={extTip}>{@render extIcon()}<span class="sr-only">{extTip}</span></span>
       {/if}
     {/if}
+    {#each linkMarkers as marker (marker.from)}
+      {@const tip = cardLinkTip(marker)}
+      <!-- Mouse affordance only, like the external-ref icon: the modal lists every link. One link opens it; several open a popover. -->
+      <button
+        type="button"
+        class="ext-ref link-marker"
+        tabindex="-1"
+        aria-label={tip}
+        aria-haspopup={marker.links.length > 1 ? "listbox" : undefined}
+        use:tooltip={tip}
+        onpointerdown={(e) => e.stopPropagation()}
+        onclick={(e) => {
+          e.stopPropagation();
+          const [only] = marker.links;
+          if (marker.links.length === 1 && only) openExternal(only.url);
+          else toggleLinkMenu(e.currentTarget, tip, marker.links);
+        }}
+        >{#if marker.icon === "pull-request"}{@render prIcon()}{:else}{@render linkIcon()}{/if}{#if marker.links.length > 1}<span
+            class="link-count">{marker.links.length}</span
+          >{/if}</button
+      >
+    {/each}
   </div>
   {#if snippet}
     <div class="card-hit">
@@ -196,6 +223,19 @@
     {/if}
   </div>
 </div>
+
+{#snippet prIcon()}
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+    <circle cx="4.5" cy="3.5" r="1.5" /><circle cx="4.5" cy="12.5" r="1.5" /><circle cx="11.5" cy="12.5" r="1.5" />
+    <path d="M4.5 5v6M11.5 11V6.5a2 2 0 0 0-2-2H7.5M9 3 7.5 4.5 9 6" />
+  </svg>
+{/snippet}
+
+{#snippet linkIcon()}
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+    <path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1" />
+  </svg>
+{/snippet}
 
 {#snippet extIcon()}
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
@@ -452,6 +492,16 @@
   .ext-ref svg {
     width: 12px;
     height: 12px;
+  }
+  .link-marker {
+    align-items: center;
+    gap: 1px;
+  }
+  .link-count {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 12px;
+    font-variant-numeric: tabular-nums;
   }
   .waiting {
     display: inline-flex;

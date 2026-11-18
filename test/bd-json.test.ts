@@ -134,6 +134,14 @@ describe("normalizeBead", () => {
     ).toMatchObject({ title: "", status: "open", priority: 2, labels: ["a", "b"], created_at: "2026-01-01T00:00:00Z" });
   });
 
+  test("keeps metadata as stored; anything but an object becomes {}", () => {
+    const meta = { refs: ["https://code.example/a/pull/1"], other: "keep" };
+    expect(normalizeBead({ id: "x-1", metadata: meta }).metadata).toEqual(meta);
+    expect(normalizeBead({ id: "x-1" }).metadata).toEqual({});
+    expect(normalizeBead({ id: "x-1", metadata: "nope" }).metadata).toEqual({});
+    expect(normalizeBead({ id: "x-1", metadata: ["a"] }).metadata).toEqual({});
+  });
+
   test("rejects records without an id", () => {
     expect(() => normalizeBead({ title: "x" })).toThrow();
     expect(() => normalizeList({})).toThrow();

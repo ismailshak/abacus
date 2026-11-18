@@ -6,11 +6,26 @@ export interface Lane {
   sort: "priority" | "started" | "recent";
 }
 
+/**
+ * The bead field a link rule tests: the id, external_ref, or one key of the bead's bd metadata
+ * (`metadata.<key>`). A metadata value may be a string or an array of strings; each element is
+ * tested on its own, so one rule can yield several links.
+ */
+export type LinkField = "id" | "external_ref" | `metadata.${string}`;
+
+/** Card marker icons. Named for their shape, not for any host. */
+export type LinkIcon = "link" | "pull-request";
+
 export interface LinkRule {
-  from: "id" | "external_ref";
+  from: LinkField;
   match: string;
   url: string;
   label?: string;
+  /**
+   * Metadata rules only: mark cards whose bead has links from this rule. Rules with the same `from`
+   * share one marker. `name` words the marker's tooltip ("2 PRs"); without it the tooltip says "links".
+   */
+  card?: { icon?: LinkIcon; name?: string };
 }
 
 /** A command run when a bead's status changes through abacus (config `hooks`; see README). */
@@ -153,6 +168,8 @@ export interface Bead {
   parent: string | null;
   dependencies: BeadDependency[];
   external_ref: string | null;
+  /** bd's free-form metadata, as stored ({} when the bead has none). Abacus reads it only through link rules. */
+  metadata: Record<string, unknown>;
   due_at: string | null;
   defer_until: string | null;
   created_at: string;

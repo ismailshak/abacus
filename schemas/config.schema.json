@@ -123,13 +123,29 @@
         "additionalProperties": false,
         "required": ["from", "match", "url"],
         "properties": {
-          "from": { "enum": ["id", "external_ref"] },
+          "from": {
+            "anyOf": [{ "enum": ["id", "external_ref"] }, { "type": "string", "pattern": "^metadata\\.\\S+$" }],
+            "description": "The field `match` tests: id, external_ref, or metadata.<key> (a key of the bead's bd metadata). A metadata array is tested element by element, so one rule can give several links."
+          },
           "match": { "type": "string", "description": "Regular expression tested against the field." },
           "url": {
             "type": "string",
             "description": "URL template; {1}, {2} are capture groups, {1:upper} upper-cases."
           },
-          "label": { "type": "string" }
+          "label": { "type": "string" },
+          "card": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "metadata.<key> rules only: mark cards whose bead has links from this rule, with an icon at the title's end (and a count for several). Rules with the same `from` share one marker.",
+            "properties": {
+              "icon": { "enum": ["link", "pull-request"], "description": "Defaults to link." },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What one link is called in the tooltip, e.g. \"PR\" gives \"2 PRs\". Defaults to \"link\"."
+              }
+            }
+          }
         }
       }
     },
@@ -145,7 +161,7 @@
           "event": { "enum": ["status-change"], "description": "What triggers the hook." },
           "from": {
             "enum": ["id", "external_ref"],
-            "description": "Which bead field `match` tests. Defaults to id."
+            "description": "Which bead field `match` tests. Defaults to id. metadata.<key> is deliberately not supported: a hook fills one command from one match, and a metadata array could match many times."
           },
           "match": {
             "type": "string",

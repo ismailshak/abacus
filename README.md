@@ -79,7 +79,19 @@ Fonts go in the theme's `fonts` array. A string is an `@import` stylesheet URL. 
 
 ## Link rules
 
-`links` in `config.json` turn a bead id or `external_ref` into a link to an item in another tracker (shown in the detail modal, opened with `gx` or `o`). Each rule has `from` (`id` or `external_ref`), `match` (a regex), `url` and optional `label` templates (`{1}`, `{2}` capture groups, `{1:upper}`, `{1:lower}`).
+`links` in `config.json` turn a bead id, `external_ref` or bd metadata into links to items elsewhere (listed in the detail modal; the first opens with `gx` or `o`). Each rule has `from` (`id`, `external_ref` or `metadata.<key>`), `match` (a regex), `url` and optional `label` templates (`{1}`, `{2}` capture groups, `{1:upper}`, `{1:lower}`).
+
+A `metadata.<key>` rule reads that key of the bead's bd metadata (`bd update <id> --metadata '{"<key>": …}'`). A string is tested like `external_ref`; an array is tested element by element, so one rule can give several links. Add `card` to such a rule to mark cards that have links from it: an icon at the end of the title, with a count when there are several, which opens the one link or a popover listing them. `card.icon` is `link` (default) or `pull-request`, and `card.name` words the tooltip (`"PR"` gives "2 PRs"). Rules with the same `from` share one marker. Hooks don't accept `metadata.<key>`: a hook runs one command from one match.
+
+```json
+{
+  "from": "metadata.links",
+  "match": "^https://code\\.example\\.com/([^/]+)/pull/(\\d+)$",
+  "url": "{0}",
+  "label": "{1}#{2}",
+  "card": { "icon": "pull-request", "name": "PR" }
+}
+```
 
 ```json
 {

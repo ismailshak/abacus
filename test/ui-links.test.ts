@@ -43,3 +43,38 @@ describe("linksFor", () => {
     expect(linksFor({ id: "w-1", external_ref: null }, RULES)).toEqual([]);
   });
 });
+
+describe("linksFor on metadata", () => {
+  const REFS: LinkRule[] = [
+    { from: "external_ref", match: "^([A-Z]+-\\d+)$", url: "https://tracker.example/browse/{1}" },
+    { from: "metadata.refs", match: "^https://code\\.example/([^/]+)/pull/(\\d+)$", url: "{0}", label: "{1}#{2}" },
+    { from: "metadata.refs", match: "^https://other\\.example/m/(\\d+)$", url: "{0}", label: "!{1}" },
+  ];
+  const A = "https://code.example/app/pull/1";
+  const B = "https://code.example/app/pull/2";
+  const C = "https://other.example/m/9";
+
+  test("an array yields one link per matching element, rules in order, external_ref untouched", () => {
+    const bead = { id: "w-1", external_ref: "ABC-1", metadata: { refs: [A, C, B] } };
+    expect(linksFor(bead, REFS).map((l) => l.label)).toEqual(["ABC-1", "app#1", "app#2", "!9"]);
+    expect(linkFor(bead, REFS)?.url).toBe("https://tracker.example/browse/ABC-1");
+  });
+
+  test("a string value behaves like external_ref", () => {
+    expect(linksFor({ id: "w-1", external_ref: null, metadata: { refs: B } }, REFS).map((l) => l.label)).toEqual([
+      "app#2",
+    ]);
+  });
+
+  test("no match, a missing key and no metadata give nothing", () => {
+    expect(
+      linksFor({ id: "w-1", external_ref: null, metadata: { refs: ["https://elsewhere.example/x"] } }, REFS),
+    ).toEqual([]);
+    expect(linksFor({ id: "w-1", external_ref: null, metadata: { other: [A] } }, REFS)).toEqual([]);
+    expect(linksFor({ id: "w-1", external_ref: null }, REFS)).toEqual([]);
+  });
+
+  test("the same URL from two elements is listed once", () => {
+    expect(linksFor({ id: "w-1", external_ref: null, metadata: { refs: [A, A] } }, REFS)).toHaveLength(1);
+  });
+});
