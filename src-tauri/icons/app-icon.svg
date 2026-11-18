@@ -1,0 +1,13 @@
+<!-- Source for `bun run app:icon`. The favicon.svg glyph on the macOS app icon grid: an 824px tile inset 100px on a 1024 canvas (tauri icon doesn't pad), corner radius ~22%. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#17171a"/>
+  <g transform="translate(100 100) scale(51.5)">
+    <path d="M2.5 3V13M13.5 3V13" stroke="#888" stroke-width="1" stroke-linecap="round"/>
+    <path d="M3 5.5h10M3 10.5h10" stroke="#888" stroke-width="1"/>
+    <circle cx="4.4" cy="5.5" r="1.4" fill="#fff"/>
+    <circle cx="7.2" cy="5.5" r="1.4" fill="#fff"/>
+    <circle cx="4.4" cy="10.5" r="1.4" fill="#fff"/>
+    <circle cx="8.8" cy="10.5" r="1.4" fill="#fff"/>
+    <circle cx="11.6" cy="10.5" r="1.4" fill="#fff"/>
+  </g>
+</svg>

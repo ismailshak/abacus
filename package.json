@@ -11,6 +11,8 @@
     "build:sidecar": "bun scripts/build.ts --sidecar",
     "app:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "app:build": "tauri build",
+    "app:install": "bun scripts/app-install.ts",
+    "app:icon": "bun scripts/app-icon.ts",
     "test": "bun test",
     "lint": "eslint . && eslint-config-prettier src/server/app.ts src/ui/App.svelte && prettier --check .",
     "format": "prettier --write . && eslint --fix .",

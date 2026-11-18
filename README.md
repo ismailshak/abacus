@@ -20,6 +20,8 @@ A local kanban UI over the [`bd` (beads)](https://github.com/steveyegge/beads) i
 | `bun run build:sidecar` | `bun run build` for the desktop app: compiles `src-tauri/binaries/abacus-server-<target triple>`                             |
 | `bun run app:dev`       | The desktop app in dev: `bun run dev`, then a native window on Vite (5173). Needs Rust (`mise install`)                      |
 | `bun run app:build`     | Builds the sidecar, then `src-tauri/target/release/bundle/macos/Abacus.app`                                                  |
+| `bun run app:install`   | `app:build`, then replaces `/Applications/Abacus.app` with it (quitting and reopening a running copy)                        |
+| `bun run app:icon`      | Regenerates the bundled icons in `src-tauri/icons/` from `app-icon.svg`                                                      |
 
 ## Desktop app
 
@@ -32,6 +34,8 @@ A local kanban UI over the [`bd` (beads)](https://github.com/steveyegge/beads) i
 - In `bun run app:dev` there's no sidecar: `tauri.dev.conf.json` drops it and enables the `vite-dev` capability, and the window loads Vite, which proxies to the dev server on 4747.
 - The UI needs no changes yet; the first native feature adds `src/ui/lib/native.ts` as its only Tauri-aware module. The server knows nothing about Tauri. `bun run check` doesn't touch Rust.
 - Capabilities and the app manifest are compiled in. After changing them, delete `src-tauri/gen/` and rebuild.
+- The icon: `src-tauri/icons/favicon.svg` is the design (a two-rod abacus on the dark tile) and is inlined as the favicon in `src/ui/index.html`. `app-icon.svg` is the same glyph inset to the macOS icon grid, since `tauri icon` doesn't pad. Change all three together, then `bun run app:icon`.
+- The bundle is ad-hoc signed (`signingIdentity: "-"`). A locally built app isn't quarantined, so it opens without notarization. If the Dock still shows an old icon after `app:install`, run `killall Dock`.
 
 ## Configuration
 
