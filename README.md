@@ -145,7 +145,7 @@ Every filter given must match. A bead's lane is the first lane whose `statuses` 
 
 **Ordering.** Hooks run off the bd write queue, so a slow hook never delays a board write. They have their own serial queue: all matching hooks for one change run in config order, one at a time, and two quick moves of the same bead reach your tracker in the order they were made.
 
-**Failures.** A non-zero exit, a timeout (killed) or a program that cannot be started is a failure. It never rolls back or changes the bead. The UI shows a toast that stays until dismissed with the hook name, bead id, exit code or "timed out", the end of stderr (about 2 KB) and Retry and Dismiss buttons; failures are also logged by the server. Retry re-runs the exact same command, environment and stdin; if it succeeds the toast clears, and if it fails the toast is replaced. A success shows a short note that clears itself.
+**Failures.** A non-zero exit, a timeout (killed) or a program that cannot be started is a failure. It never rolls back or changes the bead. The UI shows a toast that stays until dismissed with the hook name, bead id, exit code or "timed out", the end of stderr (about 2 KB) and Retry and Dismiss buttons; failures are also logged by the server. Retry re-runs the exact same command, environment and stdin; if it succeeds the toast clears, and if it fails the toast is replaced. A success shows a short note that clears itself; if the command printed anything to stdout, the note also shows its last non-empty line (up to 200 characters), so a hook can say what it did, for example `PROJ-12: To Do -> In Progress` or `PROJ-12 already Done, nothing to do`.
 
 ## Data layer API
 

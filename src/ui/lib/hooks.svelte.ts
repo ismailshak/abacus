@@ -8,6 +8,8 @@ import type { HookEvent } from "../../shared/types.ts";
 import { applyHookEvent, removeNote, setRetrying, type HookNote } from "./hook-runs.ts";
 
 const OK_MS = 3000;
+/** A success that says what it did stays a little longer, so the line can be read. */
+const OK_SUMMARY_MS = 5000;
 
 export const hookRuns = $state<{ list: HookNote[] }>({ list: [] });
 
@@ -17,7 +19,7 @@ export function dismissHook(runId: string): void {
 
 export function reportHook(ev: HookEvent): void {
   hookRuns.list = applyHookEvent(hookRuns.list, ev);
-  if (ev.ok) setTimeout(() => dismissHook(ev.runId), OK_MS);
+  if (ev.ok) setTimeout(() => dismissHook(ev.runId), ev.summary ? OK_SUMMARY_MS : OK_MS);
 }
 
 /** Ask the server to re-run a failed hook; its result arrives as a hook event that replaces this note. */

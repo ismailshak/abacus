@@ -1,6 +1,7 @@
 <!--
-  Hook results, stacked at the bottom right. A success is a short note that clears itself; a
-  failure stays until dismissed and offers Retry. A manual popover, like Toasts.svelte, so it
+  Hook results, stacked at the bottom right. A success is a short note that clears itself, with
+  the command's last stdout line under it when it printed one (what it did: synced, skipped...);
+  a failure stays until dismissed and offers Retry. A manual popover, like Toasts.svelte, so it
   sits in the top layer above an open modal.
 -->
 <script lang="ts">
@@ -22,7 +23,10 @@
 <section class="stack" popover="manual" aria-label="Hooks" bind:this={el}>
   {#each hookRuns.list as n (n.runId)}
     {#if n.ok}
-      <div class="item ok" role="status">Ran "{n.hook}" for {n.beadId}</div>
+      <div class="item ok" role="status">
+        <p>Ran "{n.hook}" for {n.beadId}</p>
+        {#if n.summary}<p class="summary">{n.summary}</p>{/if}
+      </div>
     {:else}
       <div class="item fail" role="alert">
         <p class="title">"{n.hook}" failed for {n.beadId}</p>
@@ -79,6 +83,11 @@
   }
   p {
     margin: 0;
+  }
+  .summary {
+    margin-top: 2px;
+    color: var(--text);
+    overflow-wrap: anywhere;
   }
   .title {
     font-weight: var(--strong-weight);

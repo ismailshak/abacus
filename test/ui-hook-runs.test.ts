@@ -56,3 +56,11 @@ test("failureSummary distinguishes timeout, exit code and spawn failure", () => 
 test("removeNote", () => {
   expect(removeNote(applyHookEvent([], fail("a")), "a")).toEqual([]);
 });
+
+test("noteFrom keeps a success's summary, and has none for a failure", () => {
+  expect(noteFrom(ok("a", { summary: "PROJ-1 already Done" } as Partial<HookEvent>)).summary).toBe(
+    "PROJ-1 already Done",
+  );
+  expect(noteFrom(ok("a")).summary).toBe("");
+  expect(noteFrom(fail("a")).summary).toBe("");
+});

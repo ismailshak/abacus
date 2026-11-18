@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_HOOK_TIMEOUT_MS, laneFor, resolveHook } from "../src/shared/hooks.ts";
 import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
-import { HookRunner, MAX_RUNS, tail } from "../src/server/hooks.ts";
+import { HookRunner, MAX_RUNS, summaryLine, tail } from "../src/server/hooks.ts";
 import type { Hook, Mutation, ServerEvent } from "../src/shared/types.ts";
 import { bead, deferred, OK, recordingSpawn, fakeRuntime } from "./support/fakes.ts";
 
@@ -162,6 +162,17 @@ describe("HookRunner", () => {
     ]);
   });
 
+  test("a success carries the last non-empty stdout line as its summary", async () => {
+    const { runner, events } = setup([hook()], () => ({
+      code: 0,
+      stdout: "fetching\n  PROJ-1: To Do -> In Progress  \n\n",
+      stderr: "",
+    }));
+    runner.onConfirmed(status, open, moving);
+    await runner.idle();
+    expect(events[0]).toMatchObject({ ok: true, summary: "PROJ-1: To Do -> In Progress" });
+  });
+
   test("only status mutations that changed the status fire", async () => {
     const { runner, calls } = setup([hook()]);
     runner.onConfirmed({ op: "priority", id: "proj-abc12", priority: 0 }, open, open);
@@ -271,4 +282,12 @@ describe("HookRunner", () => {
 test("tail keeps the end of long text", () => {
   expect(tail("abcdef", 3)).toBe("…def");
   expect(tail("abc", 3)).toBe("abc");
+});
+
+test("summaryLine is the last non-empty stdout line, trimmed and capped; empty when nothing was printed", () => {
+  expect(summaryLine("a\n b \n\n")).toBe("b");
+  expect(summaryLine("one\r\ntwo\r\n")).toBe("two");
+  expect(summaryLine("")).toBe("");
+  expect(summaryLine(" \n\n")).toBe("");
+  expect(summaryLine("abcdef", 4)).toBe("abc…");
 });

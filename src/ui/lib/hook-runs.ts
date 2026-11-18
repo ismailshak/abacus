@@ -11,6 +11,8 @@ export interface HookNote {
   hook: string;
   beadId: string;
   ok: boolean;
+  /** A success's last stdout line (what the command says it did); empty when it printed nothing or failed. */
+  summary: string;
   /** Failure details; empty for a success. */
   code: number;
   timedOut: boolean;
@@ -27,6 +29,7 @@ export function noteFrom(ev: HookEvent): HookNote {
     hook: ev.hook,
     beadId: ev.beadId,
     ok: ev.ok,
+    summary: ev.ok ? (ev.summary ?? "") : "",
     code: detail.code,
     timedOut: detail.timedOut,
     stderr: detail.stderr,

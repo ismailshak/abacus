@@ -309,7 +309,11 @@ export type ServerEvent =
 
 /** Outcome of one hook run, sent to every client. */
 export type HookEvent = { type: "hook"; runId: string; hook: string; beadId: string; retryOf?: string } & (
-  | { ok: true }
+  | {
+      ok: true;
+      /** The last non-empty line of stdout (at most SUMMARY_CHARS), when the command printed one: what it did. */
+      summary?: string;
+    }
   | {
       ok: false;
       /** Exit code; -1 when killed by the timeout, or when the program could not be started. */

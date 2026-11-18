@@ -15,6 +15,8 @@ import type { Runtime } from "./runtime.ts";
 export const MAX_RUNS = 50;
 /** How much of a failed run's stderr is reported. */
 export const STDERR_TAIL_BYTES = 2048;
+/** Longest success summary sent to the UI. */
+export const SUMMARY_CHARS = 200;
 
 export interface HookRunnerOptions {
   runtime: Runtime;
@@ -30,6 +32,13 @@ export interface HookRunnerOptions {
 /** The last `max` characters of `text`, with a marker when something was cut. */
 export function tail(text: string, max = STDERR_TAIL_BYTES): string {
   return text.length <= max ? text : `…${text.slice(text.length - max)}`;
+}
+
+/** The last non-empty line of a successful run's stdout, trimmed and capped; "" when it printed nothing. */
+export function summaryLine(stdout: string, max = SUMMARY_CHARS): string {
+  const lines = stdout.split(/\r?\n/).map((l) => l.trim());
+  const last = lines.findLast((l) => l !== "") ?? "";
+  return last.length <= max ? last : `${last.slice(0, max - 1)}…`;
 }
 
 let fallbackIds = 0;
@@ -82,9 +91,10 @@ export class HookRunner {
         timeoutMs: run.timeoutMs,
       });
       const timedOut = res.timedOut === true;
+      const summary = summaryLine(res.stdout);
       event =
         res.code === 0 && !timedOut
-          ? { ...base, ok: true }
+          ? { ...base, ok: true, ...(summary ? { summary } : {}) }
           : {
               ...base,
               ok: false,
