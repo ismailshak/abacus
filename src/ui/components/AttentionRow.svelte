@@ -1,6 +1,8 @@
 <!--
   One line in a needs-attention column: type icon, optional person chip, title, the epic dimmed, and
-  the column's measure at the right. The tooltip carries the id, the full title and the epic. Keyboard
+  the column's measure at the right. The tooltip leads with why the bead is here (the measure's facts:
+  due date, idle time, who it waits on), then its epic; its plain text (attentionTooltip) stays the
+  accessible label. Keyboard
   focus is roving: AttentionDrawer gives the focused row tabindex 0, moves DOM focus between rows and
   handles clicks.
 -->
@@ -18,6 +20,26 @@
   const { row, active }: Props = $props();
 </script>
 
+{#snippet tipContent()}
+  <div class="tip-head">
+    <span class="tip-title">{row.title}</span>
+    <span class="tip-id">{row.id}</span>
+  </div>
+  <div class="tip-rule"></div>
+  <dl class="tip-grid">
+    {#each row.measure.facts ?? [] as f, i (i)}
+      <dt>{f.label}</dt>
+      <dd>
+        {f.value}{#if f.note}<span class="tip-note">{` · ${f.note}`}</span>{/if}
+      </dd>
+    {/each}
+    {#if row.epic}
+      <dt>Epic</dt>
+      <dd>{row.epic.title}</dd>
+    {/if}
+  </dl>
+{/snippet}
+
 <div
   class="row"
   role="button"
@@ -25,7 +47,7 @@
   data-id={row.id}
   data-key={row.key}
   aria-label="{row.title}{row.epic ? `, in ${row.epic.title}` : ''}, {row.measure.text}"
-  use:tooltip={{ text: attentionTooltip(row), placement: "top" }}
+  use:tooltip={{ text: attentionTooltip(row), placement: "top", content: tipContent }}
 >
   <TypeIcon type={row.type} />
   {#if row.person}

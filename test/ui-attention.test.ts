@@ -122,6 +122,7 @@ describe("selectOverdue", () => {
     expect(rows.map((r) => r.measure.text)).toEqual(["16d late", "7d late", "3d late", "1d late"]);
     expect(rows.every((r) => r.measure.tone === "overdue")).toBe(true);
     expect(rows[3]?.measure.detail).toBe("Due Nov 16, 1 day ago");
+    expect(rows[3]?.measure.facts).toEqual([{ label: "Due", value: "Nov 16", note: "1 day ago" }]);
     expect(rows[0]?.measure.detail).toBe("Due Nov 1, 16 days ago");
   });
 
@@ -171,6 +172,8 @@ describe("selectDueSoon", () => {
     expect(rows.every((r) => r.measure.tone === "soon")).toBe(true);
     expect(rows[0]?.measure.detail).toBe("Due today");
     expect(rows[2]?.measure.detail).toBe("Due Nov 20, in 3 days");
+    expect(rows[0]?.measure.facts).toEqual([{ label: "Due", value: "Today" }]);
+    expect(rows[2]?.measure.facts).toEqual([{ label: "Due", value: "Nov 20", note: "in 3 days" }]);
     expect(rows[1]?.measure.detail).toBe("Due Nov 18, in 1 day");
   });
 
@@ -218,6 +221,7 @@ describe("selectStale", () => {
     expect(rows.map((r) => r.measure.text)).toEqual(["47d idle", "16d idle", "8d idle"]);
     expect(rows.every((r) => r.measure.tone === "plain")).toBe(true);
     expect(rows[2]?.measure.detail).toBe("No update since Nov 9, 8 days ago");
+    expect(rows[2]?.measure.facts).toEqual([{ label: "Last update", value: "Nov 9", note: "8 days ago" }]);
   });
 
   test("exactly at the threshold is stale, one day short is not", () => {
@@ -308,6 +312,11 @@ describe("selectWaiting", () => {
     expect(byId["w-a"]?.detail).toBe("Waiting on Ryan. Since Nov 10, 7 days ago");
     expect(byId["w-b"]?.text).toBe("1d");
     expect(byId["w-b"]?.detail).toBe("Waiting on George. Last updated Nov 16, 1 day ago");
+    expect(byId["w-a"]?.facts).toEqual([
+      { label: "Waiting on", value: "Ryan" },
+      { label: "Since", value: "Nov 10", note: "7 days ago" },
+    ]);
+    expect(byId["w-b"]?.facts?.[1]).toEqual({ label: "Last update", value: "Nov 16", note: "1 day ago" });
   });
 
   test("each label has its own start", () => {

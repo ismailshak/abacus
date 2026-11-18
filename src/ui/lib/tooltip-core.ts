@@ -6,7 +6,7 @@
 
 export type Placement = "top" | "bottom" | "left" | "right";
 
-/** How long a pointer or the keyboard must rest on a target before its tooltip appears. The one number to tune. */
+/** How long the pointer must rest on a target before its tooltip appears. The one number to tune. */
 export const TOOLTIP_DELAY_MS = 200;
 /** After a tooltip hides, a target entered within this long shows its tooltip at once (moving along a row of buttons). */
 export const TOOLTIP_WARM_MS = 400;
@@ -14,6 +14,10 @@ export const TOOLTIP_WARM_MS = 400;
 export interface TipSpec {
   text: string;
   placement: Placement;
+  /** A keys.ts command; the layer draws its key caps after the content. Not part of `text`. */
+  command?: string;
+  /** Visual-only rich content the layer renders instead of `text` (a Svelte snippet in the app). Opaque here: only compared by identity. */
+  content?: unknown;
 }
 
 export interface Shown<T> {
@@ -53,7 +57,7 @@ export class TooltipController<T> {
     return this.#shown;
   }
 
-  /** The pointer or focus reached a target: show after the delay, or at once while one is open or just closed. */
+  /** The pointer reached a target: show after the delay, or at once while one is open or just closed. */
   enter(target: T, spec: TipSpec): void {
     if (this.#shown?.target === target) {
       this.#set({ target, spec });
@@ -85,7 +89,7 @@ export class TooltipController<T> {
     this.#set({ target, spec });
   }
 
-  /** The target's text or placement changed: refresh a tooltip that is up, or drop it when the text went away. */
+  /** The target's text, placement, command or content changed: refresh a tooltip that is up, or drop it when the text went away. */
   update(target: T, spec: TipSpec | null): void {
     if (this.#shown?.target === target) {
       if (spec) this.#set({ target, spec });
@@ -136,7 +140,9 @@ export class TooltipController<T> {
       cur &&
       cur.target === next.target &&
       cur.spec.text === next.spec.text &&
-      cur.spec.placement === next.spec.placement
+      cur.spec.placement === next.spec.placement &&
+      cur.spec.command === next.spec.command &&
+      cur.spec.content === next.spec.content
     )
       return;
     this.onChange(next);

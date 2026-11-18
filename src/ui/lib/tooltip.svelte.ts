@@ -5,7 +5,13 @@
  *
  *   <button use:tooltip={{ text: "Copy", placement: "bottom" }}>   // placement defaults to "top"
  *   <span use:tooltip={maybeText}>                                   // a string, or null/undefined for none
- *   <button use:tooltip={{ text: "Theme", command: "theme.menu" }}> // shows "Theme (t)"
+ *   <button use:tooltip={{ text: "Theme", command: "theme.menu" }}> // shows "Theme" then a t key cap
+ *
+ *   <div use:tooltip={{ text: "w-1 · Title", content: rich }}>      // `rich` is a snippet drawn instead of the text
+ *
+ * `text` is always the plain-text label screen readers get; `content` (a Svelte snippet) only changes
+ * what the layer draws. Plain text gets the command's key caps from the layer; a snippet draws them where
+ * it wants with <Shortcut command=...>.
  *
  * Give `command` whenever the element does what a key in lib/keys.ts does: the tooltip then names
  * that key, read from the keymap, so it stays right when a binding changes.
@@ -13,6 +19,7 @@
  * Screen readers: the action gives the element an aria-label when it has no text of its own, else an
  * aria-description, unless the element already sets that attribute itself.
  */
+import type { Snippet } from "svelte";
 import { shortcutHint } from "./keys.ts";
 import { TooltipController, type Placement, type Shown, type TipSpec } from "./tooltip-core.ts";
 
@@ -23,8 +30,10 @@ export type TooltipParam =
   | {
       text: string | null | undefined;
       placement?: Placement;
-      /** A keys.ts command this element also runs; its first key is added to the text, e.g. "Theme (t)". */
+      /** A keys.ts command this element also runs: screen readers get "Theme (t)", and the layer draws its key as caps after `text` (a `content` snippet places them itself, with Shortcut.svelte). */
       command?: string;
+      /** Rich content drawn in the layer instead of `text`. Visual only: `text` stays the accessible label. */
+      content?: Snippet;
     };
 
 /** What the layer draws. A fresh object per show, so the layer repositions even for the same target. */
@@ -41,13 +50,23 @@ const controller = new TooltipController<HTMLElement>((s: Shown<HTMLElement> | n
   tip.current = s ? { id: ++seq, anchor: s.target, spec: s.spec } : null;
 });
 
+/** What screen readers get: the text, plus the command's key in words ("Theme (t)"). */
+function ariaTextOf(spec: TipSpec | null): string | null {
+  if (!spec) return null;
+  const hint = spec.command ? shortcutHint(spec.command) : null;
+  return hint ? `${spec.text} (${hint})` : spec.text;
+}
+
 function specOf(el: HTMLElement): TipSpec | null {
   const p = params.get(el);
   const o = typeof p === "object" && p !== null ? p : null;
   const text = typeof p === "string" ? p : o?.text;
   if (!text) return null;
-  const hint = o?.command ? shortcutHint(o.command) : null;
-  return { text: hint ? `${text} (${hint})` : text, placement: o?.placement ?? "top" };
+  const spec: TipSpec = { text, placement: o?.placement ?? "top" };
+  // Only set when given, so a plain tooltip's spec has no undefined fields.
+  if (o?.command) spec.command = o.command;
+  if (o?.content) spec.content = o.content;
+  return spec;
 }
 
 let windowReady = false;
@@ -106,30 +125,24 @@ export function tooltip(
   params.set(node, param);
   targets.add(node);
   node.dataset["tooltip"] = "";
-  describe(node, specOf(node)?.text ?? null);
+  describe(node, ariaTextOf(specOf(node)));
 
-  const enter = (): void => {
-    const spec = specOf(node);
-    if (spec) controller.enter(node, spec);
-  };
+  // Only the pointer shows a tooltip on its own. Keyboard focus never does: moving through the app
+  // would pop one at every stop. Shift+K (toggleTooltip) shows the focused element's on demand.
   const onEnter = (): void => {
     hovered = node;
-    enter();
+    const spec = specOf(node);
+    if (spec) controller.enter(node, spec);
   };
   const onLeave = (): void => {
     if (hovered === node) hovered = null;
     controller.leave(node);
-  };
-  const onFocus = (): void => {
-    // Only for keyboard focus: a click that focuses a button must not pop a tooltip over it.
-    if (node.matches(":focus-visible")) enter();
   };
   const onBlur = (): void => controller.leave(node);
   const onPress = (): void => controller.leave(node);
 
   node.addEventListener("mouseenter", onEnter);
   node.addEventListener("mouseleave", onLeave);
-  node.addEventListener("focus", onFocus);
   node.addEventListener("blur", onBlur);
   node.addEventListener("pointerdown", onPress);
 
@@ -137,13 +150,12 @@ export function tooltip(
     update(next) {
       params.set(node, next);
       const spec = specOf(node);
-      describe(node, spec?.text ?? null);
+      describe(node, ariaTextOf(spec));
       controller.update(node, spec);
     },
     destroy() {
       node.removeEventListener("mouseenter", onEnter);
       node.removeEventListener("mouseleave", onLeave);
-      node.removeEventListener("focus", onFocus);
       node.removeEventListener("blur", onBlur);
       node.removeEventListener("pointerdown", onPress);
       if (hovered === node) hovered = null;

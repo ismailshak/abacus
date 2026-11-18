@@ -32,6 +32,15 @@ export interface AttentionMeasure {
   tone: MeasureTone;
   /** A longer form for the tooltip, e.g. "Due Mon 3 Nov, 3 days ago". */
   detail?: string;
+  /** The same as `detail` in label/value parts, for the drawn tooltip: { label: "Due", value: "Nov 3", note: "3 days ago" }. */
+  facts?: AttentionFact[];
+}
+
+export interface AttentionFact {
+  label: string;
+  value: string;
+  /** Secondary text after the value, drawn muted. */
+  note?: string;
 }
 
 export interface AttentionRow {
@@ -100,6 +109,7 @@ export const selectOverdue: AttentionSelector = (input) =>
         text: `${-n}d late`,
         tone: "overdue",
         detail: `Due ${fmtDay(day, input.now)}, ${plural(-n)} ago`,
+        facts: [{ label: "Due", value: fmtDay(day, input.now), note: `${plural(-n)} ago` }],
       }),
     );
 
@@ -115,6 +125,11 @@ export const selectDueSoon: AttentionSelector = (input) =>
         text: n === 0 ? "today" : `in ${n}d`,
         tone: "soon",
         detail: n === 0 ? "Due today" : `Due ${fmtDay(day, input.now)}, in ${plural(n)}`,
+        facts: [
+          n === 0
+            ? { label: "Due", value: "Today" }
+            : { label: "Due", value: fmtDay(day, input.now), note: `in ${plural(n)}` },
+        ],
       }),
     );
 
@@ -143,6 +158,7 @@ export const selectStale: AttentionSelector = ({ beads, byId, now, settings }) =
         text: `${idle}d idle`,
         tone: "plain",
         detail: `No update since ${fmtDay(day, now)}, ${plural(idle)} ago`,
+        facts: [{ label: "Last update", value: fmtDay(day, now), note: `${plural(idle)} ago` }],
       }),
     );
 };
@@ -174,6 +190,14 @@ export const selectWaiting: AttentionSelector = ({ beads, byId, now, waitingSinc
           text: n === 0 ? "today" : `${n}d`,
           tone: "plain",
           detail: `Waiting on ${name}. ${since}${n === 0 ? "" : `, ${plural(n)} ago`}`,
+          facts: [
+            { label: "Waiting on", value: name },
+            {
+              label: exact ? "Since" : "Last update",
+              value: fmtDay(day, now),
+              ...(n === 0 ? {} : { note: `${plural(n)} ago` }),
+            },
+          ],
         },
         name,
       );
@@ -232,7 +256,7 @@ export function attentionRow(
   };
 }
 
-/** The row tooltip: id and full title, then the epic and the measure's detail on their own lines. */
+/** The row tooltip as plain text, the accessible label: id and full title, then the epic and the measure's detail on their own lines. */
 export function attentionTooltip(row: AttentionRow): string {
   const lines = [`${row.id} · ${row.title}`];
   if (row.epic) lines.push(`Epic: ${row.epic.title}`);

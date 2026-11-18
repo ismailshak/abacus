@@ -7,6 +7,7 @@
   import { ui } from "../lib/ui.svelte.ts";
   import { viewScope, type View } from "../lib/view.ts";
   import { bigPicture, route, showView } from "../lib/view.svelte.ts";
+  import Shortcut from "./Shortcut.svelte";
   import SyncIndicator from "./SyncIndicator.svelte";
   import ThemeMenu from "./ThemeMenu.svelte";
 
@@ -138,7 +139,7 @@
   <div class="hints" aria-hidden="true">
     {#each hints as h (h.label)}
       <span
-        >{#each h.keys as k, i (i)}<kbd>{k}</kbd>{/each}
+        ><Shortcut keys={h.keys} />
         {h.label}</span
       >
     {/each}
@@ -324,7 +325,7 @@
     font-size: 12px;
     white-space: nowrap;
   }
-  .hints kbd {
+  .hints :global(kbd) {
     margin-right: 3px;
   }
   @media (max-width: 1100px) {

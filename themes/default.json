@@ -103,6 +103,7 @@
     "label-transform": "none",
     "label-tracking": "-0.005em",
     "label-size": "13px",
+    "tip-size": "0.8125rem",
     "label-weight": "600",
     "title-weight": "500",
     "strong-weight": "600",

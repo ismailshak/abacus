@@ -1,7 +1,8 @@
 <!-- Keyboard shortcuts, generated from the keymap in lib/keys.ts. -->
 <script lang="ts">
-  import { helpGroups, keyCaps } from "../lib/keys.ts";
+  import { helpGroups } from "../lib/keys.ts";
   import { ui } from "../lib/ui.svelte.ts";
+  import Shortcut from "./Shortcut.svelte";
 
   let dialog = $state<HTMLDialogElement>();
 
@@ -30,7 +31,7 @@
         <dd>
           {#each row.seqs as seq, i (seq)}
             {#if i > 0}<span class="or">{row.range ? "to" : "or"}</span>{/if}
-            {#each keyCaps(seq) as cap, j (j)}<kbd>{cap}</kbd>{/each}
+            <Shortcut keys={seq} />
           {/each}
         </dd>
       {/each}

@@ -40,6 +40,7 @@
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import { ui } from "../lib/ui.svelte.ts";
   import { bigPicture, treeFocus } from "../lib/view.svelte.ts";
+  import Shortcut from "./Shortcut.svelte";
   import TypeIcon from "./TypeIcon.svelte";
 
   const { store, config } = getApp();
@@ -294,6 +295,12 @@
     return lines.join("\n");
   }
 
+  /** The due line's value for the tooltip grid, where "Due" is already the label: "Dec 17", "Tomorrow", "Overdue by 3 days". */
+  function dueValue(title: string): string {
+    const v = title.replace(/^Due /, "");
+    return v.charAt(0).toUpperCase() + v.slice(1);
+  }
+
   function dueOf(row: TreeRow) {
     return row.kind === "epic" ? dueInfo(row.bead, { now, deferred: false, done: row.bead.status === "closed" }) : null;
   }
@@ -331,6 +338,68 @@
   {/if}
 {/snippet}
 
+<!--
+  A row's tooltip drawn as a label/value grid (rowTip stays its plain-text, accessible form). The counts
+  carry dots in the progress bar's colours so they map onto the bar under the pointer.
+-->
+{#snippet rowTipContent(row: TreeRow)}
+  {#if row.kind !== "bucket"}
+    {@const r = row.rollup}
+    {@const rest = SEGMENTS.filter((s) => s !== "closed" && r.counts[s] > 0)}
+    <div class="tip-head">
+      {#if row.kind === "epic"}
+        <span class="tip-title">{row.bead.title}</span>
+        <span class="tip-id">{row.bead.id}</span>
+      {:else}
+        <span class="tip-title">No epic</span>
+        <span class="tip-sub">Work in this bucket with no epic</span>
+      {/if}
+    </div>
+    <div class="tip-rule"></div>
+    <dl class="tip-grid">
+      {#if r.total === 0}
+        <dt>Progress</dt>
+        <dd>{row.kind === "loose" ? "No open work" : "No work yet"}</dd>
+      {:else}
+        {#if row.kind === "epic"}
+          <dt>Progress</dt>
+          <dd>{r.done} of {r.total} done</dd>
+        {/if}
+        {#if rest.length > 0}
+          <dt>{row.kind === "epic" ? "Remaining" : "Open"}</dt>
+          <dd class="tip-counts">
+            {#each rest as s (s)}
+              <span class="tip-count"
+                ><span class="tip-dot" data-seg={s} style:--seg={segColor[s]}></span>{r.counts[s]}
+                {SEGMENT_WORDS[s]}</span
+              >
+            {/each}
+          </dd>
+        {/if}
+      {/if}
+      {#if r.ready > 0}
+        <dt>Ready</dt>
+        <dd>{r.ready}</dd>
+      {/if}
+      {#if r.blocked > 0}
+        <dt>Blocked</dt>
+        <dd>{r.blocked}</dd>
+      {/if}
+      {#if row.kind === "epic"}
+        {@const due = dueOf(row)}
+        {#if due}
+          <dt>Due</dt>
+          <dd>{dueValue(due.title)}</dd>
+        {/if}
+      {/if}
+      {#if r.next}
+        <dt>Next <Shortcut command="tree.openNext" /></dt>
+        <dd><span class="tip-id">{r.next.id}</span> {r.next.title}</dd>
+      {/if}
+    </dl>
+  {/if}
+{/snippet}
+
 {#snippet measures(row: TreeRow & { rollup: Rollup })}
   {@const r = row.rollup}
   <span class="bar" role="img" aria-label={barLabel(r)}>
@@ -357,12 +426,23 @@
   </span>
   <span class="next">
     {#if r.next}
+      {@const n = r.next}
+      <!-- What n opens: the bead's title, then its id, type, priority and due date. -->
+      {#snippet nextTip()}
+        {@const due = dueInfo(n, { now, deferred: false, done: false })}
+        <div class="tip-eyebrow"><span>Next ready</span><Shortcut command="tree.openNext" /></div>
+        <span class="tip-line tip-title">{n.title}</span>
+        <div class="tip-meta">
+          <span class="tip-id">{n.id}</span>
+          <span class="tip-note">{n.issue_type} · P{n.priority}{due ? ` · ${due.title}` : ""}</span>
+        </div>
+      {/snippet}
       <button
         type="button"
         class="next-link"
         tabindex="-1"
         data-next={r.next.id}
-        use:tooltip={{ text: `Open ${r.next.id}: ${r.next.title}`, command: "tree.openNext" }}
+        use:tooltip={{ text: `Open ${r.next.id}: ${r.next.title}`, command: "tree.openNext", content: nextTip }}
         onmousedown={(e) => e.preventDefault()}
       >
         <TypeIcon type={r.next.issue_type} />
@@ -436,6 +516,7 @@
         {#each bands as band (band[0]!.key)}
           <div class="band" role="none">
             {#each band as row (row.key)}
+              {#snippet tip()}{@render rowTipContent(row)}{/snippet}
               <div
                 class="row"
                 data-kind={row.kind}
@@ -448,7 +529,7 @@
                 aria-label={ariaLabel(row)}
                 tabindex={row.key === focusKey ? 0 : -1}
                 style:--depth={row.depth}
-                use:tooltip={{ text: rowTip(row), placement: "top" }}
+                use:tooltip={{ text: rowTip(row), placement: "top", content: tip }}
               >
                 {#if row.kind === "bucket"}
                   <span class="name">
@@ -750,6 +831,28 @@
   }
   .seg[data-seg="deferred"] {
     background: repeating-linear-gradient(-45deg, var(--seg) 0 1.5px, transparent 1.5px 3.5px);
+  }
+  /* Tooltip counts: a dot per status, drawn like its bar segment. */
+  .tip-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.75rem;
+  }
+  .tip-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+  }
+  .tip-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: var(--seg);
+  }
+  .tip-dot[data-seg="deferred"] {
+    background: repeating-linear-gradient(-45deg, var(--seg) 0 1.5px, transparent 1.5px 3px);
+    box-shadow: inset 0 0 0 1px var(--seg);
   }
   .row:hover .bar,
   .row:focus-visible .bar {

@@ -182,6 +182,21 @@ describe("show now (Shift+K)", () => {
   });
 });
 
+describe("changed spec", () => {
+  test("a new content or command refreshes a showing tooltip; the same spec does not", () => {
+    const { c, spec, log } = setup();
+    const a = () => {};
+    const b = () => {};
+    c.show("a", { ...spec("A"), content: a });
+    c.update("a", { ...spec("A"), content: a });
+    expect(log).toEqual(["a"]);
+    c.update("a", { ...spec("A"), content: b });
+    expect(log).toEqual(["a", "a"]);
+    c.update("a", { ...spec("A"), content: b, command: "theme.menu" });
+    expect(log).toEqual(["a", "a", "a"]);
+  });
+});
+
 describe("computePosition", () => {
   const vp = { width: 1000, height: 800 };
   const tip = { width: 100, height: 30 };

@@ -101,6 +101,7 @@
     "label-transform": "lowercase",
     "label-tracking": "0",
     "label-size": "13px",
+    "tip-size": "0.75rem",
     "label-weight": "700",
     "title-weight": "400",
     "strong-weight": "700",
