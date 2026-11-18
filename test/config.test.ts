@@ -112,6 +112,35 @@ describe("config dir and ~", () => {
     expect(config.beadsDir).toBe(`${HOME}/knowledge`);
   });
 
+  describe("as the desktop app (ABACUS_SIDECAR=1), beadsDir must be absolute", () => {
+    const app = { ABACUS_SIDECAR: "1" };
+
+    test("an absolute or ~ beadsDir is fine", async () => {
+      for (const beadsDir of ["/data/notes", "~/notes"]) {
+        const { config } = await loadConfig(fakeRuntime({ [CFG]: JSON.stringify({ beadsDir }) }, app));
+        expect(config.beadsDir.startsWith("/")).toBe(true);
+      }
+    });
+
+    test("no beadsDir (no config file at all) names the file and asks for one", async () => {
+      expect(await failure(fakeRuntime({}, app))).toBe(
+        "~/.config/abacus/config.json: beadsDir is required in the desktop app, which starts in / rather than in " +
+          'your project. Set it to the directory that holds .beads, e.g. "beadsDir": "~/notes"',
+      );
+    });
+
+    test("a relative beadsDir is refused, quoting it", async () => {
+      expect(await failure(fakeRuntime({ [CFG]: JSON.stringify({ beadsDir: "notes" }) }, app))).toBe(
+        "~/.config/abacus/config.json: beadsDir must be an absolute path or start with ~ in the desktop app, " +
+          'which starts in / rather than in your project (it is "notes")',
+      );
+    });
+
+    test("outside the app the default . still loads", async () => {
+      expect((await loadConfig(fakeRuntime())).config.beadsDir).toBe(".");
+    });
+  });
+
   test("expandHome only touches a leading ~", () => {
     expect(expandHome("~", HOME)).toBe(HOME);
     expect(expandHome("a/~/b", HOME)).toBe("a/~/b");

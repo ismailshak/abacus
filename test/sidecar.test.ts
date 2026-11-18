@@ -1,6 +1,6 @@
 // Process-level: the server run as a child, the way the desktop app runs it.
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,14 +17,47 @@ function freePort(): number {
   return port;
 }
 
-/** Env that keeps the server off real data: temp config dir and home, an empty beads dir, and no bd on PATH. */
-function isolatedEnv(port: number, extra: Record<string, string> = {}): Record<string, string> {
+/**
+ * Env that keeps the server off real data: temp config dir and home, a beads dir with an empty .beads, no bd on
+ * PATH, and ABACUS_BD set to a stub that answers every command with [] (`bd: false` leaves ABACUS_BD unset).
+ */
+function isolated(
+  port: number,
+  extra: Record<string, string> = {},
+  opts: { beads?: boolean; bd?: boolean; config?: Record<string, unknown> } = {},
+): { env: Record<string, string>; beadsDir: string } {
   const dir = mkdtempSync(join(tmpdir(), "abacus-sidecar-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
-  const beads = join(dir, "beads");
-  mkdirSync(beads);
-  writeFileSync(join(dir, "config.json"), JSON.stringify({ beadsDir: beads }));
-  return { PATH: "/usr/bin:/bin", HOME: dir, ABACUS_CONFIG: dir, ABACUS_PORT: String(port), ...extra };
+  const beadsDir = join(dir, "beads");
+  mkdirSync(beadsDir);
+  if (opts.beads !== false) mkdirSync(join(beadsDir, ".beads"));
+  const bd = join(dir, "bd-stub");
+  writeFileSync(bd, "#!/bin/sh\necho '[]'\n");
+  chmodSync(bd, 0o755);
+  writeFileSync(join(dir, "config.json"), JSON.stringify(opts.config ?? { beadsDir }));
+  const env: Record<string, string> = {
+    PATH: "/usr/bin:/bin",
+    HOME: dir,
+    ABACUS_CONFIG: dir,
+    ABACUS_PORT: String(port),
+    ...(opts.bd === false ? {} : { ABACUS_BD: bd }),
+    ...extra,
+  };
+  return { env, beadsDir };
+}
+
+const isolatedEnv = (...args: Parameters<typeof isolated>): Record<string, string> => isolated(...args).env;
+
+/** Run the server to exit; resolves with its exit code, stdout and stderr. */
+async function runToExit(env: Record<string, string>): Promise<{ code: number; stdout: string; stderr: string }> {
+  const proc = Bun.spawn([process.execPath, MAIN], { env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+  cleanups.push(() => proc.kill("SIGKILL"));
+  const [code, stdout, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+  ]);
+  return { code, stdout, stderr };
 }
 
 /** Resolves with the first stdout line that matches. */
@@ -126,6 +159,44 @@ describe("sidecar process", () => {
     expect(alive(pid)).toBe(true);
     parent.kill("SIGKILL");
     await until(() => !alive(pid));
+  });
+
+  test("with ABACUS_SIDECAR=1 a beadsDir without .beads exits before the ready line, naming it and the config", async () => {
+    const { env, beadsDir } = isolated(freePort(), { ABACUS_SIDECAR: "1" }, { beads: false });
+    const { code, stdout, stderr } = await runToExit(env);
+    expect(code).toBe(1);
+    expect(stdout).not.toContain("abacus ready");
+    expect(stderr).toBe(
+      `abacus: cannot read beads\n${beadsDir} has no .beads directory; beadsDir must be the directory ` +
+        `that holds .beads\n(config: ~/config.json)\n`,
+    );
+  });
+
+  test("with ABACUS_SIDECAR=1 a missing bd exits before the ready line, showing the PATH it searched", async () => {
+    const { code, stdout, stderr } = await runToExit(isolatedEnv(freePort(), { ABACUS_SIDECAR: "1" }, { bd: false }));
+    expect(code).toBe(1);
+    expect(stdout).not.toContain("abacus ready");
+    expect(stderr).toStartWith("abacus: cannot read beads\ncannot run bd (");
+    expect(stderr).toContain("PATH is /usr/bin:/bin\n");
+  });
+
+  test("with ABACUS_SIDECAR=1 a relative beadsDir is a config error", async () => {
+    const env = isolatedEnv(freePort(), { ABACUS_SIDECAR: "1" }, { config: { beadsDir: "beads" } });
+    const { code, stderr } = await runToExit(env);
+    expect(code).toBe(1);
+    expect(stderr).toStartWith("abacus: invalid configuration\n~/config.json: beadsDir must be an absolute path");
+  });
+
+  test("without ABACUS_SIDECAR a beadsDir without .beads still starts (the board shows the sync error)", async () => {
+    const port = freePort();
+    const proc = Bun.spawn([process.execPath, MAIN], {
+      env: isolatedEnv(port, {}, { beads: false, bd: false }),
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    cleanups.push(() => proc.kill("SIGKILL"));
+    await waitForLine(proc.stdout, /^abacus ready /);
   });
 
   test("a port already in use gives one stderr line and a non-zero exit", async () => {

@@ -10,7 +10,7 @@ import { createApp } from "./app.ts";
 import { BdCliBackend } from "./beads/bd-cli.ts";
 import { BeadStore } from "./beads/store.ts";
 import { HookRunner } from "./hooks.ts";
-import { ConfigError, loadConfig } from "./config.ts";
+import { ConfigError, loadConfig, tildify } from "./config.ts";
 import type { Runtime } from "./runtime.ts";
 import { createShutdown } from "./shutdown.ts";
 
@@ -93,7 +93,18 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
   const envPort = Number(runtime.env("ABACUS_PORT"));
   const port = Number.isInteger(envPort) && envPort > 0 ? envPort : loaded.config.port;
   const { config } = loaded;
+  const sidecar = runtime.env("ABACUS_SIDECAR") === "1";
   const backend = new BdCliBackend({ runtime, beadsDir: config.beadsDir, buckets: config.buckets });
+  // The desktop app shows a server that exits before its ready line as an error window with this output, which
+  // reads better than a board stuck on a sync error. The browser build keeps retrying instead.
+  if (sidecar) {
+    const problems = await backend.check();
+    if (problems.length > 0) {
+      const configFile = tildify(`${loaded.configDir}/config.json`, runtime.homeDir());
+      console.error(`abacus: cannot read beads\n${problems.join("\n")}\n(config: ${configFile})`);
+      process.exit(1);
+    }
+  }
   // Hooks run off the bd queue: the store only tells the runner what bd confirmed, and the runner reports through the store's events.
   const hooks = new HookRunner({
     runtime,
@@ -135,7 +146,7 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
   process.on("SIGTERM", () => shutdown.signal());
   process.on("SIGINT", () => shutdown.signal());
   // Launched as a sidecar: the parent holds our stdin, so its death (even by SIGKILL) closes it and we follow.
-  if (runtime.env("ABACUS_SIDECAR") === "1") {
+  if (sidecar) {
     process.stdin.on("end", () => void shutdown.graceful());
     process.stdin.on("close", () => void shutdown.graceful());
     process.stdin.resume();

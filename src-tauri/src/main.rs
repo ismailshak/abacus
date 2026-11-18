@@ -4,6 +4,8 @@
 //! ABACUS_SIDECAR=1) and the `abacus ready <url>` line on stdout. As a sidecar it also exits when its stdin
 //! closes, which covers a crash or Force Quit of this process.
 
+mod shell_env;
+
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -71,8 +73,15 @@ fn main() {
                     .clone()
                     .expect("devUrl is set in tauri.conf.json");
                 open_window(app, MAIN, WebviewUrl::External(url), None)?;
-            } else if let Err(e) = spawn_sidecar(app) {
-                show_error(app, &format!("Could not start the abacus server: {e}"));
+            } else {
+                // Off the main thread: asking the login shell for its environment takes a moment (up to a timeout).
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    let env = sidecar_env();
+                    if let Err(e) = spawn_sidecar(&app, env) {
+                        show_error(&app, &format!("Could not start the abacus server: {e}"));
+                    }
+                });
             }
             Ok(())
         })
@@ -128,17 +137,48 @@ fn stop_sidecar(child: CommandChild, exited: Option<mpsc::Receiver<()>>) {
     }
 }
 
+/// The environment for the sidecar, beyond its own flags.
+struct SidecarEnv {
+    vars: Vec<(String, String)>,
+    /// Why the login shell's environment couldn't be read, shown if the server then fails to start.
+    note: Option<String>,
+}
+
+/// The login shell's environment (see shell_env), or this process's with a wider PATH if the shell can't say.
+fn sidecar_env() -> SidecarEnv {
+    match shell_env::login_env() {
+        Ok(vars) => SidecarEnv { vars, note: None },
+        Err(e) => {
+            eprintln!("abacus: using a fallback PATH: {e}");
+            SidecarEnv {
+                vars: vec![("PATH".to_string(), shell_env::fallback_path())],
+                note: Some(format!(
+                    "Could not read your login shell's environment ({e}), so the server ran with a guessed PATH \
+                     and without your shell's exports."
+                )),
+            }
+        }
+    }
+}
+
 /// Start the server on PORT and open the board once it prints its ready line. If it exits (at startup, e.g.
 /// the port is taken, or later), show its output in an error window.
-fn spawn_sidecar(app: &AppHandle) -> Result<(), tauri_plugin_shell::Error> {
+fn spawn_sidecar(app: &AppHandle, env: SidecarEnv) -> Result<(), tauri_plugin_shell::Error> {
+    let state = app.state::<Sidecar>();
+    // Cmd+Q while the shell was being asked: don't start a server nothing will stop.
+    if state.quitting.load(Ordering::SeqCst) {
+        return Ok(());
+    }
     let (mut rx, child) = app
         .shell()
         .sidecar("abacus-server")?
+        // The shell's variables first, so the app's own flags win.
+        .envs(env.vars)
         .env("ABACUS_PORT", PORT.to_string())
         .env("ABACUS_SIDECAR", "1")
         .spawn()?;
+    let note = env.note;
     let (exited_tx, exited_rx) = mpsc::channel();
-    let state = app.state::<Sidecar>();
     *state.child.lock().unwrap() = Some(child);
     *state.exited.lock().unwrap() = Some(exited_rx);
 
@@ -190,9 +230,13 @@ fn spawn_sidecar(app: &AppHandle) -> Result<(), tauri_plugin_shell::Error> {
                             "exited before it was ready"
                         };
                         let lines: Vec<&str> = output.iter().map(String::as_str).collect();
+                        let note = note
+                            .as_deref()
+                            .map(|n| format!("\n\n{n}"))
+                            .unwrap_or_default();
                         show_error(
                             &app,
-                            &format!("The server {when} ({how}).\n\n{}", lines.join("\n")),
+                            &format!("The server {when} ({how}).\n\n{}{note}", lines.join("\n")),
                         );
                     }
                     break;

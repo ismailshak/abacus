@@ -175,6 +175,36 @@ export class BdCliBackend implements BeadsBackend {
     }
   }
 
+  /**
+   * What would keep the board from ever loading, one user-facing line each: no `.beads` in beadsDir, or no bd to
+   * run. Empty when both are fine. A failed load is retried, but neither of these fixes itself, so the desktop app
+   * checks them before it starts and shows them instead of a board that never fills.
+   */
+  async check(): Promise<string[]> {
+    const { runtime, beadsDir } = this.opts;
+    const problems: string[] = [];
+    let entries: string[];
+    try {
+      entries = await runtime.listDir(beadsDir);
+    } catch (e) {
+      entries = [];
+      problems.push(`cannot read ${beadsDir}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (problems.length === 0 && !entries.includes(".beads"))
+      problems.push(`${beadsDir} has no .beads directory; beadsDir must be the directory that holds .beads`);
+    try {
+      // Not in beadsDir: it may not exist, and then the spawn would fail as if bd were missing.
+      const res = await runtime.spawn([this.bin, "--version"], { cwd: runtime.homeDir(), timeoutMs: 10_000 });
+      if (res.code !== 0) problems.push(`${this.bin} --version failed: ${bdErrorMessage(res)}`);
+    } catch (e) {
+      problems.push(
+        `cannot run ${this.bin} (${e instanceof Error ? e.message : String(e)}). Install bd, or set ABACUS_BD to its ` +
+          `full path. PATH is ${runtime.env("PATH") ?? "(unset)"}`,
+      );
+    }
+    return problems;
+  }
+
   /** Run a read; any failure is an Error with bd's message. */
   private async read(args: string[]): Promise<unknown> {
     const res = await this.run(args);

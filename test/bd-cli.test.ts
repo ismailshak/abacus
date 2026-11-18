@@ -338,3 +338,54 @@ describe("BdCliBackend", () => {
     expect(changes).toBe(1);
   });
 });
+
+describe("BdCliBackend.check", () => {
+  function checker(opts: { dir?: string[] | Error; spawn?: Partial<SpawnResult> | Error; bin?: string }) {
+    const calls: { cmd: string[]; cwd: string }[] = [];
+    const runtime = fakeRuntime({
+      env: (n) => (n === "PATH" ? "/usr/bin:/bin" : undefined),
+      listDir: async () => {
+        if (opts.dir instanceof Error) throw opts.dir;
+        return opts.dir ?? [".beads"];
+      },
+      spawn: async (cmd, o) => {
+        calls.push({ cmd, cwd: o.cwd });
+        if (opts.spawn instanceof Error) throw opts.spawn;
+        return { code: 0, stdout: "bd version 1.0.0", stderr: "", ...opts.spawn };
+      },
+    });
+    const backend = new BdCliBackend({ runtime, beadsDir: "/db", buckets: LABEL_BUCKETS, bin: opts.bin });
+    return { backend, calls };
+  }
+
+  test("no problems when .beads is there and bd runs; bd runs from home, not beadsDir", async () => {
+    const { backend, calls } = checker({});
+    expect(await backend.check()).toEqual([]);
+    expect(calls).toEqual([{ cmd: ["bd", "--version"], cwd: "/h" }]);
+  });
+
+  test("a beadsDir without .beads (or missing) is named", async () => {
+    const { backend } = checker({ dir: ["notes.md"] });
+    expect(await backend.check()).toEqual([
+      "/db has no .beads directory; beadsDir must be the directory that holds .beads",
+    ]);
+  });
+
+  test("an unreadable beadsDir says why", async () => {
+    const { backend } = checker({ dir: new Error("EACCES: permission denied") });
+    expect(await backend.check()).toEqual(["cannot read /db: EACCES: permission denied"]);
+  });
+
+  test("a bd that cannot start names the binary and the PATH it was looked up on", async () => {
+    const { backend } = checker({ spawn: new Error("Executable not found in $PATH"), bin: "bd" });
+    expect(await backend.check()).toEqual([
+      "cannot run bd (Executable not found in $PATH). Install bd, or set ABACUS_BD to its full path. " +
+        "PATH is /usr/bin:/bin",
+    ]);
+  });
+
+  test("a bd that fails --version gives its message", async () => {
+    const { backend } = checker({ spawn: { code: 1, stdout: "", stderr: "Error: broken install" } });
+    expect((await backend.check())[0]).toStartWith("bd --version failed: ");
+  });
+});

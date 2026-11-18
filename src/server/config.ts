@@ -33,7 +33,8 @@ const REPLACE_PATHS = new Set(["buckets.names"]);
 
 export { expandHome };
 
-function tildify(path: string, home: string): string {
+/** `path` with the home directory written as `~`, for messages. */
+export function tildify(path: string, home: string): string {
   if (path === home) return "~";
   return path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 }
@@ -297,6 +298,20 @@ export class ThemeCatalog {
   }
 }
 
+/**
+ * The desktop app starts the server in `/`, not in a project, so a relative beadsDir (the default ".") would point
+ * bd at the wrong place. As the app (ABACUS_SIDECAR=1) it must be absolute once `~` is expanded.
+ */
+function checkAppBeadsDir(raw: unknown, beadsDir: string, label: string): void {
+  if (beadsDir.startsWith("/")) return;
+  const why = "in the desktop app, which starts in / rather than in your project";
+  throw new ConfigError(
+    raw === undefined
+      ? `${label}: beadsDir is required ${why}. Set it to the directory that holds .beads, e.g. "beadsDir": "~/notes"`
+      : `${label}: beadsDir must be an absolute path or start with ~ ${why} (it is ${JSON.stringify(raw)})`,
+  );
+}
+
 /** Load defaults + local config, resolve `~`, and load and validate the selected theme. Throws ConfigError. */
 export async function loadConfig(runtime: Runtime): Promise<Loaded> {
   const home = runtime.homeDir();
@@ -305,6 +320,7 @@ export async function loadConfig(runtime: Runtime): Promise<Loaded> {
   const user = await loadUserConfig(runtime, file, tildify(file, home));
   const config = merge(DEFAULT_CONFIG, user) as Config;
   config.beadsDir = expandHome(config.beadsDir, home);
+  if (runtime.env("ABACUS_SIDECAR") === "1") checkAppBeadsDir(user.beadsDir, config.beadsDir, tildify(file, home));
   checkHooks(config, tildify(file, home));
   const { theme, dir } = await loadTheme(runtime, configDir, config.theme);
   const themes = await ThemeCatalog.discover(runtime, configDir, { name: config.theme, loaded: { theme, dir } });
