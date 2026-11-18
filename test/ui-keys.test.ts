@@ -3,6 +3,7 @@ import {
   BINDINGS,
   COMMAND_HELP,
   helpGroups,
+  helpSections,
   keyCaps,
   KeySequencer,
   normalizeKey,
@@ -101,7 +102,7 @@ describe("keymap", () => {
 
   test("help lists the priority keys as a range", () => {
     const card = helpGroups().find(([g]) => g === "Card")?.[1];
-    expect(card?.find((r) => r.range && r.seqs[0] === "0")).toEqual({
+    expect(card?.find((r) => r.range && r.seqs[0] === "0")).toMatchObject({
       label: "Set priority P0 to P4",
       seqs: ["0", "4"],
       range: true,
@@ -344,5 +345,52 @@ describe("view and needs-attention bindings", () => {
     expect(groups.indexOf("Views")).toBeGreaterThan(-1);
     expect(groups.indexOf("Needs attention")).toBeGreaterThan(groups.indexOf("Views"));
     expect(groups.indexOf("Other")).toBeGreaterThan(groups.indexOf("Needs attention"));
+  });
+});
+
+describe("helpSections", () => {
+  const cmds = (rows: { command: string }[]) => rows.map((r) => r.command);
+  const hereCmds = (s: ReturnType<typeof helpSections>) => s.here.flatMap(([, r]) => cmds(r));
+  const elseCmds = (s: ReturnType<typeof helpSections>) => s.elsewhere.flatMap(([, r]) => cmds(r));
+
+  test("every documented command lands in exactly one place", () => {
+    const all = helpGroups()
+      .flatMap(([, r]) => cmds(r))
+      .sort();
+    for (const scope of ["board", "tree", "attention", "modal", "graph"] as const) {
+      const s = helpSections(scope);
+      expect([...hereCmds(s), ...cmds(s.everywhere), ...elseCmds(s)].sort()).toEqual(all);
+    }
+  });
+
+  test("the board leads with its own keys, and other contexts' keys are dimmed, not hidden", () => {
+    const s = helpSections("board");
+    expect(s.title).toBe("On the board");
+    expect(hereCmds(s)).toContain("card.open");
+    expect(elseCmds(s)).toContain("modal.scrollDown");
+    expect(elseCmds(s)).toContain("graph.close");
+  });
+
+  test("keys that work in every view are listed under everywhere", () => {
+    const s = helpSections("tree");
+    expect(cmds(s.everywhere)).toContain("help.toggle");
+    expect(hereCmds(s)).not.toContain("help.toggle");
+  });
+
+  test("a global command that does not work in the context is not claimed as everywhere", () => {
+    const s = helpSections("modal");
+    expect(cmds(s.everywhere)).not.toContain("theme.menu");
+    expect(elseCmds(s)).toContain("theme.menu");
+  });
+
+  test("graph and modal scopes get their own heading and keys", () => {
+    expect(helpSections("graph").title).toBe("In the dependency graph");
+    expect(hereCmds(helpSections("graph"))).toContain("graph.close");
+    expect(hereCmds(helpSections("modal"))).toContain("modal.scrollDown");
+  });
+
+  test("help and edit fall back to the board", () => {
+    expect(helpSections("help").context).toBe("board");
+    expect(helpSections("edit").context).toBe("board");
   });
 });

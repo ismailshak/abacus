@@ -385,6 +385,9 @@ export function shortcutHint(command: string, bindings: readonly Binding[] = BIN
 }
 
 export interface HelpRow {
+  command: string;
+  /** Every scope any of the command's keys works in. */
+  scopes: KeyScope[];
   label: string;
   /** Sequences bound to the command; for a range (priority, lane) the first and last key. */
   seqs: string[];
@@ -401,12 +404,70 @@ export function helpGroups(bindings: readonly Binding[] = BINDINGS): [group: str
     const all = sequencesFor(h.command, bindings);
     if (all.length === 0) continue;
     const range = RANGE_COMMANDS.has(h.command);
-    const row: HelpRow = { label: h.label, seqs: range ? [all[0] ?? "", all.at(-1) ?? ""] : all, range };
+    const scopes = [...new Set(bindings.filter((b) => b.command === h.command).flatMap((b) => b.scopes))];
+    const row: HelpRow = {
+      command: h.command,
+      scopes,
+      label: h.label,
+      seqs: range ? [all[0] ?? "", all.at(-1) ?? ""] : all,
+      range,
+    };
     const group = out.find(([g]) => g === h.group);
     if (group) group[1].push(row);
     else out.push([h.group, [row]]);
   }
   return out;
+}
+
+/** A command working in every view (board, tree, drawer) is a global one; it is listed under "Everywhere" wherever it also works. */
+const EVERYWHERE_SCOPES: readonly KeyScope[] = ["board", "tree", "attention"];
+
+/** Where the help dialog was opened from. "help" and "edit" are not places a user opens it from, so they fall back to the board. */
+export type HelpContext = Exclude<KeyScope, "help" | "edit">;
+
+export const HELP_CONTEXT_TITLES: Record<HelpContext, string> = {
+  board: "On the board",
+  tree: "In the Big Picture",
+  attention: "In the Big Picture's needs-attention drawer",
+  modal: "In the bead modal",
+  graph: "In the dependency graph",
+};
+
+export interface HelpSections {
+  context: HelpContext;
+  /** Heading naming the context. */
+  title: string;
+  /** Groups of commands that work here but not everywhere, in COMMAND_HELP order. */
+  here: [group: string, rows: HelpRow[]][];
+  /** Commands that work in every view and dialog. */
+  everywhere: HelpRow[];
+  /** Groups of commands that only work in other contexts; shown dimmed. */
+  elsewhere: [group: string, rows: HelpRow[]][];
+}
+
+export function isEverywhere(row: Pick<HelpRow, "scopes">): boolean {
+  return EVERYWHERE_SCOPES.every((s) => row.scopes.includes(s));
+}
+
+/** The help dialog's content led by `scope`: its own commands first, then the everywhere ones, then everything else. */
+export function helpSections(scope: KeyScope = "board", bindings: readonly Binding[] = BINDINGS): HelpSections {
+  const context: HelpContext = scope === "help" || scope === "edit" ? "board" : scope;
+  const everywhere: HelpRow[] = [];
+  const here: [string, HelpRow[]][] = [];
+  const elsewhere: [string, HelpRow[]][] = [];
+  const push = (list: [string, HelpRow[]][], group: string, row: HelpRow) => {
+    const g = list.find(([n]) => n === group);
+    if (g) g[1].push(row);
+    else list.push([group, [row]]);
+  };
+  for (const [group, rows] of helpGroups(bindings)) {
+    for (const row of rows) {
+      if (isEverywhere(row) && row.scopes.includes(context)) everywhere.push(row);
+      else if (row.scopes.includes(context)) push(here, group, row);
+      else push(elsewhere, group, row);
+    }
+  }
+  return { context, title: HELP_CONTEXT_TITLES[context], here, everywhere, elsewhere };
 }
 
 const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn", "FnLock", "Hyper", "Super", "OS"]);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { Config } from "../../shared/types.ts";
   import { beadFromSearch, withoutBeadParam } from "../lib/bead-commands.ts";
   import { setApp } from "../lib/context.ts";
@@ -49,16 +50,20 @@
     readView();
   }
 
-  const onkeydown = createKeyHandler(() =>
-    keyScope({
-      helpOpen: ui.helpOpen,
-      modalOpen: ui.openId !== null,
-      view: route.view,
-      drawerOpen: bigPicture.drawerOpen,
-      pane: bigPicture.pane,
-      graphOpen: graph.scope !== null,
-    }),
-  );
+  const scopeState = (helpOpen: boolean) => ({
+    helpOpen,
+    modalOpen: ui.openId !== null,
+    view: route.view,
+    drawerOpen: bigPicture.drawerOpen,
+    pane: bigPicture.pane,
+    graphOpen: graph.scope !== null,
+  });
+  const onkeydown = createKeyHandler(() => keyScope(scopeState(ui.helpOpen)));
+
+  // Remember where help was opened from (key, menu or button alike), so it can lead with that context's keys.
+  $effect.pre(() => {
+    if (ui.helpOpen) ui.helpScope = untrack(() => keyScope(scopeState(false)));
+  });
 
   $effect(() =>
     registerCommands({

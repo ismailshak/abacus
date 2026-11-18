@@ -1,6 +1,6 @@
-<!-- Keyboard shortcuts, generated from the keymap in lib/keys.ts. -->
+<!-- Keyboard shortcuts, generated from the keymap in lib/keys.ts and led by the context help was opened from. -->
 <script lang="ts">
-  import { helpGroups } from "../lib/keys.ts";
+  import { helpSections, type HelpRow } from "../lib/keys.ts";
   import { ui } from "../lib/ui.svelte.ts";
   import Shortcut from "./Shortcut.svelte";
 
@@ -12,8 +12,22 @@
     else if (!ui.helpOpen && dialog.open) dialog.close();
   });
 
-  const groups = helpGroups();
+  const sections = $derived(helpSections(ui.helpScope));
 </script>
+
+{#snippet rows(list: HelpRow[])}
+  <dl>
+    {#each list as row (row.command)}
+      <dt>{row.label}</dt>
+      <dd>
+        {#each row.seqs as seq, i (seq)}
+          {#if i > 0}<span class="or">{row.range ? "to" : "or"}</span>{/if}
+          <Shortcut keys={seq} />
+        {/each}
+      </dd>
+    {/each}
+  </dl>
+{/snippet}
 
 <dialog
   class="help"
@@ -23,24 +37,32 @@
   aria-labelledby="help-title"
 >
   <h2 id="help-title" class="label">Keyboard shortcuts</h2>
-  {#each groups as [group, rows] (group)}
-    <h3 class="label">{group}</h3>
-    <dl>
-      {#each rows as row (row.label)}
-        <dt>{row.label}</dt>
-        <dd>
-          {#each row.seqs as seq, i (seq)}
-            {#if i > 0}<span class="or">{row.range ? "to" : "or"}</span>{/if}
-            <Shortcut keys={seq} />
-          {/each}
-        </dd>
+  <p class="context">{sections.title}</p>
+  <div class="grid">
+    {#each sections.here as [group, list] (group)}
+      <section>
+        <h3 class="label">{group}</h3>
+        {@render rows(list)}
+      </section>
+    {/each}
+    {#if sections.everywhere.length > 0}
+      <section>
+        <h3 class="label">Everywhere</h3>
+        {@render rows(sections.everywhere)}
+      </section>
+    {/if}
+  </div>
+  {#if sections.elsewhere.length > 0}
+    <p class="context other">Elsewhere</p>
+    <div class="grid dim">
+      {#each sections.elsewhere as [group, list] (group)}
+        <section>
+          <h3 class="label">{group}</h3>
+          {@render rows(list)}
+        </section>
       {/each}
-    </dl>
-  {/each}
-  <p class="foot">
-    <kbd>r</kbd>: show the dependency graph around the hovered (or focused) card.
-  </p>
-  <p class="foot">Every drag has a key: focus a card, then <kbd>H</kbd> or <kbd>L</kbd> moves it a lane.</p>
+    </div>
+  {/if}
 </dialog>
 
 <style>
@@ -49,7 +71,9 @@
     outline: none;
   }
   .help {
-    width: min(580px, calc(100vw - 64px));
+    width: min(1040px, calc(100vw - 64px));
+    max-height: calc(100vh - 64px);
+    overflow-y: auto;
     padding: 20px 24px 22px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -61,10 +85,32 @@
     background: var(--scrim);
   }
   h2 {
-    margin: 0 0 12px;
+    margin: 0 0 4px;
+  }
+  .context {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .other {
+    margin-top: 22px;
+    font-size: 13px;
+    color: var(--text-subtle);
+  }
+  /* Sections flow into as many ~280px columns as fit, and never split across columns. */
+  .grid {
+    column-width: 280px;
+    column-gap: 32px;
+  }
+  section {
+    break-inside: avoid;
+    margin-bottom: 4px;
+  }
+  .dim {
+    opacity: 0.6;
   }
   h3 {
-    margin: 16px 0 8px;
+    margin: 14px 0 8px;
     color: var(--text-subtle);
   }
   dl {
@@ -87,13 +133,5 @@
     margin: 0 4px;
     color: var(--text-subtle);
     font-size: 11px;
-  }
-  .foot + .foot {
-    margin-top: 6px;
-  }
-  .foot {
-    margin: 16px 0 0;
-    font-size: 12px;
-    color: var(--text-subtle);
   }
 </style>

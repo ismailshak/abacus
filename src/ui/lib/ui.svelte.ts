@@ -5,6 +5,7 @@
  * or click, and BeadModal.svelte renders whatever `ui.openId` names.
  */
 
+import type { KeyScope } from "./keys.ts";
 import { headerParent } from "./nesting.ts";
 
 export const ui = $state<{
@@ -13,7 +14,9 @@ export const ui = $state<{
   /** The card or group header with keyboard focus (also the one the modal follows with j/k). A header's id is its key, hdr:<parentId>:<laneKey>. */
   focusId: string | null;
   helpOpen: boolean;
-}>({ openId: null, focusId: null, helpOpen: false });
+  /** The context the help dialog was opened from (set by Shell when helpOpen turns true); the dialog leads with its keys. */
+  helpScope: KeyScope;
+}>({ openId: null, focusId: null, helpOpen: false, helpScope: "board" });
 
 /** Show a bead in the modal. Focus goes to the bead too, or to `focus` (a group header opens its parent but keeps the focus). */
 export function openBead(id: string, focus: string = id): void {

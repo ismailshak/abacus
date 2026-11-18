@@ -44,7 +44,7 @@ describe("bindings", () => {
   });
   test("help shows lane keys as a range", () => {
     const card = helpGroups().find(([g]) => g === "Card")?.[1];
-    expect(card?.find((r) => r.seqs[0] === "m 1")).toEqual({
+    expect(card?.find((r) => r.seqs[0] === "m 1")).toMatchObject({
       label: "Move to lane 1 to 9",
       seqs: ["m 1", "m 9"],
       range: true,
