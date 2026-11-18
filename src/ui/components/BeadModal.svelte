@@ -10,6 +10,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { BeadActions } from "../lib/bead-actions.svelte.ts";
+  import { linkToCopy } from "../lib/bead-commands.ts";
+  import { copyWithToast, pageBase } from "../lib/copy.ts";
   import { getApp } from "../lib/context.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { scrollDelta } from "../lib/modal-scroll.ts";
@@ -18,7 +20,7 @@
   import { closeBead, focusedBeadId, openBead, ui } from "../lib/ui.svelte.ts";
   import BeadDetail from "./bead/BeadDetail.svelte";
 
-  const { store } = getApp();
+  const { store, config } = getApp();
   const actions = new BeadActions(store);
   let dialog = $state<HTMLDialogElement>();
   let body = $state<HTMLDivElement>();
@@ -77,6 +79,25 @@
           if (id === null || !store.beads.has(id)) return false;
           closeBead();
           graphHook.aroundBead(id);
+        },
+      },
+      { when: () => ui.openId !== null },
+    ),
+  );
+
+  // Copy ID / link for the bead shown, wherever the modal was opened from (the board registers the same commands for a focused card).
+  onMount(() =>
+    registerCommands(
+      {
+        "card.copyId": () => {
+          const id = ui.openId;
+          if (id === null || !store.beads.has(id)) return false;
+          void copyWithToast(id, id);
+        },
+        "card.copyLink": () => {
+          const b = bead;
+          if (!b) return false;
+          void copyWithToast(linkToCopy(b, config.links, pageBase()).url, `link to ${b.id}`);
         },
       },
       { when: () => ui.openId !== null },

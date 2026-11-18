@@ -31,6 +31,8 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "focus.last", group: "Move focus", label: "Last card in lane" },
   { command: "card.open", group: "Card", label: "Open bead" },
   { command: "card.link", group: "Card", label: "Open external link" },
+  { command: "card.copyId", group: "Card", label: "Copy the bead's ID" },
+  { command: "card.copyLink", group: "Card", label: "Copy a link to the bead" },
   { command: "card.graph", group: "Card", label: "Show the dependency graph around the bead" },
   { command: "card.edit", group: "Card", label: "Edit description" },
   { command: "card.delete", group: "Card", label: "Delete bead (asks first)" },
@@ -42,6 +44,7 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "fold.closeAll", group: "Subtasks", label: "Fold every group in the lane" },
   { command: "card.moveLeft", group: "Card", label: "Move to previous lane" },
   { command: "card.moveRight", group: "Card", label: "Move to next lane" },
+  { command: "card.moveTo", group: "Card", label: "Move to lane 1 to 9" },
   { command: "card.priority", group: "Card", label: "Set priority P0 to P4" },
   { command: "modal.scrollDown", group: "Bead modal", label: "Scroll down" },
   { command: "modal.scrollUp", group: "Bead modal", label: "Scroll up" },
@@ -58,6 +61,11 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "filter.labels", group: "Search and filter", label: "Filter by label" },
   { command: "filter.priority", group: "Search and filter", label: "Filter by priority" },
   { command: "filter.assignee", group: "Search and filter", label: "Filter by assignee" },
+  { command: "filter.thisEpic", group: "Search and filter", label: "Filter to this bead's epic" },
+  { command: "filter.thisBucket", group: "Search and filter", label: "Filter to this bead's bucket" },
+  { command: "filter.thisType", group: "Search and filter", label: "Filter to this bead's type" },
+  { command: "filter.thisPriority", group: "Search and filter", label: "Filter to this bead's priority" },
+  { command: "filter.thisAssignee", group: "Search and filter", label: "Filter to this bead's assignee" },
   { command: "filter.linked", group: "Search and filter", label: "Only beads with an external link" },
   { command: "filter.clear", group: "Search and filter", label: "Clear search and filters" },
   { command: "view.board", group: "Views", label: "Show the board" },
@@ -140,6 +148,8 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "Space", command: "card.open", scopes: BOARD },
   { seq: "g x", command: "card.link", scopes: BOARD_MODAL },
   { seq: "o", command: "card.link", scopes: MODAL },
+  { seq: "y y", command: "card.copyId", scopes: BOARD_MODAL },
+  { seq: "y x", command: "card.copyLink", scopes: BOARD_MODAL },
   { seq: "r", command: "card.graph", scopes: BOARD_MODAL },
   { seq: "e", command: "card.edit", scopes: BOARD_MODAL },
   { seq: "d d", command: "card.delete", scopes: BOARD_MODAL },
@@ -159,6 +169,15 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "2", command: "card.priority", scopes: BOARD_MODAL },
   { seq: "3", command: "card.priority", scopes: BOARD_MODAL },
   { seq: "4", command: "card.priority", scopes: BOARD_MODAL },
+  { seq: "m 1", command: "card.moveTo", scopes: BOARD_MODAL },
+  { seq: "m 2", command: "card.moveTo", scopes: BOARD_MODAL },
+  { seq: "m 3", command: "card.moveTo", scopes: BOARD_MODAL },
+  { seq: "m 4", command: "card.moveTo", scopes: BOARD_MODAL },
+  { seq: "m 5", command: "card.moveTo", scopes: BOARD_MODAL },
+  { seq: "m 6", command: "card.moveTo", scopes: BOARD_MODAL },
+  { seq: "m 7", command: "card.moveTo", scopes: BOARD_MODAL },
+  { seq: "m 8", command: "card.moveTo", scopes: BOARD_MODAL },
+  { seq: "m 9", command: "card.moveTo", scopes: BOARD_MODAL },
   { seq: "/", command: "search.focus", scopes: BOARD },
   { seq: "f e", command: "filter.epic", scopes: BOARD },
   { seq: "f b", command: "filter.bucket", scopes: BOARD },
@@ -166,6 +185,11 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "f l", command: "filter.labels", scopes: BOARD },
   { seq: "f p", command: "filter.priority", scopes: BOARD },
   { seq: "f a", command: "filter.assignee", scopes: BOARD },
+  { seq: "f E", command: "filter.thisEpic", scopes: ["board", "tree"] },
+  { seq: "f B", command: "filter.thisBucket", scopes: BOARD },
+  { seq: "f T", command: "filter.thisType", scopes: BOARD },
+  { seq: "f P", command: "filter.thisPriority", scopes: BOARD },
+  { seq: "f A", command: "filter.thisAssignee", scopes: BOARD },
   { seq: "f x", command: "filter.linked", scopes: BOARD },
   { seq: "f c", command: "filter.clear", scopes: BOARD },
   { seq: "ArrowDown", command: "modal.scrollDown", scopes: MODAL },
@@ -288,10 +312,13 @@ export function shortcutHint(command: string, bindings: readonly Binding[] = BIN
 
 export interface HelpRow {
   label: string;
-  /** Sequences bound to the command; for a range (priority) the first and last key. */
+  /** Sequences bound to the command; for a range (priority, lane) the first and last key. */
   seqs: string[];
   range: boolean;
 }
+
+/** Commands bound to a run of number keys, shown in help as a range ("0 to 4"). */
+const RANGE_COMMANDS: ReadonlySet<string> = new Set(["card.priority", "card.moveTo"]);
 
 /** The help dialog's sections, in COMMAND_HELP order. */
 export function helpGroups(bindings: readonly Binding[] = BINDINGS): [group: string, rows: HelpRow[]][] {
@@ -299,7 +326,7 @@ export function helpGroups(bindings: readonly Binding[] = BINDINGS): [group: str
   for (const h of COMMAND_HELP) {
     const all = sequencesFor(h.command, bindings);
     if (all.length === 0) continue;
-    const range = h.command === "card.priority";
+    const range = RANGE_COMMANDS.has(h.command);
     const row: HelpRow = { label: h.label, seqs: range ? [all[0] ?? "", all.at(-1) ?? ""] : all, range };
     const group = out.find(([g]) => g === h.group);
     if (group) group[1].push(row);

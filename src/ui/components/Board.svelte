@@ -24,7 +24,18 @@
     type FocusMove,
   } from "../lib/board.ts";
   import { getApp } from "../lib/context.ts";
-  import { beadMatcher, facetCounts, hasQuery, isFilterActive, type FilterContext } from "../lib/filter.ts";
+  import { laneFromSeq, linkToCopy } from "../lib/bead-commands.ts";
+  import { copyWithToast, pageBase } from "../lib/copy.ts";
+  import {
+    assigneeKey,
+    beadMatcher,
+    bucketKeys,
+    epicFor,
+    facetCounts,
+    hasQuery,
+    isFilterActive,
+    type FilterContext,
+  } from "../lib/filter.ts";
   import { boardFocus, clearFilters, filters, filterUi } from "../lib/filters.svelte.ts";
   import { measureCards, motionTokens, playFlip, reducedMotion, type Rects } from "../lib/flip.ts";
   import { isFolded, visibleSlot } from "../lib/folds.ts";
@@ -508,6 +519,49 @@
         const link = linkFor(b, config.links);
         if (link) openExternal(link.url);
         else showToast(`No external link for ${b.id}`);
+      },
+      "card.copyId": () => {
+        const b = focusedBead();
+        if (!b) return false;
+        void copyWithToast(b.id, b.id);
+      },
+      "card.copyLink": () => {
+        const b = focusedBead();
+        if (!b) return false;
+        void copyWithToast(linkToCopy(b, config.links, pageBase()).url, `link to ${b.id}`);
+      },
+      "card.moveTo": (_e, seq) => {
+        const id = focusedBeadId();
+        const to = laneFromSeq(seq, view.lanes.length);
+        if (!id || to === null) return false;
+        moveTo(id, to);
+      },
+      "filter.thisEpic": () => {
+        const b = focusedBead();
+        const epic = b ? epicFor(b, store.index.byId) : null;
+        if (!b) return false;
+        if (epic === null) showToast(`${b.id} has no epic`);
+        else filters.epics = [epic];
+      },
+      "filter.thisBucket": () => {
+        const b = focusedBead();
+        if (b) filters.buckets = bucketKeys(b, config.buckets);
+        else return false;
+      },
+      "filter.thisType": () => {
+        const b = focusedBead();
+        if (b) filters.types = [b.issue_type];
+        else return false;
+      },
+      "filter.thisPriority": () => {
+        const b = focusedBead();
+        if (b) filters.priorities = [b.priority];
+        else return false;
+      },
+      "filter.thisAssignee": () => {
+        const b = focusedBead();
+        if (b) filters.assignees = [assigneeKey(b)];
+        else return false;
       },
       "card.graph": () => {
         const id = graphTarget();

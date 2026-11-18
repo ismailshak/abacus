@@ -101,7 +101,11 @@ describe("keymap", () => {
 
   test("help lists the priority keys as a range", () => {
     const card = helpGroups().find(([g]) => g === "Card")?.[1];
-    expect(card?.find((r) => r.range)).toEqual({ label: "Set priority P0 to P4", seqs: ["0", "4"], range: true });
+    expect(card?.find((r) => r.range && r.seqs[0] === "0")).toEqual({
+      label: "Set priority P0 to P4",
+      seqs: ["0", "4"],
+      range: true,
+    });
   });
 });
 
@@ -170,7 +174,22 @@ describe("search and filter bindings", () => {
 
   test("help has a Search and filter group", () => {
     const rows = helpGroups().find(([g]) => g === "Search and filter")?.[1];
-    expect(rows?.map((r) => r.seqs[0])).toEqual(["/", "f e", "f b", "f t", "f l", "f p", "f a", "f x", "f c"]);
+    expect(rows?.map((r) => r.seqs[0])).toEqual([
+      "/",
+      "f e",
+      "f b",
+      "f t",
+      "f l",
+      "f p",
+      "f a",
+      "f E",
+      "f B",
+      "f T",
+      "f P",
+      "f A",
+      "f x",
+      "f c",
+    ]);
   });
 });
 

@@ -221,6 +221,11 @@ export function epicAncestors(b: Bead, byId: ReadonlyMap<string, Bead>): string[
   return out;
 }
 
+/** The epic "filter to this bead's epic" means: the bead itself when it is an epic, else its nearest epic ancestor; null when it has none. */
+export function epicFor(b: Bead, byId: ReadonlyMap<string, Bead>): string | null {
+  return b.issue_type === "epic" ? b.id : (epicAncestors(b, byId)[0] ?? null);
+}
+
 /** The bead's bucket filter keys: its bucket labels, or [NO_BUCKET]. */
 export function bucketKeys(b: Bead, buckets: Config["buckets"]): string[] {
   const l = bucketsOf(b, buckets);

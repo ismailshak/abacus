@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { Config } from "../../shared/types.ts";
+  import { beadFromSearch, withoutBeadParam } from "../lib/bead-commands.ts";
   import { setApp } from "../lib/context.ts";
   import { readUrl, writeUrl } from "../lib/filters.svelte.ts";
   import { warmElk } from "../lib/graph/elk.ts";
   import { graph } from "../lib/graph/graph.svelte.ts";
   import { createKeyHandler, registerCommands } from "../lib/keyboard.ts";
   import type { BoardStore } from "../lib/store.svelte.ts";
-  import { ui } from "../lib/ui.svelte.ts";
+  import { openBead, ui } from "../lib/ui.svelte.ts";
   import { keyScope } from "../lib/view.ts";
   import { bigPicture, readView, route, showView } from "../lib/view.svelte.ts";
   import BeadModal from "./BeadModal.svelte";
@@ -32,6 +33,16 @@
   readView();
   // Start the graph's layout worker while the app is idle, so the first graph opens without the wait.
   $effect(warmElk);
+
+  // A link with ?bead=<id> opens that bead once the beads have loaded; the parameter is then dropped.
+  let deepLink = beadFromSearch(location.search);
+  $effect(() => {
+    if (deepLink === null || !store.loaded) return;
+    const id = deepLink;
+    deepLink = null;
+    if (store.beads.has(id)) openBead(id);
+    history.replaceState(history.state, "", `${location.pathname}${withoutBeadParam(location.search)}${location.hash}`);
+  });
 
   function onpopstate(): void {
     readUrl(urlCtx);
