@@ -18,9 +18,9 @@
       "type": "string",
       "description": "Your assignee name, used for the 'mine' filter and to tell your beads from other people's."
     },
-    "keepAssigneeOnStart": {
+    "allowOthersBeadStatusChanges": {
       "type": "boolean",
-      "description": "Moving a bead assigned to someone else (anyone but me) into in_progress sets the status and keeps their assignment. Off (the default) keeps bd's behaviour: the move is a claim, which bd refuses until you take the bead over."
+      "description": "Let you move a bead assigned to someone else (anyone but me) into In Progress: its status changes and it stays assigned to them. Off (the default) is bd's behaviour: moving into In Progress claims the bead for you, which bd refuses for someone else's bead until you take it over. Moves to other lanes are allowed either way."
     },
     "beadsDir": {
       "type": "string",

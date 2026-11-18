@@ -5,7 +5,7 @@ export const DEFAULT_CONFIG: Config = {
   theme: "default",
   colorScheme: "system",
   me: "",
-  keepAssigneeOnStart: false,
+  allowOthersBeadStatusChanges: false,
   beadsDir: ".",
   port: 4747,
   board: {

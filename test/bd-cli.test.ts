@@ -97,13 +97,13 @@ describe("planCommands", () => {
       ]);
     });
 
-    describe("keepAssigneeOnStart", () => {
+    describe("allowOthersBeadStatusChanges", () => {
       const keep = (status: string, extra: Partial<Bead>, force = false, me = "sam") =>
         planCommands(
           { op: "status", id: "x", status: "in_progress", ...(force ? { force } : {}) },
           from(status, extra),
           LABEL_BUCKETS,
-          { me, keepAssigneeOnStart: true },
+          { me, allowOthersBeadStatusChanges: true },
         ).map((c) => ({ args: c.args.slice(2, -1), ...(c.undo ? { undo: c.undo.slice(2, -1) } : {}) }));
       const alex = { assignee: "alex" };
 

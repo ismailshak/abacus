@@ -98,7 +98,7 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
     runtime,
     beadsDir: config.beadsDir,
     buckets: config.buckets,
-    claims: { me: config.me, keepAssigneeOnStart: config.keepAssigneeOnStart },
+    claims: { me: config.me, allowOthersBeadStatusChanges: config.allowOthersBeadStatusChanges },
   });
   // The desktop app shows a server that exits before its ready line as an error window with this output, which
   // reads better than a board stuck on a sync error. The browser build keeps retrying instead.

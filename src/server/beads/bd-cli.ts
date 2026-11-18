@@ -47,19 +47,19 @@ const undoable = (id: string, flags: string[], undoFlags: string[]): BdCommand =
   undo: ["update", id, ...undoFlags, "--json"],
 });
 
-/** How a move into in_progress treats the assignee (config `me` and `keepAssigneeOnStart`). */
+/** How a move into in_progress treats the assignee (config `me` and `allowOthersBeadStatusChanges`). */
 export interface ClaimOptions {
   me: string;
-  keepAssigneeOnStart: boolean;
+  allowOthersBeadStatusChanges: boolean;
 }
 
-const NATIVE_CLAIMS: ClaimOptions = { me: "", keepAssigneeOnStart: false };
+const NATIVE_CLAIMS: ClaimOptions = { me: "", allowOthersBeadStatusChanges: false };
 
 /**
  * Status moves. bd's `--claim` only takes an `open` bead that is unassigned
  * (or assigned to the caller), so a claim from any other status first sets
  * the status to open, and a forced claim first clears the assignee. With
- * `keepAssigneeOnStart`, an unforced move of a bead assigned to anyone but
+ * `allowOthersBeadStatusChanges`, an unforced move of a bead assigned to anyone but
  * `me` is a plain status update that keeps their assignee. Every step before
  * the last carries an undo, so a refused claim leaves the bead as it was.
  */
@@ -87,7 +87,7 @@ function planStatus(m: Extract<Mutation, { op: "status" }>, bead: Bead | undefin
   }
   // Already in progress: nothing to do unless taking it over.
   if (status === "in_progress" && !m.force) return steps;
-  if (claims.keepAssigneeOnStart && !m.force && bead?.assignee && bead.assignee !== claims.me) {
+  if (claims.allowOthersBeadStatusChanges && !m.force && bead?.assignee && bead.assignee !== claims.me) {
     steps.push(update(m.id, "--status=in_progress"));
     return steps;
   }
