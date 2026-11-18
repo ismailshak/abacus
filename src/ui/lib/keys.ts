@@ -426,16 +426,16 @@ const EVERYWHERE_SCOPES: readonly KeyScope[] = ["board", "tree", "attention"];
 export type HelpContext = Exclude<KeyScope, "help" | "edit">;
 
 export const HELP_CONTEXT_TITLES: Record<HelpContext, string> = {
-  board: "On the board",
-  tree: "In the Big Picture",
-  attention: "In the Big Picture's needs-attention drawer",
-  modal: "In the bead modal",
-  graph: "In the dependency graph",
+  board: "Board",
+  tree: "Big Picture",
+  attention: "Big Picture (drawer)",
+  modal: "Bead",
+  graph: "Dependency graph",
 };
 
 export interface HelpSections {
   context: HelpContext;
-  /** Heading naming the context. */
+  /** Short name of the context, shown after the dialog title ("Keyboard shortcuts – Board"). */
   title: string;
   /** Groups of commands that work here but not everywhere, in COMMAND_HELP order. */
   here: [group: string, rows: HelpRow[]][];

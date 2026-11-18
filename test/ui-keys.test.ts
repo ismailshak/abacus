@@ -365,7 +365,7 @@ describe("helpSections", () => {
 
   test("the board leads with its own keys, and other contexts' keys are dimmed, not hidden", () => {
     const s = helpSections("board");
-    expect(s.title).toBe("On the board");
+    expect(s.title).toBe("Board");
     expect(hereCmds(s)).toContain("card.open");
     expect(elseCmds(s)).toContain("modal.scrollDown");
     expect(elseCmds(s)).toContain("graph.close");
@@ -384,7 +384,7 @@ describe("helpSections", () => {
   });
 
   test("graph and modal scopes get their own heading and keys", () => {
-    expect(helpSections("graph").title).toBe("In the dependency graph");
+    expect(helpSections("graph").title).toBe("Dependency graph");
     expect(hereCmds(helpSections("graph"))).toContain("graph.close");
     expect(hereCmds(helpSections("modal"))).toContain("modal.scrollDown");
   });

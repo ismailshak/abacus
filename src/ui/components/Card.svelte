@@ -1,6 +1,6 @@
 <!--
-  One bead on the board: title, then a meta row of priority, blocked marker, bucket tag,
-  epic tag, external-ref marker, other assignee and due date. Colours, fonts and radii come only from var(--token).
+  One bead on the board: title (with an external-ref icon at its end when the bead has one), then a
+  meta row of priority, blocked marker, bucket tag, epic tag, other assignee and due date. Colours, fonts and radii come only from var(--token).
   While a search is active the matched terms are marked in the title, and a card that matches
   only in its body gets one more line: the field and an excerpt around the hit.
   The board delegates pointer, click and focus handling by `data-id`; the card handles only
@@ -54,6 +54,10 @@
   const bucketKey = $derived(bucket ? (bucketsOf(bead, config.buckets)[0] ?? null) : null);
   /** Set when the bead is tied to an outside system; the config's links only word it and give it a URL. */
   const extRef = $derived(config.board.showExternalRefs ? externalRefMarker(bead, config.links) : null);
+  /** The marker is only an icon, so the tooltip carries its label as well as the raw ref. */
+  const extTip = $derived(
+    extRef === null ? "" : extRef.url ? `Open ${extRef.label} (${extRef.raw})` : `External ref: ${extRef.raw}`,
+  );
   const terms = $derived(parseTerms(filters.query));
   const titleParts = $derived(terms.length > 0 ? highlight(bead.title, terms) : null);
   const snippet = $derived(terms.length > 0 ? snippetFor(bead, terms) : null);
@@ -83,10 +87,32 @@
   aria-hidden={ghost ? "true" : undefined}
   aria-label="{bead.id}: {bead.title}"
 >
-  <div class="card-title">
-    {#if showTypeOnCard(bead.issue_type)}<TypeIcon type={bead.issue_type} />{/if}
-    {#if titleParts}{#each titleParts as p, i (i)}{#if p.mark}<mark>{p.text}</mark
-          >{:else}{p.text}{/if}{/each}{:else}{bead.title}{/if}
+  <div class="card-head">
+    <div class="card-title">
+      {#if showTypeOnCard(bead.issue_type)}<TypeIcon type={bead.issue_type} />{/if}
+      {#if titleParts}{#each titleParts as p, i (i)}{#if p.mark}<mark>{p.text}</mark
+            >{:else}{p.text}{/if}{/each}{:else}{bead.title}{/if}
+    </div>
+    {#if extRef}
+      {#if extRef.url}
+        {@const url = extRef.url}
+        <!-- Mouse affordance only: g x opens the same link from the keyboard. The board ignores clicks and drags that start on a button. -->
+        <button
+          type="button"
+          class="ext-ref"
+          tabindex="-1"
+          aria-label="Open {extRef.label}"
+          use:tooltip={extTip}
+          onpointerdown={(e) => e.stopPropagation()}
+          onclick={(e) => {
+            e.stopPropagation();
+            openExternal(url);
+          }}>{@render extIcon()}</button
+        >
+      {:else}
+        <span class="ext-ref" use:tooltip={extTip}>{@render extIcon()}<span class="sr-only">{extTip}</span></span>
+      {/if}
+    {/if}
   </div>
   {#if snippet}
     <div class="card-hit">
@@ -144,27 +170,6 @@
         tabindex="-1"
         onclick={() => addValue(filters.epics, epic.id)}>{epicName}</button
       >
-    {/if}
-    {#if extRef}
-      {#if extRef.url}
-        {@const url = extRef.url}
-        <!-- Mouse affordance only: g x opens the same link from the keyboard. The board ignores clicks and drags that start on a button. -->
-        <button
-          type="button"
-          class="ext-ref"
-          tabindex="-1"
-          use:tooltip={extRef.raw}
-          onpointerdown={(e) => e.stopPropagation()}
-          onclick={(e) => {
-            e.stopPropagation();
-            openExternal(url);
-          }}>{@render extIcon()}<span class="ext-ref-text">{extRef.label}</span></button
-        >
-      {:else}
-        <span class="ext-ref" use:tooltip={extRef.raw}
-          >{@render extIcon()}<span class="ext-ref-text">{extRef.label}</span></span
-        >
-      {/if}
     {/if}
     {#if waiting.length > 0}
       <span class="waiting" use:tooltip={`Waiting on ${waitingNames.join(", ")}`}>
@@ -252,6 +257,15 @@
   :global(.app[data-density="compact"]) .card.is-sub {
     --card-pad: 5px 10px;
     --meta-gap: 4px;
+  }
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .card-head .card-title {
+    flex: 1;
+    min-width: 0;
   }
   .card.is-sub .card-title {
     font-size: 13px;
@@ -418,38 +432,26 @@
   .epic-tag:hover {
     filter: brightness(1.06);
   }
-  /* Quieter than priority, blocked and the epic tag: no fill, text-sized; its label ellipsizes when the row is tight. */
+  /* An icon at the title's end, top-aligned with its first line; quieter than priority, blocked and the epic tag. */
   .ext-ref {
     display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 90px;
-    margin: 0;
-    padding: 0;
+    flex: none;
+    margin: 1px -3px 0 0;
+    padding: 2px 3px;
     border: 0;
+    border-radius: var(--radius-tag);
     background: none;
     color: var(--external-ref-text, var(--text-subtle));
-    font: inherit;
-    font-size: 11.5px;
-    white-space: nowrap;
   }
   button.ext-ref {
     cursor: pointer;
   }
-  button.ext-ref:hover .ext-ref-text {
-    text-decoration: underline;
+  button.ext-ref:hover {
+    background: var(--surface-sunken);
   }
   .ext-ref svg {
-    width: 11px;
-    height: 11px;
-    flex: none;
-  }
-  .ext-ref-text {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    width: 12px;
+    height: 12px;
   }
   .waiting {
     display: inline-flex;

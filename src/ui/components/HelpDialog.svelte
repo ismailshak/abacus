@@ -36,8 +36,7 @@
   onclick={(e) => e.target === dialog && (ui.helpOpen = false)}
   aria-labelledby="help-title"
 >
-  <h2 id="help-title" class="label">Keyboard shortcuts</h2>
-  <p class="context">{sections.title}</p>
+  <h2 id="help-title" class="label">Keyboard shortcuts <span class="where">– {sections.title}</span></h2>
   <div class="grid">
     {#each sections.here as [group, list] (group)}
       <section>
@@ -53,15 +52,18 @@
     {/if}
   </div>
   {#if sections.elsewhere.length > 0}
-    <p class="context other">Elsewhere</p>
-    <div class="grid dim">
-      {#each sections.elsewhere as [group, list] (group)}
-        <section>
-          <h3 class="label">{group}</h3>
-          {@render rows(list)}
-        </section>
-      {/each}
-    </div>
+    <!-- Keys for other places, folded away so the current context stays short. -->
+    <details class="other">
+      <summary class="label">Elsewhere</summary>
+      <div class="grid dim">
+        {#each sections.elsewhere as [group, list] (group)}
+          <section>
+            <h3 class="label">{group}</h3>
+            {@render rows(list)}
+          </section>
+        {/each}
+      </div>
+    </details>
   {/if}
 </dialog>
 
@@ -87,15 +89,18 @@
   h2 {
     margin: 0 0 4px;
   }
-  .context {
-    margin: 0 0 4px;
-    font-size: 15px;
-    font-weight: 600;
+  .where {
+    color: var(--text-subtle);
   }
   .other {
     margin-top: 22px;
-    font-size: 13px;
+  }
+  summary {
     color: var(--text-subtle);
+    cursor: pointer;
+  }
+  summary:hover {
+    color: var(--text-muted);
   }
   /* Sections flow into as many ~280px columns as fit, and never split across columns. */
   .grid {
