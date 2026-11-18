@@ -203,12 +203,13 @@
     z-index: 3;
     display: flex;
     gap: 22px;
-    margin: 14px calc(-1 * var(--main-pad-x)) 0;
+    /* The gap above matches the column's top padding, so the cover below fills it once stuck without reaching the title at rest. */
+    margin: var(--main-pad-top) calc(-1 * var(--main-pad-x)) 0;
     padding: 0 var(--main-pad-x);
     border-bottom: 1px solid var(--border);
     background: var(--surface-overlay);
     /* Opaque all the way up: nothing scrolling past shows above or around the bar. */
-    box-shadow: 0 -24px 0 var(--surface-overlay);
+    box-shadow: 0 calc(-1 * var(--main-pad-top)) 0 var(--surface-overlay);
     overflow-x: auto;
     scrollbar-width: none;
   }

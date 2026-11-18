@@ -113,9 +113,10 @@
   .main {
     /* The section index bleeds into this padding to span the column. */
     --main-pad-x: 36px;
+    --main-pad-top: 18px;
     min-width: 0;
     /* --tail-space is set by SectionIndex so the last section can scroll up under the index. */
-    padding: 18px var(--main-pad-x) max(48px, var(--tail-space, 0px));
+    padding: var(--main-pad-top) var(--main-pad-x) max(48px, var(--tail-space, 0px));
     overflow-y: auto;
   }
   .top {
