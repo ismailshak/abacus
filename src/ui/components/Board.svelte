@@ -307,7 +307,8 @@
   }
 
   function onPointerDown(e: PointerEvent): void {
-    if (e.button !== 0 || drag || !(e.target instanceof Element)) return;
+    // A Ctrl-click is macOS's right-click (button 0 with ctrlKey): the context menu's, not a drag.
+    if (e.button !== 0 || e.ctrlKey || drag || !(e.target instanceof Element)) return;
     if (e.target.closest("button, a, input, select, textarea")) return;
     const el = e.target.closest<HTMLElement>(".lanes [data-id]");
     const id = el?.dataset["id"];

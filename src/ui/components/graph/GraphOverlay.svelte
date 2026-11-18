@@ -321,7 +321,9 @@
   let last: { x: number; y: number } | null = null;
   function onpointerdown(e: PointerEvent): void {
     const target = e.target as Element;
-    if (target.closest(".legend")) return;
+    // A Ctrl-click is macOS's right-click: leave it to the context menu. Starting a pan here would preventDefault
+    // the press, and WebKit then shows its own menu instead of sending the page a contextmenu event.
+    if (target.closest(".legend") || e.ctrlKey) return;
     // Middle drag pans anywhere; left drag only from the empty canvas, so clicks on nodes still open them.
     if (e.button !== 1 && !(e.button === 0 && !target.closest(".node"))) return;
     e.preventDefault(); // no middle-click autoscroll
