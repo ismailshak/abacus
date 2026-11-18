@@ -279,3 +279,70 @@ describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integr
     T,
   );
 });
+
+// keepAssigneeOnStart: moving someone else's bead into in_progress keeps their assignee in real bd.
+describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integration: keepAssigneeOnStart", () => {
+  const FROM = ["open", "review", "closed"];
+  let db: ScratchDb;
+  let store: BeadStore;
+  const idOf = new Map<string, string>();
+
+  beforeAll(async () => {
+    db = createScratchDb("keep");
+    const titles = [...FROM.map((s) => `alex ${s}`), "mine", "free"];
+    const plan = `${db.dir}/../keep.md`;
+    writeFileSync(plan, titles.map((t) => `## ${t}\n`).join("\n"));
+    for (const b of db.json<{ id: string; title: string }[]>("create", "-f", plan, "--json")) idOf.set(b.title, b.id);
+    const id = (t: string) => idOf.get(t) ?? "";
+    db.json("update", ...FROM.map((s) => id(`alex ${s}`)), "--assignee=alex", "--json");
+    db.json("update", id("mine"), "--assignee=tester", "--json");
+    db.json("update", id("alex review"), "--status=review", "--json");
+    db.json("close", id("alex closed"), "--reason=finished", "--force", "--json");
+
+    const base = bunRuntime();
+    const runtime: Runtime = {
+      ...base,
+      spawn: (cmd, opts) => base.spawn(cmd, { ...opts, env: { ...db.env, ...opts.env } }),
+    };
+    const backend = new BdCliBackend({
+      runtime,
+      beadsDir: db.dir,
+      buckets: LABEL_BUCKETS,
+      debounceMs: 100,
+      claims: { me: "tester", keepAssigneeOnStart: true },
+    });
+    store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "tester" });
+    await store.start();
+  }, T);
+
+  afterAll(() => {
+    store?.stop();
+    db?.remove();
+  });
+
+  const inBd = () =>
+    new Map(
+      db
+        .json<Record<string, unknown>[]>("list", "--all", "-n", "0", "--json")
+        .map((b) => [String(b.title), b] as const),
+    );
+
+  test(
+    "someone else's bead moves without a claim; unassigned and mine are claimed",
+    async () => {
+      for (const name of [...FROM.map((s) => `alex ${s}`), "mine", "free"]) {
+        const res = await store.mutate({ op: "status", id: idOf.get(name) ?? "", status: "in_progress" });
+        if (!res.ok) throw new Error(`${name}: ${res.error.code} ${res.error.message}`);
+      }
+      await store.idle();
+      const after = inBd();
+      for (const s of FROM) {
+        expect(after.get(`alex ${s}`)).toMatchObject({ status: "in_progress", assignee: "alex" });
+        expect(store.bead(idOf.get(`alex ${s}`) ?? "")).toMatchObject({ status: "in_progress", assignee: "alex" });
+      }
+      expect(after.get("mine")).toMatchObject({ status: "in_progress", assignee: "tester" });
+      expect(after.get("free")).toMatchObject({ status: "in_progress", assignee: "tester" });
+    },
+    T,
+  );
+});

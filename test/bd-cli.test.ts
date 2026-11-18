@@ -97,6 +97,45 @@ describe("planCommands", () => {
       ]);
     });
 
+    describe("keepAssigneeOnStart", () => {
+      const keep = (status: string, extra: Partial<Bead>, force = false, me = "sam") =>
+        planCommands(
+          { op: "status", id: "x", status: "in_progress", ...(force ? { force } : {}) },
+          from(status, extra),
+          LABEL_BUCKETS,
+          { me, keepAssigneeOnStart: true },
+        ).map((c) => ({ args: c.args.slice(2, -1), ...(c.undo ? { undo: c.undo.slice(2, -1) } : {}) }));
+      const alex = { assignee: "alex" };
+
+      test("someone else's bead moves to in_progress without a claim, keeping their assignee", () => {
+        for (const s of ["open", "deferred", "blocked", "review"]) expect(keep(s, alex)).toEqual([set("in_progress")]);
+        expect(keep("closed", alex)).toEqual([reopen, set("in_progress")]);
+        expect(keep("in_progress", alex)).toEqual([]);
+      });
+
+      test("an unset me counts every assignee as someone else", () => {
+        expect(keep("open", alex, false, "")).toEqual([set("in_progress")]);
+      });
+
+      test("unassigned beads and my own are still claimed", () => {
+        expect(keep("open", {})).toEqual([claim]);
+        expect(keep("review", { assignee: "sam" })).toEqual([toOpen("review"), claim]);
+        expect(keep("closed", {})).toEqual([reopen, claim]);
+      });
+
+      test("take over still clears their assignee and claims", () => {
+        expect(keep("review", alex, true)).toEqual([
+          toOpen("review"),
+          { args: ["--assignee=", "--force"], undo: ["--assignee=alex", "--force"] },
+          claim,
+        ]);
+      });
+
+      test("off by default: someone else's bead is claimed, and bd refuses it", () => {
+        expect(move("open", "in_progress", alex)).toEqual([claim]);
+      });
+    });
+
     test("command verbs", () => {
       const verbs = (s: string, t: string) =>
         planCommands({ op: "status", id: "x", status: t }, from(s), LABEL_BUCKETS).map((c) => c.args[0]);

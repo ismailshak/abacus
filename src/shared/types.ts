@@ -39,6 +39,8 @@ export interface Config {
   theme: string;
   colorScheme: "system" | "light" | "dark";
   me: string;
+  /** Moving someone else's bead into in_progress sets the status and keeps their assignee, instead of bd's claim (which refuses it). */
+  keepAssigneeOnStart: boolean;
   beadsDir: string;
   port: number;
   board: {

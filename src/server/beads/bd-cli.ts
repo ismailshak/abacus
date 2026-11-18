@@ -47,13 +47,23 @@ const undoable = (id: string, flags: string[], undoFlags: string[]): BdCommand =
   undo: ["update", id, ...undoFlags, "--json"],
 });
 
+/** How a move into in_progress treats the assignee (config `me` and `keepAssigneeOnStart`). */
+export interface ClaimOptions {
+  me: string;
+  keepAssigneeOnStart: boolean;
+}
+
+const NATIVE_CLAIMS: ClaimOptions = { me: "", keepAssigneeOnStart: false };
+
 /**
  * Status moves. bd's `--claim` only takes an `open` bead that is unassigned
  * (or assigned to the caller), so a claim from any other status first sets
- * the status to open, and a forced claim first clears the assignee. Every step
- * before the last carries an undo, so a refused claim leaves the bead as it was.
+ * the status to open, and a forced claim first clears the assignee. With
+ * `keepAssigneeOnStart`, an unforced move of a bead assigned to anyone but
+ * `me` is a plain status update that keeps their assignee. Every step before
+ * the last carries an undo, so a refused claim leaves the bead as it was.
  */
-function planStatus(m: Extract<Mutation, { op: "status" }>, bead: Bead | undefined): BdCommand[] {
+function planStatus(m: Extract<Mutation, { op: "status" }>, bead: Bead | undefined, claims: ClaimOptions): BdCommand[] {
   const from = bead?.status ?? "open";
   if (m.status === "closed") {
     if (from === "closed") return [];
@@ -77,6 +87,10 @@ function planStatus(m: Extract<Mutation, { op: "status" }>, bead: Bead | undefin
   }
   // Already in progress: nothing to do unless taking it over.
   if (status === "in_progress" && !m.force) return steps;
+  if (claims.keepAssigneeOnStart && !m.force && bead?.assignee && bead.assignee !== claims.me) {
+    steps.push(update(m.id, "--status=in_progress"));
+    return steps;
+  }
   if (status !== "open") steps.push(undoable(m.id, ["--status=open"], [`--status=${status}`]));
   // --claim refuses a bead assigned to someone else even with --force; clear the assignee first.
   if (m.force && bead?.assignee)
@@ -90,11 +104,16 @@ function planStatus(m: Extract<Mutation, { op: "status" }>, bead: Bead | undefin
  * mutation was checked against. Values always use the --flag=value form so a
  * value starting with "-" is never read as a flag.
  */
-export function planCommands(m: Mutation, view: ReadonlyMap<string, Bead>, buckets: Config["buckets"]): BdCommand[] {
+export function planCommands(
+  m: Mutation,
+  view: ReadonlyMap<string, Bead>,
+  buckets: Config["buckets"],
+  claims: ClaimOptions = NATIVE_CLAIMS,
+): BdCommand[] {
   const bead = view.get(m.id);
   switch (m.op) {
     case "status":
-      return planStatus(m, bead);
+      return planStatus(m, bead, claims);
     case "priority":
       return [update(m.id, `--priority=${m.priority}`)];
     case "text":
@@ -139,6 +158,8 @@ export interface BdCliOptions {
   beadsDir: string;
   /** Bucket config (config buckets). */
   buckets: Config["buckets"];
+  /** Moves into in_progress; default: always claim, as bd does. */
+  claims?: ClaimOptions;
   /** bd binary; default "bd" (env ABACUS_BD overrides). */
   bin?: string;
   timeoutMs?: number;
@@ -243,7 +264,7 @@ export class BdCliBackend implements BeadsBackend {
 
   async write(m: Mutation, view: ReadonlyMap<string, Bead>): Promise<WriteResult> {
     if (m.op === "text") await this.checkBase(m);
-    const commands = planCommands(m, view, this.opts.buckets);
+    const commands = planCommands(m, view, this.opts.buckets, this.opts.claims);
     const result: WriteResult = { patches: [], deleted: [] };
     const done: BdCommand[] = [];
     for (const cmd of commands) {

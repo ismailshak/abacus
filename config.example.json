@@ -3,6 +3,7 @@
   "theme": "default",
   "colorScheme": "system",
   "me": "your-name",
+  "keepAssigneeOnStart": false,
   "beadsDir": "~/path/to/project-with-.beads",
   "port": 4747,
   "board": {

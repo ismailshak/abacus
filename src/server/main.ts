@@ -94,7 +94,12 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
   const port = Number.isInteger(envPort) && envPort > 0 ? envPort : loaded.config.port;
   const { config } = loaded;
   const sidecar = runtime.env("ABACUS_SIDECAR") === "1";
-  const backend = new BdCliBackend({ runtime, beadsDir: config.beadsDir, buckets: config.buckets });
+  const backend = new BdCliBackend({
+    runtime,
+    beadsDir: config.beadsDir,
+    buckets: config.buckets,
+    claims: { me: config.me, keepAssigneeOnStart: config.keepAssigneeOnStart },
+  });
   // The desktop app shows a server that exits before its ready line as an error window with this output, which
   // reads better than a board stuck on a sync error. The browser build keeps retrying instead.
   if (sidecar) {
