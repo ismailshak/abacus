@@ -3,7 +3,7 @@ import { BackendError } from "../src/server/beads/backend.ts";
 import { BdCliBackend, planCommands, refusalCode } from "../src/server/beads/bd-cli.ts";
 import type { SpawnResult } from "../src/server/runtime.ts";
 import type { Bead, Mutation } from "../src/shared/types.ts";
-import { bead, fakeRuntime } from "./support/fakes.ts";
+import { bead, fakeRuntime, ID_BUCKETS, LABEL_BUCKETS } from "./support/fakes.ts";
 
 const view = new Map<string, Bead>(
   [
@@ -16,7 +16,7 @@ const view = new Map<string, Bead>(
   ].map((b) => [b.id, b]),
 );
 
-const plan = (m: Mutation) => planCommands(m, view, "b-").map((c) => c.args);
+const plan = (m: Mutation) => planCommands(m, view, LABEL_BUCKETS).map((c) => c.args);
 
 describe("planCommands", () => {
   test("status: bd refusals and forced moves", () => {
@@ -35,9 +35,11 @@ describe("planCommands", () => {
     const from = (status: string, extra: Partial<Bead> = {}) =>
       new Map([["x", bead("x", { status, ...(status === "closed" ? { close_reason: "finished" } : {}), ...extra })]]);
     const move = (status: string, to: string, extra: Partial<Bead> = {}, force = false) =>
-      planCommands({ op: "status", id: "x", status: to, ...(force ? { force } : {}) }, from(status, extra), "b-").map(
-        (c) => ({ args: c.args.slice(2, -1), ...(c.undo ? { undo: c.undo.slice(2, -1) } : {}) }),
-      );
+      planCommands(
+        { op: "status", id: "x", status: to, ...(force ? { force } : {}) },
+        from(status, extra),
+        LABEL_BUCKETS,
+      ).map((c) => ({ args: c.args.slice(2, -1), ...(c.undo ? { undo: c.undo.slice(2, -1) } : {}) }));
     const reopen = { args: [], undo: ["--reason=finished", "--force"] };
     const toOpen = (status: string) => ({ args: ["--status=open"], undo: [`--status=${status}`] });
     const claim = { args: ["--claim"] };
@@ -97,11 +99,15 @@ describe("planCommands", () => {
 
     test("command verbs", () => {
       const verbs = (s: string, t: string) =>
-        planCommands({ op: "status", id: "x", status: t }, from(s), "b-").map((c) => c.args[0]);
+        planCommands({ op: "status", id: "x", status: t }, from(s), LABEL_BUCKETS).map((c) => c.args[0]);
       expect(verbs("closed", "in_progress")).toEqual(["reopen", "update"]);
       expect(verbs("review", "closed")).toEqual(["close"]);
       expect(
-        planCommands({ op: "status", id: "x", status: "open" }, from("closed", { close_reason: null }), "b-")[0]?.undo,
+        planCommands(
+          { op: "status", id: "x", status: "open" },
+          from("closed", { close_reason: null }),
+          LABEL_BUCKETS,
+        )[0]?.undo,
       ).toEqual(["close", "x", "--force", "--json"]);
     });
   });
@@ -135,6 +141,15 @@ describe("planCommands", () => {
     ]);
   });
 
+  test("bucket swap ignores labels that are not buckets in id mode or with an empty prefix", () => {
+    const view = new Map([["t-1", bead("t-1", { labels: ["b-work", "x"] })]]);
+    for (const buckets of [ID_BUCKETS, { ...LABEL_BUCKETS, prefix: "" }]) {
+      expect(planCommands({ op: "bucket", id: "t-1", bucket: "b-home" }, view, buckets).map((c) => c.args)).toEqual([
+        ["update", "t-1", "--add-label=b-home", "--json"],
+      ]);
+    }
+  });
+
   test("dependencies and delete", () => {
     expect(plan({ op: "dep-add", id: "t-1", dependsOn: "t-3" })).toEqual([
       ["dep", "add", "t-1", "--depends-on=t-3", "--type=blocks", "--json"],
@@ -165,7 +180,7 @@ function backendWith(responses: Record<string, Partial<SpawnResult>>, files: Rec
       return () => (watcher = undefined);
     },
   });
-  const backend = new BdCliBackend({ runtime, beadsDir: "/db/", bucketPrefix: "b-", debounceMs: 5 });
+  const backend = new BdCliBackend({ runtime, beadsDir: "/db/", buckets: LABEL_BUCKETS, debounceMs: 5 });
   return { backend, calls, files, fire: (p: string | null) => watcher?.(p) };
 }
 
@@ -232,7 +247,7 @@ describe("BdCliBackend", () => {
         return { code: 0, stdout: "[]", stderr: "" };
       },
     });
-    const backend = new BdCliBackend({ runtime, beadsDir: "/db", bucketPrefix: "b-" });
+    const backend = new BdCliBackend({ runtime, beadsDir: "/db", buckets: LABEL_BUCKETS });
     const err = (await backend
       .write({ op: "status", id: "r-1", status: "in_progress" }, reviewView)
       .catch((e) => e)) as BackendError;
@@ -257,7 +272,7 @@ describe("BdCliBackend", () => {
         return { code: 0, stdout: "[]", stderr: "" };
       },
     });
-    const backend = new BdCliBackend({ runtime, beadsDir: "/db", bucketPrefix: "b-" });
+    const backend = new BdCliBackend({ runtime, beadsDir: "/db", buckets: LABEL_BUCKETS });
     const err = (await backend
       .write({ op: "status", id: "c-1", status: "in_progress", force: true }, closedView)
       .catch((e) => e)) as BackendError;
@@ -289,7 +304,7 @@ describe("BdCliBackend", () => {
         throw new Error("ENOENT");
       },
     });
-    const backend = new BdCliBackend({ runtime, beadsDir: "/db", bucketPrefix: "b-", bin: "nope-bd" });
+    const backend = new BdCliBackend({ runtime, beadsDir: "/db", buckets: LABEL_BUCKETS, bin: "nope-bd" });
     expect(((await backend.loadAll().catch((e) => e)) as Error).message).toContain("cannot run nope-bd");
   });
 

@@ -17,7 +17,7 @@ import {
   type BoardView,
 } from "../src/ui/lib/board.ts";
 import { nestParent, slotRowIndex, type LaneRow } from "../src/ui/lib/nesting.ts";
-import { bead } from "./support/fakes.ts";
+import { bead, ID_BUCKETS, LABEL_BUCKETS } from "./support/fakes.ts";
 
 const NOW = Date.parse("2026-11-17T12:00:00Z");
 const LANES = DEFAULT_CONFIG.board.lanes;
@@ -233,14 +233,25 @@ describe("bead info", () => {
   });
 
   test("bucket tag uses friendly names and counts extras", () => {
-    const config = { buckets: { prefix: "b-", names: { "b-work": "Work" } } };
-    expect(bucketTag({ labels: ["b-work"] }, config)).toEqual({ name: "Work", extra: 0, all: ["Work"] });
-    expect(bucketTag({ labels: ["b-home", "b-work", "x"] }, config)).toEqual({
+    const config = { buckets: { ...LABEL_BUCKETS, names: { "b-work": "Work" } } };
+    expect(bucketTag({ id: "t-1", labels: ["b-work"] }, config)).toEqual({ name: "Work", extra: 0, all: ["Work"] });
+    expect(bucketTag({ id: "t-1", labels: ["b-home", "b-work", "x"] }, config)).toEqual({
       name: "b-home",
       extra: 1,
       all: ["b-home", "Work"],
     });
-    expect(bucketTag({ labels: ["x"] }, config)).toBeNull();
+    expect(bucketTag({ id: "t-1", labels: ["x"] }, config)).toBeNull();
+  });
+
+  test("bucket tag from the id", () => {
+    const idConfig = { buckets: ID_BUCKETS };
+    expect(bucketTag({ id: "transit-P4_1", labels: ["b-x"] }, idConfig)).toEqual({
+      name: "Transit",
+      extra: 0,
+      all: ["Transit"],
+    });
+    expect(bucketTag({ id: "home-lab-1", labels: [] }, idConfig)?.name).toBe("home-lab");
+    expect(bucketTag({ id: "nohyphen", labels: [] }, idConfig)).toBeNull();
   });
 });
 

@@ -8,7 +8,7 @@
  * epic above them (work under a closed epic counts there while closed epics are
  * hidden).
  */
-import { bucketLabels, descendantIds, type GraphIndex } from "../../shared/graph.ts";
+import { bucketsOf, descendantIds, type GraphIndex } from "../../shared/graph.ts";
 import type { Bead, Config } from "../../shared/types.ts";
 import { bucketName } from "./bead-info.ts";
 import { blockersOf, isDeferred, isEpic } from "./board.ts";
@@ -131,11 +131,11 @@ export const bucketKey = (label: string | null): string => `bucket:${label ?? ""
 export const looseKey = (label: string | null): string => `loose:${label ?? ""}`;
 
 /** The first bucket label on the bead or, failing that, on its nearest ancestor that has one. */
-export function bucketOf(b: Bead, byId: ReadonlyMap<string, Bead>, prefix: string): string | null {
+export function bucketOf(b: Bead, byId: ReadonlyMap<string, Bead>, buckets: Config["buckets"]): string | null {
   const seen = new Set<string>();
   for (let x: Bead | undefined = b; x && !seen.has(x.id); x = x.parent === null ? undefined : byId.get(x.parent)) {
     seen.add(x.id);
-    const label = bucketLabels(x, prefix)[0];
+    const label = bucketsOf(x, buckets)[0];
     if (label !== undefined) return label;
   }
   return null;
@@ -169,7 +169,6 @@ export function buildEpicTree(
   opts: TreeOptions,
 ): EpicTreeView {
   const { byId, children } = index;
-  const prefix = config.buckets.prefix;
   const epics = [...byId.values()].filter(isEpic);
   const shown = new Set(epics.filter((e) => opts.showClosed || e.status !== "closed").map((e) => e.id));
 
@@ -179,13 +178,13 @@ export function buildEpicTree(
     if (!shown.has(e.id)) continue;
     const above = shownAncestor(e, byId, shown);
     if (above !== null) push(subEpics, above, e);
-    else push(topEpics, bucketOf(e, byId, prefix), e);
+    else push(topEpics, bucketOf(e, byId, config.buckets), e);
   }
   // Loose work: open beads with no shown epic above them, so work under a hidden closed epic still counts.
   const loose = new Map<string | null, Bead[]>();
   for (const b of byId.values()) {
     if (isEpic(b) || b.status === "closed" || shownAncestor(b, byId, shown) !== null) continue;
-    push(loose, bucketOf(b, byId, prefix), b);
+    push(loose, bucketOf(b, byId, config.buckets), b);
   }
 
   const name = (label: string | null): string => (label === null ? "No bucket" : bucketName(label, config));

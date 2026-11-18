@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { bucketLabels, descendantIds, indexGraph, openBlockers } from "../src/shared/graph.ts";
+import {
+  bucketsEditable,
+  bucketsOf,
+  descendantIds,
+  indexGraph,
+  isBucketLabel,
+  openBlockers,
+} from "../src/shared/graph.ts";
 import {
   applyMutation,
   checkMutation,
@@ -8,11 +15,11 @@ import {
   type MutationContext,
 } from "../src/shared/mutations.ts";
 import type { Bead, Mutation } from "../src/shared/types.ts";
-import { bead } from "./support/fakes.ts";
+import { bead, ID_BUCKETS, LABEL_BUCKETS } from "./support/fakes.ts";
 
 const ctx: MutationContext = {
   statuses: ["open", "in_progress", "closed", "review"],
-  bucketPrefix: "b-",
+  buckets: LABEL_BUCKETS,
   me: "me",
   now: () => "2026-06-01T12:00:00Z",
 };
@@ -154,6 +161,52 @@ describe("graph helpers", () => {
     expect(idx.dependents.get("t-1")).toEqual(["t-2"]);
     expect(descendantIds("t-1", idx.children)).toEqual(["t-1.1", "t-1.1.1"]);
     expect(openBlockers(g.get("t-2") as Bead, g)).toEqual(["t-1"]);
-    expect(bucketLabels(g.get("t-1") as Bead, "b-")).toEqual(["b-work"]);
+    expect(bucketsOf(g.get("t-1") as Bead, LABEL_BUCKETS)).toEqual(["b-work"]);
+  });
+});
+
+describe("buckets from the id", () => {
+  const ids = (id: string) => bucketsOf({ id, labels: ["b-x"] }, ID_BUCKETS);
+
+  test("the default match takes everything before the last hyphen", () => {
+    expect(ids("home-lab-1")).toEqual(["home-lab"]);
+    expect(ids("transit-P3a_1")).toEqual(["transit"]);
+    expect(ids("transit-P4_1.2")).toEqual(["transit"]);
+    expect(ids("nohyphen")).toEqual([]);
+  });
+
+  test("a custom match picks capture group 1", () => {
+    expect(bucketsOf({ id: "w-ao8.34", labels: [] }, { ...ID_BUCKETS, match: "^([a-z]+)-" })).toEqual(["w"]);
+  });
+
+  test("no label is a bucket label, and buckets are read-only", () => {
+    expect(isBucketLabel("b-x", ID_BUCKETS)).toBe(false);
+    expect(bucketsEditable(ID_BUCKETS)).toBe(false);
+    expect(bucketsEditable(LABEL_BUCKETS)).toBe(true);
+  });
+
+  test("the bucket op is invalid and the labels op accepts any label", () => {
+    const idCtx = { ...ctx, buckets: ID_BUCKETS };
+    const g = graph();
+    expect(checkMutation({ op: "bucket", id: "t-1", bucket: "b-home" }, g, idCtx)?.code).toBe("invalid");
+    expect(checkMutation({ op: "labels", id: "t-1", add: ["b-home"] }, g, idCtx)).toBeNull();
+  });
+});
+
+describe("label buckets with an empty prefix", () => {
+  const empty = { ...LABEL_BUCKETS, prefix: "" };
+
+  test("no label is a bucket, none is editable", () => {
+    expect(bucketsOf({ id: "x-1", labels: ["a", "b"] }, empty)).toEqual([]);
+    expect(isBucketLabel("a", empty)).toBe(false);
+    expect(bucketsEditable(empty)).toBe(false);
+  });
+
+  test("the bucket op is invalid and the labels op accepts any label", () => {
+    const g = graph();
+    expect(checkMutation({ op: "bucket", id: "t-1", bucket: "home" }, g, { ...ctx, buckets: empty })?.code).toBe(
+      "invalid",
+    );
+    expect(checkMutation({ op: "labels", id: "t-1", add: ["home"] }, g, { ...ctx, buckets: empty })).toBeNull();
   });
 });

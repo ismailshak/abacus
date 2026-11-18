@@ -7,6 +7,7 @@ import { BeadStore } from "../src/server/beads/store.ts";
 import { bunRuntime } from "../src/server/main.ts";
 import type { Runtime } from "../src/server/runtime.ts";
 import type { ServerEvent } from "../src/shared/types.ts";
+import { LABEL_BUCKETS } from "./support/fakes.ts";
 import { createScratchDb, hasBd, seed, type ScratchDb } from "./support/scratch-db.ts";
 
 const T = 120_000;
@@ -26,8 +27,8 @@ describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integr
       ...base,
       spawn: (cmd, opts) => base.spawn(cmd, { ...opts, env: { ...db.env, ...opts.env } }),
     };
-    const backend = new BdCliBackend({ runtime, beadsDir: db.dir, bucketPrefix: "b-", debounceMs: 100 });
-    store = new BeadStore({ backend, bucketPrefix: "b-", me: "tester" });
+    const backend = new BdCliBackend({ runtime, beadsDir: db.dir, buckets: LABEL_BUCKETS, debounceMs: 100 });
+    store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "tester" });
     await store.start();
     store.subscribe((e) => events.push(e));
   }, T);
@@ -213,8 +214,8 @@ describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integr
       ...base,
       spawn: (cmd, opts) => base.spawn(cmd, { ...opts, env: { ...db.env, ...opts.env } }),
     };
-    const backend = new BdCliBackend({ runtime, beadsDir: db.dir, bucketPrefix: "b-", debounceMs: 100 });
-    store = new BeadStore({ backend, bucketPrefix: "b-", me: "tester" });
+    const backend = new BdCliBackend({ runtime, beadsDir: db.dir, buckets: LABEL_BUCKETS, debounceMs: 100 });
+    store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "tester" });
     await store.start();
   }, T);
 

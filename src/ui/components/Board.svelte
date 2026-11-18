@@ -48,7 +48,7 @@
   // ── Search and filters (state in lib/filters.svelte.ts, logic in lib/filter.ts) ──
   const filterCtx = $derived<FilterContext>({
     byId: store.index.byId,
-    bucketPrefix: config.buckets.prefix,
+    buckets: config.buckets,
     links: config.links,
   });
   const filtering = $derived(isFilterActive(filters));

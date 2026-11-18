@@ -92,7 +92,7 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
   const envPort = Number(runtime.env("ABACUS_PORT"));
   const port = Number.isInteger(envPort) && envPort > 0 ? envPort : loaded.config.port;
   const { config } = loaded;
-  const backend = new BdCliBackend({ runtime, beadsDir: config.beadsDir, bucketPrefix: config.buckets.prefix });
+  const backend = new BdCliBackend({ runtime, beadsDir: config.beadsDir, buckets: config.buckets });
   // Hooks run off the bd queue: the store only tells the runner what bd confirmed, and the runner reports through the store's events.
   const hooks = new HookRunner({
     runtime,
@@ -104,7 +104,7 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
   });
   const store: BeadStore = new BeadStore({
     backend,
-    bucketPrefix: config.buckets.prefix,
+    buckets: config.buckets,
     me: config.me,
     log: console.error,
     onConfirmed: (m, before, after) => hooks.onConfirmed(m, before, after),

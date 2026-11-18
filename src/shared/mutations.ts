@@ -2,16 +2,16 @@
  * Pure mutation logic shared by the server (optimistic apply, validation) and
  * the UI (which may apply the same change locally before the server echoes it).
  */
-import { descendantIds, indexGraph } from "./graph.ts";
-import type { ApiError, Bead, BeadDependency, Mutation, MutationRequest, TextField } from "./types.ts";
+import { bucketsEditable, descendantIds, indexGraph, isBucketLabel } from "./graph.ts";
+import type { ApiError, Bead, BeadDependency, Config, Mutation, MutationRequest, TextField } from "./types.ts";
 
 export const TEXT_FIELDS: readonly TextField[] = ["title", "description", "design", "acceptance_criteria", "notes"];
 
 export interface MutationContext {
   /** Valid status names (from bd statuses). Empty skips the check. */
   statuses: readonly string[];
-  /** Bucket label prefix, e.g. "b-". */
-  bucketPrefix: string;
+  /** Bucket config (buckets.from, prefix, match). */
+  buckets: Config["buckets"];
   /** Assignee shown optimistically on claim before bd reports the real one ("" leaves it unchanged). */
   me: string;
   /** Current time as ISO 8601 UTC, second precision. */
@@ -127,17 +127,18 @@ export function checkMutation(m: Mutation, beads: ReadonlyMap<string, Bead>, ctx
       if (/[\r\n]/.test(m.assignee)) return invalid("assignee must be one line");
       return null;
     case "bucket":
-      if (!ctx.bucketPrefix) return invalid("no bucket prefix is configured");
-      if (!m.bucket.startsWith(ctx.bucketPrefix) || m.bucket.length === ctx.bucketPrefix.length)
-        return invalid(`bucket must start with "${ctx.bucketPrefix}"`);
+      if (ctx.buckets.from === "id") return invalid("buckets come from the bead id and can't be changed");
+      if (!bucketsEditable(ctx.buckets)) return invalid("no bucket prefix is configured");
+      if (!isBucketLabel(m.bucket, ctx.buckets) || m.bucket.length === ctx.buckets.prefix.length)
+        return invalid(`bucket must start with "${ctx.buckets.prefix}"`);
       if (!LABEL_RE.test(m.bucket)) return invalid("labels cannot contain commas or whitespace");
       return null;
     case "labels": {
       const all = [...(m.add ?? []), ...(m.remove ?? [])];
       if (all.length === 0) return invalid("labels needs at least one label to add or remove");
       if (all.some((l) => !LABEL_RE.test(l))) return invalid("labels cannot be empty or contain commas or whitespace");
-      if (ctx.bucketPrefix && all.some((l) => l.startsWith(ctx.bucketPrefix)))
-        return invalid(`"${ctx.bucketPrefix}" labels are buckets; change them with op "bucket"`);
+      if (all.some((l) => isBucketLabel(l, ctx.buckets)))
+        return invalid(`"${ctx.buckets.prefix}" labels are buckets; change them with op "bucket"`);
       return null;
     }
     case "dep-add":
@@ -210,7 +211,7 @@ export function applyMutation(beads: Map<string, Bead>, m: Mutation, ctx: Mutati
       set({ defer_until: m.date === null ? null : localDateToIso(m.date) });
       return;
     case "bucket":
-      set({ labels: sortLabels([...bead.labels.filter((l) => !l.startsWith(ctx.bucketPrefix)), m.bucket]) });
+      set({ labels: sortLabels([...bead.labels.filter((l) => !isBucketLabel(l, ctx.buckets)), m.bucket]) });
       return;
     case "labels": {
       const remove = new Set(m.remove ?? []);

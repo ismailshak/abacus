@@ -18,12 +18,12 @@ import {
   type FilterContext,
   type FilterState,
 } from "../src/ui/lib/filter.ts";
-import { bead } from "./support/fakes.ts";
+import { bead, ID_BUCKETS, LABEL_BUCKETS } from "./support/fakes.ts";
 
 const LINKS: LinkRule[] = [{ from: "external_ref", match: "^JIRA-(\\d+)$", url: "https://jira.example/{1}" }];
 const ctxFor = (beads: Bead[]): FilterContext => ({
   byId: new Map(beads.map((b) => [b.id, b])),
-  bucketPrefix: "b-",
+  buckets: LABEL_BUCKETS,
   links: LINKS,
 });
 const filter = (over: Partial<FilterState> = {}): FilterState => ({ ...emptyFilter(), ...over });
@@ -248,7 +248,7 @@ describe("facet counts", () => {
 });
 
 describe("URL state", () => {
-  const ctx = { me: "Me Myself", bucketPrefix: "b-" };
+  const ctx = { me: "Me Myself", buckets: LABEL_BUCKETS };
 
   test("round trip through the query string", () => {
     const f = filter({
@@ -282,7 +282,53 @@ describe("URL state", () => {
     expect(f).toEqual(filter({ buckets: ["b-home"], labels: ["ui"], priorities: [2] }));
   });
 
+  test("from the id, ?bucket= keeps any value and ?label= keeps every value", () => {
+    const idCtx = { me: "", buckets: ID_BUCKETS };
+    expect(filterFromParams("?bucket=transit&bucket=none&label=b-home&label=ui", idCtx)).toEqual(
+      filter({ buckets: ["transit", NO_BUCKET], labels: ["b-home", "ui"] }),
+    );
+  });
+
+  test("with an empty prefix, ?bucket= keeps nothing and ?label= keeps every value", () => {
+    const emptyCtx = { me: "", buckets: { ...LABEL_BUCKETS, prefix: "" } };
+    expect(filterFromParams("?bucket=home&label=home&label=ui", emptyCtx)).toEqual(filter({ labels: ["home", "ui"] }));
+  });
+
   test("assignee=me needs a configured me", () => {
-    expect(filterFromParams("?assignee=me", { me: "", bucketPrefix: "b-" }).assignees).toEqual([]);
+    expect(filterFromParams("?assignee=me", { me: "", buckets: LABEL_BUCKETS }).assignees).toEqual([]);
+  });
+});
+
+describe("buckets from the id", () => {
+  const beads = [
+    bead("transit-P4_1", { labels: ["b-x", "ui"] }),
+    bead("transit-P3a_1", { labels: [] }),
+    bead("home-lab-1", { labels: [] }),
+    bead("nohyphen", { labels: [] }),
+  ];
+  const ctx: FilterContext = { ...ctxFor(beads), buckets: ID_BUCKETS };
+  const ids = (over: Partial<FilterState>) => beads.filter((b) => matchBead(b, filter(over), ctx)).map((b) => b.id);
+
+  test("the bucket filter and its counts use the id key", () => {
+    expect(ids({ buckets: ["transit"] })).toEqual(["transit-P4_1", "transit-P3a_1"]);
+    expect(ids({ buckets: ["home-lab"] })).toEqual(["home-lab-1"]);
+    expect(ids({ buckets: [NO_BUCKET] })).toEqual(["nohyphen"]);
+    const counts = facetCounts(beads, filter(), ctx);
+    expect(counts.buckets).toEqual(
+      new Map([
+        ["transit", 2],
+        ["home-lab", 1],
+        [NO_BUCKET, 1],
+      ]),
+    );
+  });
+
+  test("every label is a free label", () => {
+    expect(facetCounts(beads, filter(), ctx).labels).toEqual(
+      new Map([
+        ["b-x", 1],
+        ["ui", 1],
+      ]),
+    );
   });
 });

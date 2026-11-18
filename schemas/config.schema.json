@@ -86,7 +86,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "prefix": { "type": "string" },
+        "from": {
+          "enum": ["label", "id"],
+          "description": "Where a bead's bucket comes from: a label starting with prefix (default), or its id."
+        },
+        "prefix": {
+          "type": "string",
+          "description": "With from \"label\": the bucket label prefix. \"\" means no bucket labels."
+        },
+        "match": {
+          "type": "string",
+          "description": "With from \"id\": regular expression tested against the bead id; capture group 1 is the bucket. Default ^(.+)-[^-]+$ (everything before the last hyphen, like bd)."
+        },
         "names": {
           "type": "object",
           "additionalProperties": { "type": "string" },

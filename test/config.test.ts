@@ -56,6 +56,35 @@ describe("defaults and merge", () => {
     expect(config.buckets.prefix).toBe("b-");
   });
 
+  test("buckets.from and buckets.match default to label mode and bd's last-hyphen rule", async () => {
+    const { config } = await loadConfig(fakeRuntime());
+    expect(config.buckets.from).toBe("label");
+    expect(config.buckets.match).toBe("^(.+)-[^-]+$");
+  });
+
+  test("buckets.from id with a match loads", async () => {
+    const rt = fakeRuntime({ [CFG]: JSON.stringify({ buckets: { from: "id", match: "^([a-z]+)-" } }) });
+    const { config } = await loadConfig(rt);
+    expect(config.buckets).toMatchObject({ from: "id", match: "^([a-z]+)-" });
+  });
+
+  test("an invalid buckets.match fails and names buckets.match", async () => {
+    const rt = fakeRuntime({ [CFG]: JSON.stringify({ buckets: { from: "id", match: "([" } }) });
+    expect(await failure(rt)).toContain("buckets.match");
+  });
+
+  test("a buckets.match with no capture group fails and names buckets.match", async () => {
+    const rt = fakeRuntime({ [CFG]: JSON.stringify({ buckets: { from: "id", match: "^.+-[^-]+$" } }) });
+    const msg = await failure(rt);
+    expect(msg).toContain("buckets.match");
+    expect(msg).toContain("capture group");
+  });
+
+  test("buckets.from rejects other values", async () => {
+    const rt = fakeRuntime({ [CFG]: JSON.stringify({ buckets: { from: "title" } }) });
+    expect(await failure(rt)).toContain("from");
+  });
+
   test("config.example.json is valid", async () => {
     const rt = fakeRuntime({ [CFG]: JSON.stringify(example) });
     await loadConfig(rt);

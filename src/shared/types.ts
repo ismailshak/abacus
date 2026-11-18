@@ -62,7 +62,15 @@ export interface Config {
   statusNames: Record<string, string>;
   priorities: string[];
   epics: { colorFrom: string };
-  buckets: { prefix: string; names: Record<string, string> };
+  buckets: {
+    /** Where a bead's bucket comes from: a label starting with prefix, or its id. */
+    from: "label" | "id";
+    /** Label mode: bucket label prefix ("" means no bucket labels). */
+    prefix: string;
+    /** Id mode: regex tested against the bead id; capture group 1 is the bucket. */
+    match: string;
+    names: Record<string, string>;
+  };
   links: LinkRule[];
   hooks: Hook[];
 }
@@ -188,7 +196,7 @@ export type Mutation =
   | { op: "due"; id: string; date: string | null }
   /** Local calendar date "YYYY-MM-DD", or null to clear. */
   | { op: "defer"; id: string; date: string | null }
-  /** Replace the bucket label (exactly one per bead; must start with buckets.prefix). */
+  /** Replace the bucket label (exactly one per bead; must start with buckets.prefix). Only when buckets.from is "label" with a prefix. */
   | { op: "bucket"; id: string; bucket: string }
   /** Add or remove free-form labels. Bucket labels are rejected here; use op "bucket". */
   | { op: "labels"; id: string; add?: string[]; remove?: string[] }

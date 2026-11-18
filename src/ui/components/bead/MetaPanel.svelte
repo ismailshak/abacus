@@ -3,7 +3,7 @@
   external links, the claim/close/reopen actions and the delete zone.
 -->
 <script lang="ts">
-  import { bucketLabels } from "../../../shared/graph.ts";
+  import { bucketsEditable, bucketsOf, isBucketLabel } from "../../../shared/graph.ts";
   import { waitingChipText } from "../../../shared/waiting.ts";
   import type { Bead } from "../../../shared/types.ts";
   import type { BeadActions } from "../../lib/bead-actions.svelte.ts";
@@ -26,13 +26,14 @@
   const closed = $derived(bead.status === "closed");
   const statusName = (s: string) => config.statusNames[s] ?? s;
   const statuses = $derived(store.statuses.includes(bead.status) ? store.statuses : [bead.status, ...store.statuses]);
-  const buckets = $derived(bucketLabels(bead, config.buckets.prefix));
+  const editableBuckets = $derived(bucketsEditable(config.buckets));
+  const buckets = $derived(bucketsOf(bead, config.buckets));
   const bucketChoices = $derived(
     [...new Set([...Object.keys(config.buckets.names), ...buckets])].sort((a, b) =>
       bucketName(a, config).localeCompare(bucketName(b, config)),
     ),
   );
-  const freeLabels = $derived(bead.labels.filter((l) => !l.startsWith(config.buckets.prefix)));
+  const freeLabels = $derived(bead.labels.filter((l) => !isBucketLabel(l, config.buckets)));
   const links = $derived(linksFor(bead, config.links));
   const people = $derived(
     [...new Set([config.me, ...[...store.beads.values()].map((b) => b.assignee ?? "")])].filter((x) => x !== "").sort(),
@@ -60,7 +61,7 @@
   function addLabels(): void {
     const words = labelDraft.split(/[\s,]+/).filter((w) => w !== "");
     labelHint = "";
-    const bad = words.find((w) => w.startsWith(config.buckets.prefix));
+    const bad = words.find((w) => isBucketLabel(w, config.buckets));
     if (bad) {
       labelHint = `"${bad}" is a bucket. Use the Bucket picker.`;
       return;
@@ -161,21 +162,29 @@
       />
     </dd>
 
-    <dt class="label"><label for="m-bucket">Bucket</label></dt>
+    <dt class="label">
+      {#if editableBuckets}<label for="m-bucket">Bucket</label>{:else}Bucket{/if}
+    </dt>
     <dd>
-      <select
-        id="m-bucket"
-        class="control"
-        value={buckets[0] ?? ""}
-        onchange={(e) => {
-          if (e.currentTarget.value !== "") run({ op: "bucket", id: bead.id, bucket: e.currentTarget.value });
-        }}
-      >
-        {#if buckets.length === 0}<option value="">No bucket</option>{/if}
-        {#each bucketChoices as b (b)}<option value={b}>{bucketName(b, config)}</option>{/each}
-      </select>
-      {#if buckets.length > 1}
-        <p class="hint">Has {buckets.length} buckets; choosing one keeps only that.</p>
+      {#if !editableBuckets}
+        <span id="m-bucket"
+          >{buckets.length > 0 ? buckets.map((b) => bucketName(b, config)).join(", ") : "No bucket"}</span
+        >
+      {:else}
+        <select
+          id="m-bucket"
+          class="control"
+          value={buckets[0] ?? ""}
+          onchange={(e) => {
+            if (e.currentTarget.value !== "") run({ op: "bucket", id: bead.id, bucket: e.currentTarget.value });
+          }}
+        >
+          {#if buckets.length === 0}<option value="">No bucket</option>{/if}
+          {#each bucketChoices as b (b)}<option value={b}>{bucketName(b, config)}</option>{/each}
+        </select>
+        {#if buckets.length > 1}
+          <p class="hint">Has {buckets.length} buckets; choosing one keeps only that.</p>
+        {/if}
       {/if}
     </dd>
 

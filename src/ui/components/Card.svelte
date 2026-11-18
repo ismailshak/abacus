@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
   import { tooltip } from "../lib/tooltip.svelte.ts";
-  import { bucketLabels } from "../../shared/graph.ts";
+  import { bucketsOf } from "../../shared/graph.ts";
   import { waitingPeople } from "../../shared/waiting.ts";
   import type { Bead } from "../../shared/types.ts";
   import { bucketTag, epicOf, firstName, shortTitle } from "../lib/bead-info.ts";
@@ -49,7 +49,7 @@
   const done = $derived(bead.status === "closed");
   const bucket = $derived(config.board.showBuckets ? bucketTag(bead, config) : null);
   /** The raw label of the bucket the tag shows (the first one). */
-  const bucketKey = $derived(bucket ? (bucketLabels(bead, config.buckets.prefix)[0] ?? null) : null);
+  const bucketKey = $derived(bucket ? (bucketsOf(bead, config.buckets)[0] ?? null) : null);
   const terms = $derived(parseTerms(filters.query));
   const titleParts = $derived(terms.length > 0 ? highlight(bead.title, terms) : null);
   const snippet = $derived(terms.length > 0 ? snippetFor(bead, terms) : null);

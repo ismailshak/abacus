@@ -4,7 +4,8 @@
  * Every bd call is an argument array (never a shell string) through Runtime.spawn.
  */
 import { deleteIds } from "../../shared/mutations.ts";
-import type { Bead, LabelAdd, Mutation, StatusDef, TextField } from "../../shared/types.ts";
+import { isBucketLabel } from "../../shared/graph.ts";
+import type { Bead, Config, LabelAdd, Mutation, StatusDef, TextField } from "../../shared/types.ts";
 import type { Runtime, SpawnResult } from "../runtime.ts";
 import { BackendError, type BeadsBackend, type WriteResult } from "./backend.ts";
 import {
@@ -88,7 +89,7 @@ function planStatus(m: Extract<Mutation, { op: "status" }>, bead: Bead | undefin
  * mutation was checked against. Values always use the --flag=value form so a
  * value starting with "-" is never read as a flag.
  */
-export function planCommands(m: Mutation, view: ReadonlyMap<string, Bead>, bucketPrefix: string): BdCommand[] {
+export function planCommands(m: Mutation, view: ReadonlyMap<string, Bead>, buckets: Config["buckets"]): BdCommand[] {
   const bead = view.get(m.id);
   switch (m.op) {
     case "status":
@@ -105,7 +106,7 @@ export function planCommands(m: Mutation, view: ReadonlyMap<string, Bead>, bucke
       return [update(m.id, `--defer=${m.date ?? ""}`)];
     case "bucket": {
       // Swap buckets in one update so the bead never has zero or two.
-      const others = (bead?.labels ?? []).filter((l) => l.startsWith(bucketPrefix) && l !== m.bucket);
+      const others = (bead?.labels ?? []).filter((l) => isBucketLabel(l, buckets) && l !== m.bucket);
       return [
         update(m.id, `--add-label=${m.bucket}`, ...(others.length ? [`--remove-label=${others.join(",")}`] : [])),
       ];
@@ -135,8 +136,8 @@ export interface BdCliOptions {
   runtime: Runtime;
   /** Directory holding .beads; bd runs with this as its working directory. */
   beadsDir: string;
-  /** Bucket label prefix (config buckets.prefix). */
-  bucketPrefix: string;
+  /** Bucket config (config buckets). */
+  buckets: Config["buckets"];
   /** bd binary; default "bd" (env ABACUS_BD overrides). */
   bin?: string;
   timeoutMs?: number;
@@ -207,7 +208,7 @@ export class BdCliBackend implements BeadsBackend {
 
   async write(m: Mutation, view: ReadonlyMap<string, Bead>): Promise<WriteResult> {
     if (m.op === "text") await this.checkBase(m);
-    const commands = planCommands(m, view, this.opts.bucketPrefix);
+    const commands = planCommands(m, view, this.opts.buckets);
     const result: WriteResult = { patches: [], deleted: [] };
     const done: BdCommand[] = [];
     for (const cmd of commands) {

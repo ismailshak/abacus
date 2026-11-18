@@ -1,7 +1,17 @@
 import type { UpgradeWebSocket } from "hono/ws";
 import type { BeadsBackend, WriteResult } from "../../src/server/beads/backend.ts";
 import type { Runtime, SpawnOptions, SpawnResult } from "../../src/server/runtime.ts";
-import type { Bead, LabelAdd, Mutation, StatusDef } from "../../src/shared/types.ts";
+import type { Bead, Config, LabelAdd, Mutation, StatusDef } from "../../src/shared/types.ts";
+
+/** Label-mode bucket config: labels starting "b-". */
+export const LABEL_BUCKETS: Config["buckets"] = { from: "label", prefix: "b-", match: "^(.+)-[^-]+$", names: {} };
+/** Id-mode bucket config with the default match. */
+export const ID_BUCKETS: Config["buckets"] = {
+  from: "id",
+  prefix: "b-",
+  match: "^(.+)-[^-]+$",
+  names: { transit: "Transit" },
+};
 
 /** A Runtime whose spawn/watch fail loudly unless overridden. */
 export function fakeRuntime(overrides: Partial<Runtime> = {}): Runtime {

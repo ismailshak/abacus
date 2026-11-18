@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { indexGraph } from "../src/shared/graph.ts";
-import type { Bead } from "../src/shared/types.ts";
+import type { Bead, Config } from "../src/shared/types.ts";
 import {
   buildEpicTree,
   bucketKey,
@@ -17,17 +17,20 @@ import {
   type EpicTreeView,
   type TreeRow,
 } from "../src/ui/lib/epic-tree.ts";
-import { bead } from "./support/fakes.ts";
+import { bead, ID_BUCKETS, LABEL_BUCKETS } from "./support/fakes.ts";
 
 const NOW = Date.parse("2026-11-17T12:00:00Z");
-const CONFIG = { buckets: { prefix: "b-", names: { "b-work": "Work", "b-kb": "Knowledge base" } } };
+const CONFIG = { buckets: { ...LABEL_BUCKETS, names: { "b-work": "Work", "b-kb": "Knowledge base" } } };
 
 const epic = (id: string, over: Partial<Bead> = {}) => bead(id, { issue_type: "epic", ...over });
 const task = (id: string, parent: string | null, over: Partial<Bead> = {}) => bead(id, { parent, labels: [], ...over });
 const blocks = (on: string) => [{ issue_id: "", depends_on_id: on, type: "blocks" as const }];
 
-function tree(beads: Bead[], over: { showClosed?: boolean; folds?: Record<string, boolean> } = {}): EpicTreeView {
-  return buildEpicTree(indexGraph(beads), CONFIG, {
+function tree(
+  beads: Bead[],
+  over: { showClosed?: boolean; folds?: Record<string, boolean>; config?: Pick<Config, "buckets"> } = {},
+): EpicTreeView {
+  return buildEpicTree(indexGraph(beads), over.config ?? CONFIG, {
     now: NOW,
     showClosed: over.showClosed ?? false,
     folds: over.folds ?? {},
@@ -333,5 +336,45 @@ describe("tooltip lines", () => {
     if (row?.kind !== "loose") throw new Error("no loose row");
     expect(rollupLines(row.rollup, { openOnly: true })).toEqual(["2 open beads: 1 in progress, 1 open", "1 ready"]);
     expect(rollupLines(epicRow(tree([epic("e")]), "e").rollup)).toEqual(["No work yet"]);
+  });
+});
+
+describe("buckets from the id", () => {
+  const config = { buckets: ID_BUCKETS };
+
+  test("epics and loose beads are placed by id key, named from config", () => {
+    const view = tree(
+      [
+        epic("transit-1"),
+        task("transit-P4_1.2", "transit-1"),
+        epic("home-lab-1"),
+        task("home-lab-2", null),
+        epic("nohyphen"),
+      ],
+      { config },
+    );
+    const rows = view.visible.filter((r) => r.kind === "bucket");
+    expect(rows.map((r) => (r.kind === "bucket" ? [r.label, r.name] : null))).toEqual([
+      ["home-lab", "home-lab"],
+      ["transit", "Transit"],
+      [null, "No bucket"],
+    ]);
+    expect(shape(view)).toEqual([
+      "[home-lab]",
+      "  home-lab-1",
+      "  (no epic)",
+      "[Transit]",
+      "  transit-1",
+      "[No bucket]",
+      "  nohyphen",
+    ]);
+  });
+
+  test("a bead whose id does not match walks up to its parent's bucket", () => {
+    const loose = bead("nohyphen", { parent: "transit-1", labels: [] });
+    const view = tree([epic("transit-1", { status: "closed" }), loose], { config });
+    expect(view.visible.map((r) => (r.kind === "bucket" ? r.label : undefined)).filter((l) => l !== undefined)).toEqual(
+      ["transit"],
+    );
   });
 });

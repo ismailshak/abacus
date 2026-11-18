@@ -5,7 +5,7 @@ import { createApp } from "../src/server/app.ts";
 import { loadConfig } from "../src/server/config.ts";
 import { waitingChipText, waitingName, waitingPeople } from "../src/shared/waiting.ts";
 import type { WaitingResponse } from "../src/shared/types.ts";
-import { bead, FakeBackend, fakeRuntime } from "./support/fakes.ts";
+import { bead, FakeBackend, fakeRuntime, LABEL_BUCKETS } from "./support/fakes.ts";
 
 describe("waiting labels", () => {
   test("names are capitalised from the label", () => {
@@ -55,7 +55,7 @@ describe("BeadStore.waitingSince", () => {
     ],
   ) {
     const backend = new FakeBackend(beads);
-    const store = new BeadStore({ backend, bucketPrefix: "b-", me: "" });
+    const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "" });
     await store.ready();
     return { backend, store };
   }

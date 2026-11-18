@@ -15,6 +15,7 @@ import type {
   ApiError,
   Bead,
   BeadsResponse,
+  Config,
   DiffCause,
   Mutation,
   MutationRequest,
@@ -43,8 +44,8 @@ export class SerialQueue {
 
 export interface StoreOptions {
   backend: BeadsBackend;
-  /** Bucket label prefix (config buckets.prefix). */
-  bucketPrefix: string;
+  /** Bucket config (config buckets). */
+  buckets: Config["buckets"];
   /** Shown as the assignee while a claim is in flight (config me); "" leaves the assignee alone. */
   me: string;
   /** First retry delay after a failed load; doubles up to retryMaxMs. */
@@ -106,7 +107,7 @@ export class BeadStore {
   private get ctx(): MutationContext {
     return {
       statuses: this.statuses.map((s) => s.name),
-      bucketPrefix: this.opts.bucketPrefix,
+      buckets: this.opts.buckets,
       me: this.opts.me,
       now: () => isoSeconds(new Date()),
     };

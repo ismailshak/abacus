@@ -33,7 +33,9 @@ export const DEFAULT_CONFIG: Config = {
   priorities: ["Drop everything", "This week's focus", "Normal backlog", "Nice to have", "Someday"],
   epics: { colorFrom: "title" },
   buckets: {
+    from: "label",
     prefix: "b-",
+    match: "^(.+)-[^-]+$",
     names: { "b-work": "Work", "b-home": "Home" },
   },
   links: [

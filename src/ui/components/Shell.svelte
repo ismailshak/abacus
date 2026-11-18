@@ -25,7 +25,7 @@
 
   // Search and filters live in the URL query string: restored here, kept in sync below.
   // svelte-ignore state_referenced_locally
-  const urlCtx = { me: config.me, bucketPrefix: config.buckets.prefix };
+  const urlCtx = { me: config.me, buckets: config.buckets };
   readUrl(urlCtx);
   $effect(() => writeUrl(urlCtx));
   // The view lives in the URL hash (lib/view.ts).

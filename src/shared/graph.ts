@@ -1,4 +1,4 @@
-import type { Bead } from "./types.ts";
+import type { Bead, Config } from "./types.ts";
 
 /** Lookups derived from a list of beads. Rebuild after each change; it is cheap for a few thousand beads. */
 export interface GraphIndex {
@@ -50,7 +50,37 @@ export function openBlockers(bead: Bead, byId: ReadonlyMap<string, Bead>): strin
     .map((d) => d.depends_on_id);
 }
 
-/** The bead's bucket labels (normally exactly one). */
-export function bucketLabels(bead: Pick<Bead, "labels">, prefix: string): string[] {
-  return prefix ? bead.labels.filter((l) => l.startsWith(prefix)) : [];
+const bucketRegexes = new Map<string, RegExp | null>();
+
+/** The compiled buckets.match, once per source string; null when it does not compile. */
+function bucketRegex(source: string): RegExp | null {
+  let re = bucketRegexes.get(source);
+  if (re === undefined) {
+    try {
+      re = new RegExp(source);
+    } catch {
+      re = null;
+    }
+    bucketRegexes.set(source, re);
+  }
+  return re;
+}
+
+/** The bead's buckets (normally exactly one): prefixed labels, or capture group 1 of buckets.match on its id. */
+export function bucketsOf(bead: Pick<Bead, "id" | "labels">, buckets: Config["buckets"]): string[] {
+  if (buckets.from === "id") {
+    const key = bucketRegex(buckets.match)?.exec(bead.id)?.[1];
+    return key ? [key] : [];
+  }
+  return buckets.prefix ? bead.labels.filter((l) => l.startsWith(buckets.prefix)) : [];
+}
+
+/** Whether a label is a bucket label. Always false when buckets come from the id or the prefix is "". */
+export function isBucketLabel(label: string, buckets: Config["buckets"]): boolean {
+  return buckets.from !== "id" && buckets.prefix !== "" && label.startsWith(buckets.prefix);
+}
+
+/** Whether abacus can change a bead's bucket: only bucket labels can be written. */
+export function bucketsEditable(buckets: Config["buckets"]): boolean {
+  return buckets.from !== "id" && buckets.prefix !== "";
 }

@@ -15,7 +15,7 @@ export const NO_BEADS: ReadonlyMap<string, Bead> = new Map();
 
 /** The context the shared mutation logic needs, from the status list and config. */
 export function mutationContext(statuses: readonly string[], config: Pick<Config, "buckets" | "me">): MutationContext {
-  return { statuses, bucketPrefix: config.buckets.prefix, me: config.me, now: () => isoSeconds(new Date()) };
+  return { statuses, buckets: config.buckets, me: config.me, now: () => isoSeconds(new Date()) };
 }
 
 export type DiffResult = "ok" | "stale" | "gap";

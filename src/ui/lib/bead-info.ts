@@ -2,7 +2,7 @@
  * Display helpers about a bead and its neighbours, shared by the card and the
  * detail modal. Pure.
  */
-import { bucketLabels } from "../../shared/graph.ts";
+import { bucketsOf } from "../../shared/graph.ts";
 import type { Bead, Config } from "../../shared/types.ts";
 
 /** The nearest epic up the parent chain, or null. Guards against cycles. */
@@ -42,8 +42,8 @@ export interface BucketTag {
   all: string[];
 }
 
-export function bucketTag(b: Pick<Bead, "labels">, config: Pick<Config, "buckets">): BucketTag | null {
-  const labels = bucketLabels(b, config.buckets.prefix);
+export function bucketTag(b: Pick<Bead, "id" | "labels">, config: Pick<Config, "buckets">): BucketTag | null {
+  const labels = bucketsOf(b, config.buckets);
   const first = labels[0];
   if (first === undefined) return null;
   const all = labels.map((l) => bucketName(l, config));

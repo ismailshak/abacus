@@ -7,8 +7,8 @@
  * each anywhere across id, title and the four text fields. Filters: different
  * facets combine with AND, values inside one multi-select with OR.
  */
-import { bucketLabels } from "../../shared/graph.ts";
-import type { Bead, LinkRule, TextField } from "../../shared/types.ts";
+import { bucketsOf, isBucketLabel } from "../../shared/graph.ts";
+import type { Bead, Config, LinkRule, TextField } from "../../shared/types.ts";
 import { linkFor } from "./links.ts";
 
 /** The "No bucket" option of the bucket filter (never a real label). */
@@ -46,7 +46,7 @@ export const emptyFilter = (): FilterState => ({
 
 export interface FilterContext {
   byId: ReadonlyMap<string, Bead>;
-  bucketPrefix: string;
+  buckets: Config["buckets"];
   links: readonly LinkRule[];
 }
 
@@ -222,14 +222,14 @@ export function epicAncestors(b: Bead, byId: ReadonlyMap<string, Bead>): string[
 }
 
 /** The bead's bucket filter keys: its bucket labels, or [NO_BUCKET]. */
-export function bucketKeys(b: Bead, prefix: string): string[] {
-  const l = bucketLabels(b, prefix);
+export function bucketKeys(b: Bead, buckets: Config["buckets"]): string[] {
+  const l = bucketsOf(b, buckets);
   return l.length > 0 ? l : [NO_BUCKET];
 }
 
 /** Labels that are not buckets. */
-export function plainLabels(b: Bead, prefix: string): string[] {
-  return prefix ? b.labels.filter((l) => !l.startsWith(prefix)) : b.labels;
+export function plainLabels(b: Bead, buckets: Config["buckets"]): string[] {
+  return b.labels.filter((l) => !isBucketLabel(l, buckets));
 }
 
 /** The bead's assignee filter key: its assignee, or NO_ASSIGNEE. */
@@ -251,7 +251,7 @@ export function compileFilter(f: FilterState, ctx: FilterContext): (b: Bead) => 
   return (b) => ({
     query: matchesTerms(b, terms),
     epic: epics.size === 0 || epicAncestors(b, ctx.byId).some((e) => epics.has(e)),
-    bucket: buckets.size === 0 || bucketKeys(b, ctx.bucketPrefix).some((k) => buckets.has(k)),
+    bucket: buckets.size === 0 || bucketKeys(b, ctx.buckets).some((k) => buckets.has(k)),
     label: labels.size === 0 || b.labels.some((l) => labels.has(l)),
     type: types.size === 0 || types.has(b.issue_type),
     priority: priorities.size === 0 || priorities.has(b.priority),
@@ -304,8 +304,8 @@ export function facetCounts(population: Iterable<Bead>, f: FilterState, ctx: Fil
   for (const b of population) {
     const p = passes(b);
     for (const e of epicAncestors(b, ctx.byId)) bump(out.epics, e, allPass(p, "epic"));
-    for (const k of bucketKeys(b, ctx.bucketPrefix)) bump(out.buckets, k, allPass(p, "bucket"));
-    for (const l of plainLabels(b, ctx.bucketPrefix)) bump(out.labels, l, allPass(p, "label"));
+    for (const k of bucketKeys(b, ctx.buckets)) bump(out.buckets, k, allPass(p, "bucket"));
+    for (const l of plainLabels(b, ctx.buckets)) bump(out.labels, l, allPass(p, "label"));
     bump(out.types, b.issue_type, allPass(p, "type"));
     bump(out.priorities, b.priority, allPass(p, "priority"));
     bump(out.assignees, assigneeKey(b), allPass(p, "assignee"));
@@ -320,7 +320,7 @@ export function facetCounts(population: Iterable<Bead>, f: FilterState, ctx: Fil
 
 export interface UrlContext {
   me: string;
-  bucketPrefix: string;
+  buckets: Config["buckets"];
 }
 
 const URL_KEYS = ["q", "epic", "bucket", "label", "type", "priority", "assignee", "linked"] as const;
@@ -336,11 +336,13 @@ export function filterFromParams(search: URLSearchParams | string, ctx: UrlConte
       .getAll(k)
       .map((v) => v.trim())
       .filter(Boolean);
-  const isBucket = (v: string) => (ctx.bucketPrefix ? v.startsWith(ctx.bucketPrefix) : false);
+  const isBucket = (v: string) => isBucketLabel(v, ctx.buckets);
   return {
     query: params.get("q") ?? "",
     epics: uniq(all("epic")),
-    buckets: uniq(all("bucket").flatMap((v) => (v === NONE ? [NO_BUCKET] : isBucket(v) ? [v] : []))),
+    buckets: uniq(
+      all("bucket").flatMap((v) => (v === NONE ? [NO_BUCKET] : ctx.buckets.from === "id" || isBucket(v) ? [v] : [])),
+    ),
     labels: uniq(all("label").filter((v) => !isBucket(v))),
     types: uniq(all("type")),
     priorities: uniq(all("priority").flatMap((v) => (/^[0-4]$/.test(v) ? [Number(v)] : []))),

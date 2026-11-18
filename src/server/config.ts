@@ -119,6 +119,13 @@ function parseJson(text: string, label: string): unknown {
   }
 }
 
+function checkBucketMatch(match: string, label: string): void {
+  const err = regexError(match);
+  if (err !== null) throw new ConfigError(`${label}: buckets.match is not a valid regular expression (${err})`);
+  if ((new RegExp(match + "|").exec("")?.length ?? 1) - 1 < 1)
+    throw new ConfigError(`${label}: buckets.match needs a capture group; group 1 is the bucket`);
+}
+
 function checkLinkRegexes(config: Config, label: string): void {
   const bad: string[] = [];
   config.links.forEach((rule, i) => {
@@ -165,6 +172,8 @@ async function loadUserConfig(runtime: Runtime, file: string, label: string): Pr
   if (!isPlainObject(data)) throw new ConfigError(`${label}: must be a JSON object`);
   const valid = validate<Record<string, unknown>>(validateConfigSchema, data, label);
   checkLinkRegexes({ ...DEFAULT_CONFIG, links: (valid.links as Config["links"] | undefined) ?? [] }, label);
+  const match = (valid.buckets as { match?: string } | undefined)?.match;
+  if (match !== undefined) checkBucketMatch(match, label);
   return valid;
 }
 
