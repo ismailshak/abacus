@@ -78,9 +78,9 @@ describe("deep link", () => {
 });
 
 describe("linkToCopy", () => {
-  const rules: LinkRule[] = [{ from: "external_ref", match: "^jira-(.+)$", url: "https://j/{1}" } as LinkRule];
+  const rules: LinkRule[] = [{ from: "external_ref", match: "^tracker-(.+)$", url: "https://j/{1}" } as LinkRule];
   test("prefers the external link", () => {
-    expect(linkToCopy({ id: "w-1", external_ref: "jira-ABC-1" }, rules, "http://h/")).toEqual({
+    expect(linkToCopy({ id: "w-1", external_ref: "tracker-ABC-1" }, rules, "http://h/")).toEqual({
       url: "https://j/ABC-1",
       kind: "external",
     });

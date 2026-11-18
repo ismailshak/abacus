@@ -1,5 +1,5 @@
 /**
- * Subtask nesting, Jira-style. A subtask is a bead whose parent is a non-epic
+ * Subtask nesting. A subtask is a bead whose parent is a non-epic
  * bead that is not itself a subtask (one level only); epic children are never
  * grouped. Pure; unit tested in test/ui-board.test.ts.
  *

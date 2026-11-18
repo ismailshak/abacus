@@ -71,8 +71,8 @@
   "links": [
     {
       "from": "id",
-      "match": "^jira-([a-z]+)(\\d+)$",
-      "url": "https://jira.example.com/browse/{1:upper}-{2}",
+      "match": "^tracker-([a-z]+)(\\d+)$",
+      "url": "https://tracker.example.com/browse/{1:upper}-{2}",
       "label": "{1:upper}-{2}"
     },
     {

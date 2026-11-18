@@ -89,7 +89,7 @@ export function seed(db: ScratchDb) {
     "2026-12-01",
   );
   const plant = create(db, "Plant seeds", "--parent", epic, "-l", "b-home", "--deps", seeds);
-  const report = create(db, "Write report", "-p", "0", "-l", "b-work", "--external-ref", "jira-abc12");
+  const report = create(db, "Write report", "-p", "0", "-l", "b-work", "--external-ref", "tracker-abc12");
   const review = create(db, "In review thing", "-s", "review", "-l", "b-work");
   const done = create(db, "Done thing", "-l", "b-work");
   db.json("close", done, "--reason=finished", "--json");

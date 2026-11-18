@@ -6,7 +6,7 @@ import { linkFor, linksFor } from "../src/ui/lib/links.ts";
 const RULES: LinkRule[] = [
   {
     from: "id",
-    match: "^jx-([a-z]+)-(\\d+)$",
+    match: "^proj-([a-z]+)-(\\d+)$",
     url: "https://tracker.example/browse/{1:upper}-{2}",
     label: "{1:upper}-{2}",
   },
@@ -17,14 +17,14 @@ const RULES: LinkRule[] = [
 
 describe("fillTemplate", () => {
   test("groups, case filters, unknown groups empty", () => {
-    const m = ["jx-abc-1", "abc", "1"];
-    expect(fillTemplate("{0}|{1:upper}|{2}|{1:lower}|{7}", m)).toBe("jx-abc-1|ABC|1|abc|");
+    const m = ["proj-abc-1", "abc", "1"];
+    expect(fillTemplate("{0}|{1:upper}|{2}|{1:lower}|{7}", m)).toBe("proj-abc-1|ABC|1|abc|");
   });
 });
 
 describe("linksFor", () => {
   test("matches the id with a capture template", () => {
-    expect(linkFor({ id: "jx-sreng-123", external_ref: null }, RULES)).toMatchObject({
+    expect(linkFor({ id: "proj-sreng-123", external_ref: null }, RULES)).toMatchObject({
       url: "https://tracker.example/browse/SRENG-123",
       label: "SRENG-123",
     });
@@ -38,7 +38,7 @@ describe("linksFor", () => {
   });
 
   test("all links in rule order without duplicate urls; invalid regexes skipped", () => {
-    const links = linksFor({ id: "jx-sreng-9", external_ref: "SRENG-9" }, RULES);
+    const links = linksFor({ id: "proj-sreng-9", external_ref: "SRENG-9" }, RULES);
     expect(links.map((l) => l.url)).toEqual(["https://tracker.example/browse/SRENG-9"]);
     expect(linksFor({ id: "w-1", external_ref: null }, RULES)).toEqual([]);
   });

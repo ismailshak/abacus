@@ -20,7 +20,7 @@ import {
 } from "../src/ui/lib/filter.ts";
 import { bead, ID_BUCKETS, LABEL_BUCKETS } from "./support/fakes.ts";
 
-const LINKS: LinkRule[] = [{ from: "external_ref", match: "^JIRA-(\\d+)$", url: "https://jira.example/{1}" }];
+const LINKS: LinkRule[] = [{ from: "external_ref", match: "^TRACK-(\\d+)$", url: "https://tracker.example/{1}" }];
 const ctxFor = (beads: Bead[]): FilterContext => ({
   byId: new Map(beads.map((b) => [b.id, b])),
   buckets: LABEL_BUCKETS,
@@ -100,7 +100,7 @@ describe("facets", () => {
 
   test("labels, priority and linked", () => {
     const beads = [
-      bead("a", { labels: ["b-work", "ui"], priority: 0, external_ref: "JIRA-7" }),
+      bead("a", { labels: ["b-work", "ui"], priority: 0, external_ref: "TRACK-7" }),
       bead("b", { labels: ["api"], priority: 1, external_ref: "other" }),
       bead("c", { priority: 3 }),
     ];
@@ -203,7 +203,7 @@ describe("snippet", () => {
 
 describe("facet counts", () => {
   const beads = [
-    bead("a", { labels: ["b-home", "ui"], priority: 1, assignee: "Sam", external_ref: "JIRA-1", issue_type: "bug" }),
+    bead("a", { labels: ["b-home", "ui"], priority: 1, assignee: "Sam", external_ref: "TRACK-1", issue_type: "bug" }),
     bead("b", { labels: ["b-home"], priority: 2, issue_type: "bug" }),
     bead("c", { labels: ["b-work", "api"], priority: 1, issue_type: "feature" }),
   ];

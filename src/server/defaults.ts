@@ -42,8 +42,8 @@ export const DEFAULT_CONFIG: Config = {
   links: [
     {
       from: "id",
-      match: "^jira-([a-z]+)(\\d+)$",
-      url: "https://jira.example.com/browse/{1:upper}-{2}",
+      match: "^tracker-([a-z]+)(\\d+)$",
+      url: "https://tracker.example.com/browse/{1:upper}-{2}",
       label: "{1:upper}-{2}",
     },
     { from: "external_ref", match: "^(https?://\\S+)$", url: "{1}", label: "Link" },

@@ -11,8 +11,8 @@ const move = (h: Hook, from: string, to: string, over: Partial<Parameters<typeof
   resolveHook(
     h,
     0,
-    bead("jx-abc12", { status: from, ...over }),
-    bead("jx-abc12", { status: to, ...over }),
+    bead("proj-abc12", { status: from, ...over }),
+    bead("proj-abc12", { status: to, ...over }),
     lanes,
     "/h",
   );
@@ -53,7 +53,7 @@ describe("resolveHook filters", () => {
   });
 
   test("match on id (default) and on external_ref; no match skips; omitted matches everything", () => {
-    expect(move(hook({ match: "^jx-([a-z]+)(\\d+)$" }), "open", "closed")).not.toBeNull();
+    expect(move(hook({ match: "^proj-([a-z]+)(\\d+)$" }), "open", "closed")).not.toBeNull();
     expect(move(hook({ match: "^nope" }), "open", "closed")).toBeNull();
     expect(move(hook({ from: "external_ref", match: "^gh-(\\d+)$" }), "open", "closed")).toBeNull();
     expect(
@@ -65,7 +65,7 @@ describe("resolveHook filters", () => {
 describe("resolveHook command, env and stdin", () => {
   const h = hook({
     name: "Sync",
-    match: "^jx-([a-z]+)(\\d+)$",
+    match: "^proj-([a-z]+)(\\d+)$",
     command: [
       "~/bin/sync",
       "{1:upper}-{2}",
@@ -92,7 +92,7 @@ describe("resolveHook command, env and stdin", () => {
       "backlog",
       "In Progress",
       "Backlog",
-      "jx-abc12",
+      "proj-abc12",
     ]);
     expect(run?.hook).toBe("Sync");
     expect(run?.timeoutMs).toBe(DEFAULT_HOOK_TIMEOUT_MS);
@@ -110,7 +110,7 @@ describe("resolveHook command, env and stdin", () => {
     const run = move(h, "open", "in_progress")!;
     expect(run.env).toEqual({
       ABACUS_EVENT: "status-change",
-      ABACUS_BEAD_ID: "jx-abc12",
+      ABACUS_BEAD_ID: "proj-abc12",
       ABACUS_STATUS: "in_progress",
       ABACUS_FROM_STATUS: "open",
       ABACUS_LANE: "progress",
@@ -119,20 +119,20 @@ describe("resolveHook command, env and stdin", () => {
     const stdin = JSON.parse(run.stdin);
     expect(stdin).toMatchObject({
       event: "status-change",
-      id: "jx-abc12",
+      id: "proj-abc12",
       from: { status: "open", lane: "backlog" },
       to: { status: "in_progress", lane: "progress" },
-      bead: { id: "jx-abc12", status: "in_progress" },
-      groups: ["jx-abc12", "abc", "12"],
+      bead: { id: "proj-abc12", status: "in_progress" },
+      groups: ["proj-abc12", "abc", "12"],
     });
     expect(JSON.parse(move(hook(), "open", "closed")!.stdin).groups).toEqual([]);
   });
 });
 
 describe("HookRunner", () => {
-  const open = bead("jx-abc12");
-  const moving = bead("jx-abc12", { status: "in_progress" });
-  const status: Mutation = { op: "status", id: "jx-abc12", status: "in_progress" };
+  const open = bead("proj-abc12");
+  const moving = bead("proj-abc12", { status: "in_progress" });
+  const status: Mutation = { op: "status", id: "proj-abc12", status: "in_progress" };
 
   function setup(hooks: Hook[], reply?: Parameters<typeof recordingSpawn>[0]) {
     const rec = recordingSpawn(reply);
@@ -154,17 +154,17 @@ describe("HookRunner", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.cmd).toEqual(["run", "$(echo x); rm", "a b"]);
     expect(calls[0]?.opts.cwd).toBe("/cfg");
-    expect(calls[0]?.opts.env?.ABACUS_BEAD_ID).toBe("jx-abc12");
+    expect(calls[0]?.opts.env?.ABACUS_BEAD_ID).toBe("proj-abc12");
     expect(JSON.parse(calls[0]?.opts.stdin ?? "").to.status).toBe("in_progress");
     expect(calls[0]?.opts.timeoutMs).toBe(30000);
     expect(events).toEqual([
-      { type: "hook", runId: expect.any(String), hook: "hooks[0]", beadId: "jx-abc12", ok: true },
+      { type: "hook", runId: expect.any(String), hook: "hooks[0]", beadId: "proj-abc12", ok: true },
     ]);
   });
 
   test("only status mutations that changed the status fire", async () => {
     const { runner, calls } = setup([hook()]);
-    runner.onConfirmed({ op: "priority", id: "jx-abc12", priority: 0 }, open, open);
+    runner.onConfirmed({ op: "priority", id: "proj-abc12", priority: 0 }, open, open);
     runner.onConfirmed(status, open, open);
     runner.onConfirmed(status, undefined, moving);
     runner.onConfirmed(status, open, undefined);
@@ -201,7 +201,7 @@ describe("HookRunner", () => {
     expect(ev).toMatchObject({ type: "hook", ok: false, code: 3, timedOut: false, message: "exited with code 3" });
     expect(ev?.type === "hook" && !ev.ok && ev.stderr.length).toBeLessThanOrEqual(2049);
     expect(ev?.type === "hook" && !ev.ok && ev.stderr.endsWith("boom")).toBe(true);
-    expect(logs[0]).toContain('hook "Sync" for jx-abc12 failed: exited with code 3');
+    expect(logs[0]).toContain('hook "Sync" for proj-abc12 failed: exited with code 3');
   });
 
   test("a timeout is reported distinctly from a non-zero exit", async () => {
@@ -235,7 +235,7 @@ describe("HookRunner", () => {
       return OK;
     });
     runner.onConfirmed(status, open, moving);
-    runner.onConfirmed(status, moving, bead("jx-abc12", { status: "closed" }));
+    runner.onConfirmed(status, moving, bead("proj-abc12", { status: "closed" }));
     await Bun.sleep(5);
     expect(order).toEqual(["start in_progress"]);
     gate.resolve();

@@ -62,7 +62,7 @@ describe("bd 1.3.4 fixtures", () => {
     expect(beads.find((b) => b.title === "Someday thing")?.defer_until).toMatch(/^2027-01-15T/);
     expect(beads.find((b) => b.title === "No bucket yet")?.labels).toEqual([]);
     const report = beads.find((b) => b.title === "Write report");
-    expect(report?.external_ref).toBe("jira-abc12");
+    expect(report?.external_ref).toBe("tracker-abc12");
     expect(report?.dependencies[0]?.type).toBe("related");
   });
 

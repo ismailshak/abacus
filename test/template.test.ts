@@ -9,10 +9,10 @@ import {
 } from "../src/shared/template.ts";
 
 describe("fillTemplate", () => {
-  const m = ["jx-abc-1", "abc", "1"];
+  const m = ["proj-abc-1", "abc", "1"];
 
   test("groups with :upper and :lower; unmatched groups are empty", () => {
-    expect(fillTemplate("{0}|{1:upper}|{2}|{1:lower}|{7}", m)).toBe("jx-abc-1|ABC|1|abc|");
+    expect(fillTemplate("{0}|{1:upper}|{2}|{1:lower}|{7}", m)).toBe("proj-abc-1|ABC|1|abc|");
   });
 
   test("named placeholders fill from `named`; names it lacks are left as written", () => {
@@ -36,10 +36,10 @@ describe("placeholders", () => {
 });
 
 describe("matchBead", () => {
-  const b = { id: "jx-abc-7", external_ref: "gh-42" };
+  const b = { id: "proj-abc-7", external_ref: "gh-42" };
 
   test("tests the chosen field", () => {
-    expect(matchBead(b, "id", "^jx-([a-z]+)-(\\d+)$")).toEqual(["jx-abc-7", "abc", "7"]);
+    expect(matchBead(b, "id", "^proj-([a-z]+)-(\\d+)$")).toEqual(["proj-abc-7", "abc", "7"]);
     expect(matchBead(b, "external_ref", "^gh-(\\d+)$")).toEqual(["gh-42", "42"]);
     expect(matchBead(b, "external_ref", "^jx")).toBeNull();
   });
