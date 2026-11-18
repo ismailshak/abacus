@@ -34,6 +34,7 @@
   data-id={flipKey}
   data-open={parentId}
   data-flip={flipKey}
+  data-ctx="card"
   role="button"
   {tabindex}
   aria-label="Subtasks of {title}, {done} of {kids.length} closed"

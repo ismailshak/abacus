@@ -40,6 +40,7 @@
     "vite": "8.3.8"
   },
   "dependencies": {
+    "@tauri-apps/api": "2.12.5",
     "@tauri-apps/plugin-opener": "2.7.3",
     "ajv": "8.20.0",
     "elkjs": "0.12.1",

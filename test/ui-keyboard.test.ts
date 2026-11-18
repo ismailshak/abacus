@@ -1,10 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { handlerFor, registerCommands } from "../src/ui/lib/keyboard.ts";
+import {
+  canRun,
+  createKeyHandler,
+  currentScope,
+  handlerFor,
+  registerCommands,
+  runCommand,
+} from "../src/ui/lib/keyboard.ts";
+import type { KeyScope } from "../src/ui/lib/keys.ts";
 
 /** Run a command's handler and say which registration ran it, or null when none applies. */
 function runs(command: string, log: string[]): string | null {
   log.length = 0;
-  handlerFor(command)?.({} as KeyboardEvent, "");
+  handlerFor(command)?.(null, "");
   return log[0] ?? null;
 }
 
@@ -46,5 +54,34 @@ describe("command routing", () => {
     expect(handlerFor("test.same")).toBe(fn);
     off1();
     expect(handlerFor("test.same")).toBeUndefined();
+  });
+});
+
+describe("running a command from a menu", () => {
+  test("runs the handler with no event and the sequence the keys would give, only where they are bound", () => {
+    let scope: KeyScope = "board";
+    createKeyHandler(() => scope);
+    expect(currentScope()).toBe("board");
+    const got: [KeyboardEvent | null, string][] = [];
+    const off = registerCommands({ "card.priority": (e, seq) => void got.push([e, seq]) });
+    expect(canRun("card.priority", "3")).toBe(true);
+    expect(runCommand("card.priority", "3")).toBe(true);
+    expect(got).toEqual([[null, "3"]]);
+    // "m 3" is card.moveTo's, not card.priority's; and in the tree, priority keys are not bound.
+    expect(runCommand("card.priority", "m 3")).toBe(false);
+    scope = "tree";
+    expect(canRun("card.priority", "3")).toBe(false);
+    expect(runCommand("card.priority", "3")).toBe(false);
+    expect(got).toHaveLength(1);
+    off();
+  });
+
+  test("a command with no handler that applies cannot run, and a handler that declines reports it", () => {
+    createKeyHandler(() => "board");
+    expect(canRun("card.edit", "e")).toBe(false);
+    const off = registerCommands({ "card.edit": () => false });
+    expect(canRun("card.edit", "e")).toBe(true);
+    expect(runCommand("card.edit", "e")).toBe(false);
+    off();
   });
 });

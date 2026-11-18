@@ -35,6 +35,7 @@
     type TreeRow,
   } from "../lib/epic-tree.ts";
   import { setTreeFolds, setTreeShowClosed, treeClosed, treeFoldState } from "../lib/folds.svelte.ts";
+  import { registerContextTarget } from "../lib/context-menu.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { graphHook } from "../lib/open-graph.ts";
   import { tooltip } from "../lib/tooltip.svelte.ts";
@@ -236,6 +237,30 @@
       },
       "tree.foldOpenAll": () => setFolds(foldableKeys(view), false),
       "tree.foldCloseAll": () => setFolds(foldableKeys(view), true),
+    }),
+  );
+
+  // Right-click on a row (lib/context-menu.ts): focus it like a click would, without opening or folding it.
+  $effect(() =>
+    registerContextTarget("tree", (el) => {
+      const key = el.dataset["id"];
+      const row = key === undefined ? undefined : view.byKey.get(key);
+      if (!row) return null;
+      return {
+        ...(row.kind === "epic" ? { id: row.bead.id } : {}),
+        target: {
+          kind: "tree",
+          row: row.kind,
+          foldable: row.foldable,
+          folded: row.folded,
+          hasNext: row.kind !== "bucket" && !!row.rollup.next,
+        },
+        focus: () => {
+          if (!view.byKey.has(row.key)) return false;
+          bigPicture.pane = "tree";
+          return focusRow(row.key);
+        },
+      };
     }),
   );
 
@@ -528,6 +553,7 @@
                 class="row"
                 data-kind={row.kind}
                 data-id={row.key}
+                data-ctx="tree"
                 class:is-closed={row.kind === "epic" && row.bead.status === "closed"}
                 role="treeitem"
                 aria-level={row.depth + 1}

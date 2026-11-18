@@ -24,6 +24,7 @@
     type FocusMove,
   } from "../lib/board.ts";
   import { getApp } from "../lib/context.ts";
+  import { registerContextTarget } from "../lib/context-menu.ts";
   import { laneFromSeq, linkToCopy } from "../lib/bead-commands.ts";
   import { copyWithToast, pageBase } from "../lib/copy.ts";
   import {
@@ -42,6 +43,7 @@
   import { foldState, setFolds } from "../lib/folds.svelte.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { linkFor } from "../lib/links.ts";
+  import type { BeadFacts } from "../lib/menu-spec.ts";
   import { groupKey, headerParent, nestParent, slotRowIndex } from "../lib/nesting.ts";
   import { undoDelete } from "../lib/pending-delete.svelte.ts";
   import { showToast } from "../lib/toasts.svelte.ts";
@@ -336,6 +338,8 @@
 
   function onPointerMove(e: PointerEvent): void {
     if (!drag || e.pointerId !== drag.pointerId) return;
+    // The button came up where we never saw it (a Ctrl-click's context menu took the pointer up).
+    if (e.buttons === 0) return endDrag(false);
     if (!drag.active) {
       if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 4) return;
       laneRects = [...(boardEl?.querySelectorAll(".lanes [data-lane]") ?? [])].map((l) => l.getBoundingClientRect());
@@ -582,6 +586,66 @@
     }),
   );
 
+  // ── Right-click menus (lib/context-menu.ts) ─────────────────────────────
+
+  function beadFacts(id: string): BeadFacts | null {
+    const b = store.beads.get(id);
+    if (!b) return null;
+    return {
+      lanes: view.lanes.map((lv) => lv.lane.name),
+      lane: laneIndexFor(b.status, config.board.lanes),
+      priority: b.priority,
+      hasLink: linkFor(b, config.links) !== null,
+    };
+  }
+
+  /** Focus a card or header for its menu, so r and the card commands act on it rather than the hovered one. */
+  function focusForMenu(id: string): boolean {
+    if (!findStop(view, id)) return false;
+    focusCard(id);
+    focusAt = performance.now();
+    return true;
+  }
+
+  $effect(() => {
+    const offCard = registerContextTarget("card", (el) => {
+      const id = el.dataset["id"];
+      const at = id === undefined ? null : findStop(view, id);
+      if (id === undefined || !at || !boardEl?.contains(el)) return null;
+      const beadId = headerParent(id) ?? id;
+      const focus = () => focusForMenu(id) && store.beads.has(beadId);
+      // A group's head (its parent card, or a header standing in for it) offers the group's folds too.
+      const lv = view.lanes[at[0]];
+      const group = groupAt(view, id)?.group;
+      const info = group === undefined ? undefined : lv?.groups.get(group);
+      if (lv && group !== undefined && info && headStop(lv, group) === id)
+        return { id: beadId, focus, target: { kind: "header", folded: info.folded, bead: beadFacts(beadId) } };
+      const bead = beadFacts(id);
+      return bead ? { id, focus, target: { kind: "card", bead } } : null;
+    });
+    const offLane = registerContextTarget("lane", (el) => {
+      const li = view.lanes.findIndex((lv) => lv.lane.key === el.dataset["lane"]);
+      const lv = view.lanes[li];
+      if (!lv) return null;
+      const hasGroups = lv.groups.size > 0;
+      const focus = () => {
+        // z R and z M act on the focused lane.
+        if (hasGroups && findStop(view, ui.focusId)?.[0] !== li) focusCard(lv.stops[0] ?? null);
+        return true;
+      };
+      return { focus, target: { kind: "lane", hasGroups, filtering } };
+    });
+    const offBoard = registerContextTarget("board", () => ({
+      focus: () => true,
+      target: { kind: "board", filtering },
+    }));
+    return () => {
+      offCard();
+      offLane();
+      offBoard();
+    };
+  });
+
   // ── Lane decorations ─────────────────────────────────────────────────────
 
   function emptyText(li: number): { title: string; text: string; quiet?: boolean } | null {
@@ -595,7 +659,7 @@
 </script>
 
 <FilterBar {matches} {total} {facets} />
-<main class="board" bind:this={boardEl} style:--lane-count={view.lanes.length}>
+<main class="board" data-ctx="board" bind:this={boardEl} style:--lane-count={view.lanes.length}>
   <div class="lanes">
     {#each view.lanes as lv, li (lv.lane.key)}
       <Lane

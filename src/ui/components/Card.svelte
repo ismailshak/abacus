@@ -72,6 +72,7 @@
   class:is-sub={sub}
   data-id={ghost ? undefined : bead.id}
   data-flip={ghost ? undefined : bead.id}
+  data-ctx={ghost ? undefined : "card"}
   data-p={bead.priority}
   role="button"
   tabindex={ghost ? -1 : tabindex}

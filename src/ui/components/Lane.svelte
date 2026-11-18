@@ -42,6 +42,7 @@
   class="lane"
   class:is-drop-target={over}
   data-lane={lv.lane.key}
+  data-ctx="lane"
   style:--lane-color="var(--lane-{lv.lane.key}, var(--text-subtle))"
   aria-label={lv.lane.name}
 >

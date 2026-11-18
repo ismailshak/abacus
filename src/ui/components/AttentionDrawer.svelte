@@ -12,7 +12,10 @@
   import { attentionColumns, waitingKey } from "../lib/attention.ts";
   import { firstFocus, moveAcross, moveInColumn, refocus, type DrawerFocus } from "../lib/attention-nav.ts";
   import { getApp } from "../lib/context.ts";
-  import { registerCommands } from "../lib/keyboard.ts";
+  import { linkToCopy } from "../lib/bead-commands.ts";
+  import { registerContextTarget } from "../lib/context-menu.ts";
+  import { copyWithToast, pageBase } from "../lib/copy.ts";
+  import { currentScope, registerCommands } from "../lib/keyboard.ts";
   import { graphHook } from "../lib/open-graph.ts";
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import { ui } from "../lib/ui.svelte.ts";
@@ -165,6 +168,50 @@
         if (!focus) return false;
         graphHook.aroundBead(beadOf(focus));
       },
+    }),
+  );
+
+  // y y and y x copy the focused row's bead, as on the board; only while keys go to the drawer, so the
+  // board's and the bead modal's copies keep theirs.
+  $effect(() =>
+    registerCommands(
+      {
+        "card.copyId": () => {
+          const b = focus ? store.beads.get(beadOf(focus)) : undefined;
+          if (!b) return false;
+          void copyWithToast(b.id, b.id);
+        },
+        "card.copyLink": () => {
+          const b = focus ? store.beads.get(beadOf(focus)) : undefined;
+          if (!b) return false;
+          void copyWithToast(linkToCopy(b, config.links, pageBase()).url, `link to ${b.id}`);
+        },
+      },
+      { when: () => currentScope() === "attention" },
+    ),
+  );
+
+  // Right-click on a row (lib/context-menu.ts): focus it like a click would, without opening it.
+  $effect(() =>
+    registerContextTarget("attention", (el) => {
+      const f = focusOf(el);
+      if (!f || !open) return null;
+      const at = (): DrawerFocus | null => {
+        const row = cols[f.col]?.indexOf(f.id) ?? -1;
+        return row >= 0 ? { col: f.col, row, id: f.id } : null;
+      };
+      return {
+        id: beadOf(f),
+        target: { kind: "attention" },
+        focus: () => {
+          const cur = at();
+          if (!cur || !bigPicture.drawerOpen || !store.beads.has(beadOf(cur))) return false;
+          focus = cur;
+          bigPicture.pane = "drawer";
+          void tick().then(() => syncDomFocus(true));
+          return true;
+        },
+      };
     }),
   );
 

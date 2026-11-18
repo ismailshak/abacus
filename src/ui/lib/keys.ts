@@ -21,8 +21,18 @@ export interface Binding {
   scopes: readonly KeyScope[];
 }
 
-/** Help-dialog section and description per command, in display order. */
-export const COMMAND_HELP: readonly { command: string; group: string; label: string }[] = [
+export interface CommandHelp {
+  command: string;
+  /** Help-dialog section. */
+  group: string;
+  /** Help-dialog description. */
+  label: string;
+  /** The label in a context menu or the menu bar, where the help label reads badly. Defaults to `label`. */
+  menuLabel?: string;
+}
+
+/** Help-dialog section and description per command, in display order. Menus take their labels from here too. */
+export const COMMAND_HELP: readonly CommandHelp[] = [
   { command: "focus.down", group: "Move focus", label: "Next card or group in lane" },
   { command: "focus.up", group: "Move focus", label: "Previous card or group in lane" },
   { command: "focus.left", group: "Move focus", label: "Lane to the left" },
@@ -31,21 +41,31 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "focus.last", group: "Move focus", label: "Last card in lane" },
   { command: "card.open", group: "Card", label: "Open bead" },
   { command: "card.link", group: "Card", label: "Open external link" },
-  { command: "card.copyId", group: "Card", label: "Copy the bead's ID" },
-  { command: "card.copyLink", group: "Card", label: "Copy a link to the bead" },
-  { command: "card.graph", group: "Card", label: "Show the dependency graph around the bead" },
+  { command: "card.copyId", group: "Card", label: "Copy the bead's ID", menuLabel: "Copy ID" },
+  { command: "card.copyLink", group: "Card", label: "Copy a link to the bead", menuLabel: "Copy link" },
+  {
+    command: "card.graph",
+    group: "Card",
+    label: "Show the dependency graph around the bead",
+    menuLabel: "Show dependency graph",
+  },
   { command: "card.edit", group: "Card", label: "Edit description" },
-  { command: "card.delete", group: "Card", label: "Delete bead (asks first)" },
+  { command: "card.delete", group: "Card", label: "Delete bead (asks first)", menuLabel: "Delete…" },
   { command: "card.undo", group: "Card", label: "Undo a delete" },
-  { command: "fold.toggle", group: "Subtasks", label: "Fold or unfold the group" },
-  { command: "fold.open", group: "Subtasks", label: "Unfold the group" },
-  { command: "fold.close", group: "Subtasks", label: "Fold the group" },
-  { command: "fold.openAll", group: "Subtasks", label: "Unfold every group in the lane" },
-  { command: "fold.closeAll", group: "Subtasks", label: "Fold every group in the lane" },
+  { command: "fold.toggle", group: "Subtasks", label: "Fold or unfold the group", menuLabel: "Fold or unfold" },
+  { command: "fold.open", group: "Subtasks", label: "Unfold the group", menuLabel: "Unfold" },
+  { command: "fold.close", group: "Subtasks", label: "Fold the group", menuLabel: "Fold" },
+  {
+    command: "fold.openAll",
+    group: "Subtasks",
+    label: "Unfold every group in the lane",
+    menuLabel: "Unfold all in lane",
+  },
+  { command: "fold.closeAll", group: "Subtasks", label: "Fold every group in the lane", menuLabel: "Fold all in lane" },
   { command: "card.moveLeft", group: "Card", label: "Move to previous lane" },
   { command: "card.moveRight", group: "Card", label: "Move to next lane" },
-  { command: "card.moveTo", group: "Card", label: "Move to lane 1 to 9" },
-  { command: "card.priority", group: "Card", label: "Set priority P0 to P4" },
+  { command: "card.moveTo", group: "Card", label: "Move to lane 1 to 9", menuLabel: "Move to lane" },
+  { command: "card.priority", group: "Card", label: "Set priority P0 to P4", menuLabel: "Priority" },
   { command: "modal.scrollDown", group: "Bead modal", label: "Scroll down" },
   { command: "modal.scrollUp", group: "Bead modal", label: "Scroll up" },
   { command: "modal.halfDown", group: "Bead modal", label: "Scroll down half a page" },
@@ -61,7 +81,12 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "filter.labels", group: "Search and filter", label: "Filter by label" },
   { command: "filter.priority", group: "Search and filter", label: "Filter by priority" },
   { command: "filter.assignee", group: "Search and filter", label: "Filter by assignee" },
-  { command: "filter.thisEpic", group: "Search and filter", label: "Filter to this bead's epic" },
+  {
+    command: "filter.thisEpic",
+    group: "Search and filter",
+    label: "Filter to this bead's epic",
+    menuLabel: "Filter board to this epic",
+  },
   { command: "filter.thisBucket", group: "Search and filter", label: "Filter to this bead's bucket" },
   { command: "filter.thisType", group: "Search and filter", label: "Filter to this bead's type" },
   { command: "filter.thisPriority", group: "Search and filter", label: "Filter to this bead's priority" },
@@ -76,21 +101,36 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "tree.last", group: "Epic tree", label: "Last row" },
   { command: "tree.collapse", group: "Epic tree", label: "Fold the row, or go to its parent" },
   { command: "tree.expand", group: "Epic tree", label: "Unfold the row, or go to its first child" },
-  { command: "tree.open", group: "Epic tree", label: "Open the epic (folds a bucket)" },
-  { command: "tree.openNext", group: "Epic tree", label: "Open the row's next ready bead" },
-  { command: "tree.graph", group: "Epic tree", label: "Show the epic's dependency graph" },
-  { command: "tree.foldToggle", group: "Epic tree", label: "Fold or unfold the row" },
-  { command: "tree.foldOpen", group: "Epic tree", label: "Unfold the row" },
-  { command: "tree.foldClose", group: "Epic tree", label: "Fold the row, or the one holding it" },
-  { command: "tree.foldOpenAll", group: "Epic tree", label: "Unfold every row" },
-  { command: "tree.foldCloseAll", group: "Epic tree", label: "Fold every row" },
+  { command: "tree.open", group: "Epic tree", label: "Open the epic (folds a bucket)", menuLabel: "Open epic" },
+  {
+    command: "tree.openNext",
+    group: "Epic tree",
+    label: "Open the row's next ready bead",
+    menuLabel: "Open next ready bead",
+  },
+  {
+    command: "tree.graph",
+    group: "Epic tree",
+    label: "Show the epic's dependency graph",
+    menuLabel: "Show epic's graph",
+  },
+  { command: "tree.foldToggle", group: "Epic tree", label: "Fold or unfold the row", menuLabel: "Fold or unfold" },
+  { command: "tree.foldOpen", group: "Epic tree", label: "Unfold the row", menuLabel: "Unfold" },
+  { command: "tree.foldClose", group: "Epic tree", label: "Fold the row, or the one holding it", menuLabel: "Fold" },
+  { command: "tree.foldOpenAll", group: "Epic tree", label: "Unfold every row", menuLabel: "Unfold all" },
+  { command: "tree.foldCloseAll", group: "Epic tree", label: "Fold every row", menuLabel: "Fold all" },
   { command: "attention.toggle", group: "Needs attention", label: "Go to the needs-attention drawer, or close it" },
   { command: "attention.down", group: "Needs attention", label: "Next row in the column" },
   { command: "attention.up", group: "Needs attention", label: "Previous row in the column" },
   { command: "attention.left", group: "Needs attention", label: "Column to the left" },
   { command: "attention.right", group: "Needs attention", label: "Column to the right" },
   { command: "attention.open", group: "Needs attention", label: "Open bead" },
-  { command: "attention.graph", group: "Needs attention", label: "Show the bead's dependency graph" },
+  {
+    command: "attention.graph",
+    group: "Needs attention",
+    label: "Show the bead's dependency graph",
+    menuLabel: "Show dependency graph",
+  },
   { command: "attention.close", group: "Needs attention", label: "Close the drawer" },
   {
     command: "attention.switch",
@@ -101,17 +141,47 @@ export const COMMAND_HELP: readonly { command: string; group: string; label: str
   { command: "graph.up", group: "Dependency graph", label: "Move to the bead above" },
   { command: "graph.left", group: "Dependency graph", label: "Move to the bead on the left" },
   { command: "graph.right", group: "Dependency graph", label: "Move to the bead on the right" },
-  { command: "graph.open", group: "Dependency graph", label: "Open the focused bead" },
-  { command: "graph.centre", group: "Dependency graph", label: "Centre the graph on the focused bead" },
-  { command: "graph.epic", group: "Dependency graph", label: "Go to the focused bead's epic" },
-  { command: "graph.scopeUp", group: "Dependency graph", label: "Up a scope: the parent's graph" },
-  { command: "graph.hops1", group: "Dependency graph", label: "Around a bead: direct neighbours only" },
-  { command: "graph.hops2", group: "Dependency graph", label: "Around a bead: neighbours of neighbours too" },
-  { command: "graph.toggleClosed", group: "Dependency graph", label: "Show or hide closed beads" },
-  { command: "graph.fit", group: "Dependency graph", label: "Fit the whole graph" },
+  { command: "graph.open", group: "Dependency graph", label: "Open the focused bead", menuLabel: "Open bead" },
+  {
+    command: "graph.centre",
+    group: "Dependency graph",
+    label: "Centre the graph on the focused bead",
+    menuLabel: "Centre on this bead",
+  },
+  {
+    command: "graph.epic",
+    group: "Dependency graph",
+    label: "Go to the focused bead's epic",
+    menuLabel: "Go to its epic",
+  },
+  {
+    command: "graph.scopeUp",
+    group: "Dependency graph",
+    label: "Up a scope: the parent's graph",
+    menuLabel: "Up a scope",
+  },
+  {
+    command: "graph.hops1",
+    group: "Dependency graph",
+    label: "Around a bead: direct neighbours only",
+    menuLabel: "Around a bead: 1 hop",
+  },
+  {
+    command: "graph.hops2",
+    group: "Dependency graph",
+    label: "Around a bead: neighbours of neighbours too",
+    menuLabel: "Around a bead: 2 hops",
+  },
+  {
+    command: "graph.toggleClosed",
+    group: "Dependency graph",
+    label: "Show or hide closed beads",
+    menuLabel: "Show closed beads",
+  },
+  { command: "graph.fit", group: "Dependency graph", label: "Fit the whole graph", menuLabel: "Fit" },
   { command: "graph.zoomIn", group: "Dependency graph", label: "Zoom in" },
   { command: "graph.zoomOut", group: "Dependency graph", label: "Zoom out" },
-  { command: "graph.close", group: "Dependency graph", label: "Close the graph" },
+  { command: "graph.close", group: "Dependency graph", label: "Close the graph", menuLabel: "Close graph" },
   { command: "tooltip.show", group: "Other", label: "Show or hide the tooltip of the hovered or focused element" },
   { command: "theme.menu", group: "Other", label: "Choose theme" },
   { command: "theme.scheme", group: "Other", label: "Cycle light, dark, system" },
@@ -235,6 +305,8 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "Space", command: "attention.open", scopes: ATTENTION },
   { seq: "r", command: "attention.graph", scopes: ATTENTION },
   { seq: "Escape", command: "attention.close", scopes: ATTENTION },
+  { seq: "y y", command: "card.copyId", scopes: ATTENTION },
+  { seq: "y x", command: "card.copyLink", scopes: ATTENTION },
   { seq: "S-Enter", command: "text.save", scopes: EDIT },
   { seq: "M-Enter", command: "text.save", scopes: EDIT },
   { seq: "C-Enter", command: "text.save", scopes: EDIT },
@@ -261,15 +333,17 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "+", command: "graph.zoomIn", scopes: GRAPH },
   { seq: "-", command: "graph.zoomOut", scopes: GRAPH },
   { seq: "Escape", command: "graph.close", scopes: GRAPH },
+  { seq: "y y", command: "card.copyId", scopes: GRAPH },
+  { seq: "y x", command: "card.copyLink", scopes: GRAPH },
   { seq: "K", command: "tooltip.show", scopes: [...VIEWS_MODAL, "graph"] },
   { seq: "t", command: "theme.menu", scopes: VIEWS },
   { seq: "T", command: "theme.scheme", scopes: VIEWS },
   { seq: "?", command: "help.toggle", scopes: ALL },
 ];
 
-/** Every sequence bound to a command, for the help dialog. */
+/** Every sequence bound to a command, for the help dialog, each once (a command can bind the same keys in several scopes). */
 export function sequencesFor(command: string, bindings: readonly Binding[] = BINDINGS): string[] {
-  return bindings.filter((b) => b.command === command).map((b) => b.seq);
+  return [...new Set(bindings.filter((b) => b.command === command).map((b) => b.seq))];
 }
 
 const KEY_NAMES: Record<string, string> = {

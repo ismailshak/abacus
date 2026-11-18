@@ -41,7 +41,10 @@
     type View,
     type WheelIntent,
   } from "../../lib/graph/nav.ts";
-  import { registerCommands } from "../../lib/keyboard.ts";
+  import { linkToCopy } from "../../lib/bead-commands.ts";
+  import { registerContextTarget } from "../../lib/context-menu.ts";
+  import { copyWithToast, pageBase } from "../../lib/copy.ts";
+  import { currentScope, registerCommands } from "../../lib/keyboard.ts";
   import { readPref, writePref } from "../../lib/prefs.ts";
   import { tooltip } from "../../lib/tooltip.svelte.ts";
   import { openBead, ui } from "../../lib/ui.svelte.ts";
@@ -237,6 +240,57 @@
     };
   });
 
+  // y y and y x copy the focused node's bead, as on the board; only while keys go to the graph, so the
+  // bead modal's copies keep theirs when it is open on top.
+  $effect(() =>
+    registerCommands(
+      {
+        "card.copyId": () => {
+          const b = graph.focus === null ? undefined : store.beads.get(graph.focus);
+          if (!b) return false;
+          void copyWithToast(b.id, b.id);
+        },
+        "card.copyLink": () => {
+          const b = graph.focus === null ? undefined : store.beads.get(graph.focus);
+          if (!b) return false;
+          void copyWithToast(linkToCopy(b, config.links, pageBase()).url, `link to ${b.id}`);
+        },
+      },
+      { when: () => currentScope() === "graph" },
+    ),
+  );
+
+  // Right-click menus (lib/context-menu.ts): a node focuses it, as hovering does; the background has the view's commands.
+  $effect(() => {
+    const offNode = registerContextTarget("graph-node", (el) => {
+      const id = el.dataset["id"];
+      if (id === undefined || !model || !layout?.nodes.has(id)) return null;
+      const epic = epicOf(id, store.index);
+      const inEpic = graph.scope?.kind === "epic" && graph.scope.id === epic;
+      return {
+        id,
+        target: { kind: "graph-node", isRoot: id === model.root, hasEpic: epic !== null && !inEpic },
+        focus: () => {
+          if (!layout?.nodes.has(id)) return false;
+          graph.focus = id;
+          return true;
+        },
+      };
+    });
+    const offCanvas = registerContextTarget("graph", () =>
+      graph.scope === null
+        ? null
+        : {
+            target: { kind: "graph", hops, showClosed: graphClosed.shown, canScopeUp: up !== null },
+            focus: () => graph.scope !== null,
+          },
+    );
+    return () => {
+      offNode();
+      offCanvas();
+    };
+  });
+
   // The wheel needs a non-passive listener to stop the page from scrolling. Scrolling
   // (mouse or trackpad) and a pinch zoom at the pointer; a sideways scroll pans (nav.ts wheelIntent).
   $effect(() => {
@@ -281,6 +335,8 @@
       hoverFocus(e);
       return;
     }
+    // The button came up where we never saw it (a Ctrl-click's context menu took the pointer up).
+    if (e.buttons === 0) return endPan(e);
     view = { ...view, x: view.x + e.clientX - last.x, y: view.y + e.clientY - last.y };
     last = { x: e.clientX, y: e.clientY };
   }
@@ -462,6 +518,7 @@
     class="canvas"
     class:is-panning={panning}
     bind:this={canvas}
+    data-ctx="graph"
     bind:clientWidth={vw}
     bind:clientHeight={vh}
     role="presentation"

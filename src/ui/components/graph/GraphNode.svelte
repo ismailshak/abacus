@@ -57,6 +57,7 @@
   class:is-linked={linked !== null}
   style:--link={linked ? `var(--link-${linked})` : undefined}
   data-id={node.id}
+  data-ctx="graph-node"
   tabindex={focused ? 0 : -1}
   style:left="{rect.x}px"
   style:top="{rect.y}px"

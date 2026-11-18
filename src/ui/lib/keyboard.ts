@@ -11,10 +11,15 @@
  * passed over, so two panes can share a command and the active one gets it
  * (the Big Picture's tree and drawer both walk their rows with j/k in the bead
  * modal, routed by bigPicture.pane).
+ *
+ * The context menu (context-menu.ts) runs the same handlers through `runCommand`, with no event and
+ * the sequence the keys would have produced ("d d", "m 3", "2"), so a menu item does exactly what
+ * its key does.
  */
 import { BINDINGS, KeySequencer, normalizeKey, type KeyScope } from "./keys.ts";
 
-export type CommandHandler = (e: KeyboardEvent, seq: string) => boolean | void;
+/** `e` is null when the command comes from a menu rather than a key press. */
+export type CommandHandler = (e: KeyboardEvent | null, seq: string) => boolean | void;
 
 export interface RegisterOptions {
   /** The handlers apply only while this is true; otherwise an earlier registration gets the command. */
@@ -28,6 +33,8 @@ interface Entry {
 
 const handlers = new Map<string, Entry[]>();
 const sequencer = new KeySequencer(BINDINGS);
+/** The scope getter of the installed key handler, so menus can ask which scope is active. */
+let scopeOf: (() => KeyScope) | null = null;
 
 /** Register handlers by command name. Returns a function that removes them. */
 export function registerCommands(map: Record<string, CommandHandler>, opts: RegisterOptions = {}): () => void {
@@ -80,7 +87,32 @@ function isNativeControl(t: EventTarget | null): boolean {
   );
 }
 
+/** The scope keys apply in right now, or null before Shell installs the key handler. */
+export function currentScope(): KeyScope | null {
+  return scopeOf?.() ?? null;
+}
+
+/**
+ * Whether `command` with `seq` would run right now: the sequence is bound to the command in the current
+ * scope (as the sequencer requires) and a handler applies. What a menu checks before offering an item.
+ */
+export function canRun(command: string, seq: string, bindings = BINDINGS): boolean {
+  const scope = currentScope();
+  if (scope === null) return false;
+  return (
+    bindings.some((b) => b.command === command && b.seq === seq && b.scopes.includes(scope)) && !!handlerFor(command)
+  );
+}
+
+/** Run a command as if its keys were pressed. Returns whether a handler ran and acted. */
+export function runCommand(command: string, seq: string): boolean {
+  if (!canRun(command, seq)) return false;
+  sequencer.reset();
+  return handlerFor(command)?.(null, seq) !== false;
+}
+
 export function createKeyHandler(scope: () => KeyScope): (e: KeyboardEvent) => void {
+  scopeOf = scope;
   return (e) => {
     if (e.defaultPrevented || e.isComposing) return;
     if (isTypingTarget(e.target)) {
