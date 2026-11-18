@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "error-window",
+  "description": "The error window's bundled page: just enough to drag the window by its top strip, since it has no title bar.",
+  "windows": ["error"],
+  "permissions": ["core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+}

@@ -4,6 +4,7 @@
   import { boardFocus, filters } from "../lib/filters.svelte.ts";
   import { hintsFor } from "../lib/hints.ts";
   import { registerCommands } from "../lib/keyboard.ts";
+  import { isNative } from "../lib/native.ts";
   import { ui } from "../lib/ui.svelte.ts";
   import { viewScope, type View } from "../lib/view.ts";
   import { bigPicture, route, showView } from "../lib/view.svelte.ts";
@@ -61,7 +62,12 @@
   });
 </script>
 
-<header class="topbar">
+<!-- In the app, the top bar is the title bar: "deep" drags the window from anywhere on it but its controls, and a
+     double-click zooms. -->
+<header class="topbar" data-tauri-drag-region={isNative ? "deep" : undefined}>
+  {#if isNative}
+    <span class="divider lights-divider"></span>
+  {/if}
   <div class="brand">
     <svg viewBox="0 0 20 20" aria-hidden="true">
       <rect x="1.5" y="1.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.2" />
@@ -171,6 +177,23 @@
     background: var(--chrome-bg);
     color: var(--chrome-text);
     border-bottom: 1px solid var(--chrome-border);
+  }
+  /* Room for the traffic lights, which main.rs puts at x 20 and spread to about x 74, then a divider between them
+     and the brand. Both go in full screen, where the traffic lights hide. */
+  :global(html.native:not(.fullscreen)) .topbar {
+    padding-left: 88px;
+  }
+  :global(html.fullscreen) .lights-divider {
+    display: none;
+  }
+  /* Double-clicking the bar to zoom mustn't select its text. The search box keeps normal selection. */
+  :global(html.native) .topbar {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  :global(html.native) .topbar input {
+    -webkit-user-select: text;
+    user-select: text;
   }
   .brand {
     display: flex;

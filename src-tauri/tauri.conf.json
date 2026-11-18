@@ -13,7 +13,7 @@
     "windows": [],
     "security": {
       "csp": null,
-      "capabilities": ["localhost-sidecar"]
+      "capabilities": ["localhost-sidecar", "error-window"]
     }
   },
   "bundle": {

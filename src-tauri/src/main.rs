@@ -35,6 +35,11 @@ const OUTPUT_LINES: usize = 40;
 /// The default theme's `surface`, light and dark, so a resize or a slow first paint shows no white flash.
 const LIGHT_BG: tauri::window::Color = tauri::window::Color(0xF6, 0xF6, 0xF7, 0xFF);
 const DARK_BG: tauri::window::Color = tauri::window::Color(0x0F, 0x0F, 0x12, 0xFF);
+/// Where the board window's traffic lights sit, so they're centred on the 52px top bar and line up with its
+/// 20px left padding. The top bar leaves room for them (TopBar.svelte, `html.native`).
+const TRAFFIC_LIGHTS: tauri::LogicalPosition<f64> = tauri::LogicalPosition { x: 20.0, y: 24.0 };
+/// The last full-screen state sent to the board's page, so a live resize doesn't eval on every frame.
+static FULLSCREEN: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 struct Sidecar {
@@ -88,11 +93,21 @@ fn main() {
         .on_window_event(|window, event| {
             // Closing the board (Cmd+W, the red button) hides it; the server keeps running, and the Dock icon
             // shows it again. Cmd+Q quits.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == MAIN {
+            match event {
+                WindowEvent::CloseRequested { api, .. } if window.label() == MAIN => {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+                // Entering and leaving full screen both end in a resize.
+                WindowEvent::Resized(_) if window.label() == MAIN => {
+                    if let Some(webview) = window.get_webview_window(MAIN) {
+                        let full = webview.is_fullscreen().unwrap_or(false);
+                        if FULLSCREEN.swap(full, Ordering::SeqCst) != full {
+                            send_fullscreen(&webview, full);
+                        }
+                    }
+                }
+                _ => {}
             }
         })
         .build(tauri::generate_context!())
@@ -261,6 +276,7 @@ fn open_window(
     } else {
         (640.0, 420.0, "Abacus: server stopped")
     };
+    let is_main = label == MAIN;
     let mut builder = WebviewWindowBuilder::new(app, label, url)
         .title(title)
         .inner_size(width, height)
@@ -268,12 +284,32 @@ fn open_window(
         .visible(false)
         .background_color(LIGHT_BG)
         .on_page_load(move |window, payload| {
+            if payload.event() != PageLoadEvent::Finished {
+                return;
+            }
+            // Every load, since a reload starts the page without the class.
+            if is_main {
+                let full = window.is_fullscreen().unwrap_or(false);
+                FULLSCREEN.store(full, Ordering::SeqCst);
+                send_fullscreen(&window, full);
+            }
             // Only the first load: a later reload mustn't re-show a window the user has hidden.
-            if payload.event() == PageLoadEvent::Finished && !shown.swap(true, Ordering::SeqCst) {
+            if !shown.swap(true, Ordering::SeqCst) {
                 let _ = window.show();
                 let _ = window.set_focus();
             }
         });
+    // No title bar strip: the page runs to the window's top edge and the traffic lights float over it. The page
+    // drags the window by its own top bar (data-tauri-drag-region).
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true);
+        if is_main {
+            builder = builder.traffic_light_position(TRAFFIC_LIGHTS);
+        }
+    }
     if let Some(script) = init_script {
         builder = builder.initialization_script(script);
     }
@@ -282,6 +318,14 @@ fn open_window(
         let _ = window.set_background_color(Some(DARK_BG));
     }
     Ok(window)
+}
+
+/// Tell the board's page whether the window is in full screen, where the traffic lights hide and the top bar
+/// drops the room it leaves for them. A class on <html>, set from here because the page gets no event for it.
+fn send_fullscreen(window: &WebviewWindow, full: bool) {
+    let _ = window.eval(format!(
+        "document.documentElement.classList.toggle('fullscreen', {full})"
+    ));
 }
 
 /// Replace the board with a window showing why the server stopped. Closing it quits the app.

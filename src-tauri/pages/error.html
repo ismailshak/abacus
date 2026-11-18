@@ -26,7 +26,8 @@
       }
       body {
         margin: 0;
-        padding: 28px 32px;
+        /* No title bar strip: the top padding clears the traffic lights, and .titlebar drags the window. */
+        padding: 44px 32px 28px;
         background: var(--surface);
         color: var(--text);
         font:
@@ -34,6 +35,11 @@
           BlinkMacSystemFont,
           "Helvetica Neue",
           sans-serif;
+      }
+      .titlebar {
+        position: fixed;
+        inset: 0 0 auto;
+        height: 32px;
       }
       h1 {
         margin: 0 0 6px;
@@ -62,6 +68,7 @@
     </style>
   </head>
   <body>
+    <div class="titlebar" data-tauri-drag-region></div>
     <h1>The abacus server stopped</h1>
     <p>Fix the problem below, then quit (Cmd+Q) and reopen Abacus.</p>
     <pre id="detail"></pre>

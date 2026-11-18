@@ -4,5 +4,5 @@
   "description": "The same IPC for the Vite dev server. Enabled only by tauri.dev.conf.json (bun run app:dev).",
   "windows": ["main"],
   "remote": { "urls": ["http://localhost:5173/*"] },
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
 }
