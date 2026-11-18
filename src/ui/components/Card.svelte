@@ -17,6 +17,7 @@
   import { getApp } from "../lib/context.ts";
   import { dueInfo } from "../lib/dates.ts";
   import { epicStyle } from "../lib/epic.svelte.ts";
+  import { openExternal } from "../lib/external.ts";
   import { externalRefMarker } from "../lib/external-ref.ts";
   import { highlight, parseTerms, snippetFor } from "../lib/filter.ts";
   import type { GroupInfo } from "../lib/folds.ts";
@@ -156,7 +157,7 @@
           onpointerdown={(e) => e.stopPropagation()}
           onclick={(e) => {
             e.stopPropagation();
-            window.open(url, "_blank", "noopener");
+            openExternal(url);
           }}>{@render extIcon()}<span class="ext-ref-text">{extRef.label}</span></button
         >
       {:else}
