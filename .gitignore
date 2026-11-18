@@ -1,6 +1,11 @@
 node_modules/
 dist/
 src/server/generated/
+
+# The desktop shell's build output: the compiled sidecar (bun run build:sidecar), Cargo and Tauri's generated files.
+src-tauri/binaries/
+src-tauri/target/
+src-tauri/gen/
 *.log
 .DS_Store
 .env

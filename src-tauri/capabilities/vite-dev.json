@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "vite-dev",
+  "description": "The same IPC for the Vite dev server. Enabled only by tauri.dev.conf.json (bun run app:dev).",
+  "windows": ["main"],
+  "remote": { "urls": ["http://localhost:5173/*"] },
+  "permissions": ["core:default"]
+}

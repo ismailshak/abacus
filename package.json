@@ -8,6 +8,9 @@
   "scripts": {
     "dev": "bun scripts/dev.ts",
     "build": "bun scripts/build.ts",
+    "build:sidecar": "bun scripts/build.ts --sidecar",
+    "app:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
+    "app:build": "tauri build",
     "test": "bun test",
     "lint": "eslint . && eslint-config-prettier src/server/app.ts src/ui/App.svelte && prettier --check .",
     "format": "prettier --write . && eslint --fix .",
@@ -18,6 +21,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@tauri-apps/cli": "2.12.5",
     "@types/bun": "1.4.4",
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",

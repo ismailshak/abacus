@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "localhost-sidecar",
+  "description": "IPC for the main window on the sidecar's origin. Pinned to the exact port, so no other local server the window reaches gets IPC.",
+  "windows": ["main"],
+  "remote": { "urls": ["http://127.0.0.1:47318/*"] },
+  "permissions": ["core:default"]
+}

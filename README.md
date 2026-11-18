@@ -8,15 +8,28 @@ A local kanban UI over the [`bd` (beads)](https://github.com/steveyegge/beads) i
 
 ## Commands
 
-| Command             | What it does                                                                                                                 |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `bun run dev`       | Bun API in watch mode (port 4747) plus the Vite dev server (http://localhost:5173, proxies `/api` and WebSockets to the API) |
-| `bun run build`     | `vite build`, then `bun build --compile` into a single self-contained `dist/abacus`                                          |
-| `bun run test`      | `bun test`                                                                                                                   |
-| `bun run lint`      | ESLint, plus Prettier in check mode                                                                                          |
-| `bun run format`    | Prettier, then `eslint --fix`                                                                                                |
-| `bun run typecheck` | `tsc --noEmit` and `svelte-check`                                                                                            |
-| `bun run check`     | lint, typecheck and tests                                                                                                    |
+| Command                 | What it does                                                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `bun run dev`           | Bun API in watch mode (port 4747) plus the Vite dev server (http://localhost:5173, proxies `/api` and WebSockets to the API) |
+| `bun run build`         | `vite build`, then `bun build --compile` into a single self-contained `dist/abacus`                                          |
+| `bun run test`          | `bun test`                                                                                                                   |
+| `bun run lint`          | ESLint, plus Prettier in check mode                                                                                          |
+| `bun run format`        | Prettier, then `eslint --fix`                                                                                                |
+| `bun run typecheck`     | `tsc --noEmit` and `svelte-check`                                                                                            |
+| `bun run check`         | lint, typecheck and tests                                                                                                    |
+| `bun run build:sidecar` | `bun run build` for the desktop app: compiles `src-tauri/binaries/abacus-server-<target triple>`                             |
+| `bun run app:dev`       | The desktop app in dev: `bun run dev`, then a native window on Vite (5173). Needs Rust (`mise install`)                      |
+| `bun run app:build`     | Builds the sidecar, then `src-tauri/target/release/bundle/macos/Abacus.app`                                                  |
+
+## Desktop app
+
+`src-tauri/` is a Tauri v2 shell (its own Cargo project; mise pins the Rust it needs). It runs the compiled server as a sidecar on the fixed port 47318 with `ABACUS_SIDECAR=1`, waits for the `abacus ready` line, then opens a native window on `http://127.0.0.1:47318`. The window stays hidden until the page has loaded. If the server exits, an error window shows its output (e.g. `port 47318 is already in use`).
+
+- Cmd+W or the close button hides the window; the Dock icon shows it again. Cmd+Q sends the server SIGTERM, waits up to 3s for it to drain, then quits. A second launch focuses the running app. The window's size and position are remembered.
+- The server exits when its stdin closes, so it doesn't outlive a crashed or force-quit app.
+- In `bun run app:dev` there's no sidecar: `tauri.dev.conf.json` drops it and enables the `vite-dev` capability, and the window loads Vite, which proxies to the dev server on 4747.
+- The UI needs no changes yet; the first native feature adds `src/ui/lib/native.ts` as its only Tauri-aware module. The server knows nothing about Tauri. `bun run check` doesn't touch Rust.
+- Capabilities and the app manifest are compiled in. After changing them, delete `src-tauri/gen/` and rebuild.
 
 ## Configuration
 

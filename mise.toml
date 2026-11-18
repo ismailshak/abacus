@@ -1,2 +1,4 @@
 [tools]
 bun = "1.4.4"
+# The desktop shell (src-tauri) needs rust >= 1.85; the global mise rust is older.
+rust = "1.100.0"

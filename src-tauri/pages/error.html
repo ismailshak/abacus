@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- Shown by the desktop shell (src-tauri/src/main.rs) when the abacus server exits. main.rs sets window.__ABACUS_ERROR__ to its message and output. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Abacus</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --surface: #f6f6f7;
+        --raised: #ffffff;
+        --text: #17171b;
+        --muted: #55555f;
+        --border: #d9d9de;
+        --danger: #ce2c31;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --surface: #0f0f12;
+          --raised: #1c1c21;
+          --text: #eeeef0;
+          --muted: #a8a8b2;
+          --border: #25252b;
+          --danger: #ff6369;
+        }
+      }
+      body {
+        margin: 0;
+        padding: 28px 32px;
+        background: var(--surface);
+        color: var(--text);
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Helvetica Neue",
+          sans-serif;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 17px;
+        color: var(--danger);
+      }
+      p {
+        margin: 0 0 16px;
+        color: var(--muted);
+      }
+      pre {
+        margin: 0;
+        padding: 12px 14px;
+        max-height: 60vh;
+        overflow: auto;
+        background: var(--raised);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font:
+          12px/1.5 ui-monospace,
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+        user-select: text;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>The abacus server stopped</h1>
+    <p>Fix the problem below, then quit (Cmd+Q) and reopen Abacus.</p>
+    <pre id="detail"></pre>
+    <script>
+      document.getElementById("detail").textContent = window.__ABACUS_ERROR__ ?? "No details.";
+    </script>
+  </body>
+</html>

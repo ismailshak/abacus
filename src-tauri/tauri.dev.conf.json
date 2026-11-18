@@ -1,0 +1,5 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": { "externalBin": [] },
+  "app": { "security": { "capabilities": ["localhost-sidecar", "vite-dev"] } }
+}
