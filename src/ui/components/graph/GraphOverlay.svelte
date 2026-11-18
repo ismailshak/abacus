@@ -43,6 +43,7 @@
   } from "../../lib/graph/nav.ts";
   import { linkToCopy } from "../../lib/bead-commands.ts";
   import { registerContextTarget } from "../../lib/context-menu.ts";
+  import { isNative } from "../../lib/native.ts";
   import { copyWithToast, pageBase } from "../../lib/copy.ts";
   import { currentScope, registerCommands } from "../../lib/keyboard.ts";
   import { readPref, writePref } from "../../lib/prefs.ts";
@@ -411,7 +412,9 @@
 </script>
 
 <div class="overlay" role="dialog" aria-modal="true" aria-label="Dependency graph{root ? `: ${root.title}` : ''}">
-  <header class="bar">
+  <!-- In the app the bar sits where the title bar would, like the top bar: it drags the window and leaves room for the
+       traffic lights. -->
+  <header class="bar" data-tauri-drag-region={isNative ? "deep" : undefined}>
     <div class="where">
       {#if root}
         <TypeIcon type={root.issue_type} />
@@ -658,6 +661,14 @@
     background: var(--chrome-bg);
     color: var(--chrome-text);
     border-bottom: 1px solid var(--chrome-border);
+  }
+  /* Room for the traffic lights, as in TopBar.svelte; they hide in full screen. */
+  :global(html.native:not(.fullscreen)) .bar {
+    padding-left: 88px;
+  }
+  :global(html.native) .bar {
+    -webkit-user-select: none;
+    user-select: none;
   }
   .where {
     flex: 1;
