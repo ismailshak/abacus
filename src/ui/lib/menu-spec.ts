@@ -4,7 +4,7 @@
  * (`menuLabel ?? label`) and keys from BINDINGS, so a menu item names the keys that do the same thing,
  * and choosing it runs the same command with the same sequence (keyboard.ts runCommand).
  *
- * `commandItem` and `tidy` are general: the macOS menu bar can build its menus from them too.
+ * The macOS menu bar's own items come from here too (`menuBar`), shown by menu-bar.ts.
  */
 import { BINDINGS, COMMAND_HELP, keyCaps, type Binding, type KeyScope } from "./keys.ts";
 
@@ -51,8 +51,8 @@ export interface BeadFacts {
 
 /** What was right-clicked, with what its menu needs to know. */
 export type MenuTarget =
-  /** A card on the board. */
-  | { kind: "card"; bead: BeadFacts }
+  /** A card on the board. `inGroup`: it is a subtask in a group, so its menu can fold the group away. */
+  | { kind: "card"; bead: BeadFacts; inGroup?: boolean }
   /** A subtask group's header on the board; `bead` is its parent's, or null when the parent is unknown. */
   | { kind: "header"; folded: boolean; bead: BeadFacts | null }
   /** A lane's empty space. */
@@ -151,7 +151,7 @@ export function tidy(items: readonly (MenuEntry | null)[]): MenuEntry[] {
 const MOVE_KEYS = 9;
 const PRIORITIES = [0, 1, 2, 3, 4];
 
-function cardItems(bead: BeadFacts, ctx: MenuContext): (MenuEntry | null)[] {
+function cardItems(bead: BeadFacts, ctx: MenuContext, inGroup = false): (MenuEntry | null)[] {
   const s: KeyScope = "board";
   return [
     commandItem("card.open", s, ctx),
@@ -174,6 +174,9 @@ function cardItems(bead: BeadFacts, ctx: MenuContext): (MenuEntry | null)[] {
       ),
     ),
     SEPARATOR,
+    // z c on a subtask folds the group it is in, as it does on the group's head.
+    inGroup ? commandItem("fold.close", s, ctx, { label: "Fold group" }) : null,
+    SEPARATOR,
     commandItem("card.copyId", s, ctx),
     commandItem("card.copyLink", s, ctx),
     SEPARATOR,
@@ -188,7 +191,7 @@ export function menuFor(target: MenuTarget, ctx: MenuContext): MenuSpec {
     commandItem(command, s, ctx, opts);
   switch (target.kind) {
     case "card":
-      return tidy(cardItems(target.bead, ctx));
+      return tidy(cardItems(target.bead, ctx, target.inGroup));
     case "header":
       return tidy([
         item(target.folded ? "fold.open" : "fold.close"),
@@ -251,4 +254,61 @@ export function menuFor(target: MenuTarget, ctx: MenuContext): MenuSpec {
         item("graph.close"),
       ]);
   }
+}
+
+/** A standard macOS menu (Tauri's default menu bar, by title) that the app's own menu bar items join. */
+export type BarMenu = "Edit" | "View" | "Help";
+
+export interface BarSection {
+  menu: BarMenu;
+  /** Before the menu's own items, or after them. */
+  at: "start" | "end";
+  items: MenuSpec;
+}
+
+/**
+ * The scope menu bar items take their keys from. Each item is bound here; `barEnabled` says whether its
+ * keys would work in the scope of the moment.
+ */
+const BAR_SCOPE: KeyScope = "board";
+
+/**
+ * The menu bar's own items: commands that need no target, so they make sense with nothing right-clicked.
+ * Every item is listed whatever the scope; the menu bar greys out the ones whose keys would not run now
+ * (`barEnabled`). Their keys are bare, vim-style sequences, so they show in the label (`menuText`), not as
+ * Cmd shortcuts.
+ */
+export function menuBar(bindings: readonly Binding[] = BINDINGS): BarSection[] {
+  const ctx: MenuContext = { can: () => true, bindings };
+  const item = (command: string) => commandItem(command, BAR_SCOPE, ctx);
+  return [
+    { menu: "Edit", at: "end", items: tidy([item("card.undo")]) },
+    {
+      menu: "View",
+      at: "start",
+      items: tidy([
+        item("view.board"),
+        item("view.bigPicture"),
+        SEPARATOR,
+        item("search.focus"),
+        item("filter.clear"),
+        SEPARATOR,
+        item("theme.menu"),
+        item("theme.scheme"),
+      ]),
+    },
+    { menu: "Help", at: "start", items: tidy([item("help.toggle")]) },
+  ];
+}
+
+/** Whether a menu bar item's keys work in `scope`. Null (keys not set up yet) enables nothing. */
+export function barEnabled(
+  entry: CommandEntry,
+  scope: KeyScope | null,
+  bindings: readonly Binding[] = BINDINGS,
+): boolean {
+  return (
+    scope !== null &&
+    bindings.some((b) => b.command === entry.command && b.seq === entry.seq && b.scopes.includes(scope))
+  );
 }

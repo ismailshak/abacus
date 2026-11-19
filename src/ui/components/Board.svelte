@@ -639,7 +639,8 @@
       if (lv && group !== undefined && info && headStop(lv, group) === id)
         return { id: beadId, focus, target: { kind: "header", folded: info.folded, bead: beadFacts(beadId) } };
       const bead = beadFacts(id);
-      return bead ? { id, focus, target: { kind: "card", bead } } : null;
+      // Anything else in a group is a subtask under it.
+      return bead ? { id, focus, target: { kind: "card", bead, inGroup: group !== undefined } } : null;
     });
     const offLane = registerContextTarget("lane", (el) => {
       const li = view.lanes.findIndex((lv) => lv.lane.key === el.dataset["lane"]);

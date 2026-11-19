@@ -14,6 +14,7 @@
   import { bigPicture, readView, route, showView } from "../lib/view.svelte.ts";
   import BeadModal from "./BeadModal.svelte";
   import DockBadge from "./DockBadge.svelte";
+  import MenuBar from "./MenuBar.svelte";
   import BigPicture from "./BigPicture.svelte";
   import Board from "./Board.svelte";
   import GraphOverlay from "./graph/GraphOverlay.svelte";
@@ -103,7 +104,7 @@
 <LinkMenu />
 <PopupMenu />
 <Tooltip />
-{#if isNative}<DockBadge />{/if}
+{#if isNative}<DockBadge /><MenuBar />{/if}
 
 <style>
   .app {

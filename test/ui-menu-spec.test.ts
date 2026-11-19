@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { BINDINGS } from "../src/ui/lib/keys.ts";
 import {
+  barEnabled,
   commandItem,
+  menuBar,
   menuFor,
   menuLabel,
   menuText,
@@ -243,5 +245,55 @@ describe("menus by target", () => {
       for (const c of commands(menuFor(t, all)))
         expect(BINDINGS.some((b) => b.command === c.command && b.seq === c.seq && b.scopes.includes(scope))).toBe(true);
     }
+  });
+});
+
+describe("a subtask card", () => {
+  test("folds the group it is in, between the move items and the copy items", () => {
+    const spec = lines(menuFor({ kind: "card", bead, inGroup: true }, all));
+    const at = spec.indexOf("Fold group|z c");
+    expect(at).toBeGreaterThan(0);
+    expect(spec.slice(at - 1, at + 3)).toEqual(["-", "Fold group|z c", "-", "Copy ID|y y"]);
+  });
+
+  test("a card outside a group has no fold item", () => {
+    const spec = menuFor({ kind: "card", bead, inGroup: false }, all);
+    expect(commands(spec).map((c) => c.command)).not.toContain("fold.close");
+  });
+});
+
+describe("the menu bar", () => {
+  const bar = menuBar();
+  const section = (menu: string) => lines(bar.find((s) => s.menu === menu)?.items ?? []);
+
+  test("adds the commands that need no target to the standard menus", () => {
+    expect(bar.map((s) => `${s.menu} ${s.at}`)).toEqual(["Edit end", "View start", "Help start"]);
+    expect(section("Edit")).toEqual(["Undo delete|u"]);
+    expect(section("View")).toEqual([
+      "Board|g b",
+      "Big Picture|g p",
+      "-",
+      "Search beads|/",
+      "Clear search and filters|f c",
+      "-",
+      "Choose theme…|t",
+      "Cycle light, dark, system|T",
+    ]);
+    expect(section("Help")).toEqual(["Keyboard shortcuts|?"]);
+  });
+
+  test("lists every item whatever the scope, and shows its keys in the label", () => {
+    const help = commands(bar.flatMap((s) => s.items)).find((c) => c.command === "help.toggle");
+    expect(help && menuText(help)).toBe("Keyboard shortcuts  (?)");
+  });
+
+  test("an item is enabled where its keys work", () => {
+    const item = (command: string) => commands(bar.flatMap((s) => s.items)).find((c) => c.command === command)!;
+    expect(barEnabled(item("view.board"), "tree")).toBe(true);
+    expect(barEnabled(item("view.board"), "modal")).toBe(false);
+    expect(barEnabled(item("search.focus"), "tree")).toBe(false);
+    expect(barEnabled(item("card.undo"), "modal")).toBe(true);
+    expect(barEnabled(item("help.toggle"), "graph")).toBe(true);
+    expect(barEnabled(item("help.toggle"), null)).toBe(false);
   });
 });

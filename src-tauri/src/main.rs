@@ -28,6 +28,8 @@ use tauri_plugin_window_state::StateFlags;
 /// browser build's 4747.
 const PORT: u16 = 47318;
 const MAIN: &str = "main";
+/// The Settings… menu item. src/ui/lib/menu-bar.ts rebuilds the menu bar with the same id, label and
+/// accelerator, and relies on on_menu_event below to open it.
 const SETTINGS: &str = "settings";
 const ERROR: &str = "error";
 const READY_PREFIX: &str = "abacus ready ";
@@ -73,7 +75,8 @@ fn main() {
         )
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
-        // The standard macOS menus. The Edit menu is what makes Cmd+C/V/X/A work in text inputs.
+        // The standard macOS menus. The Edit menu is what makes Cmd+C/V/X/A work in text inputs. Once the
+        // board's page loads, src/ui/lib/menu-bar.ts replaces this with the same menus plus the app's own items.
         .menu(build_menu)
         .on_menu_event(|app, event| {
             if event.id() == SETTINGS {
