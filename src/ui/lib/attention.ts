@@ -133,6 +133,14 @@ export const selectDueSoon: AttentionSelector = (input) =>
       }),
     );
 
+/**
+ * Whether anything is overdue or due soon: entering the Big Picture opens the drawer only then. Waiting on
+ * and Stale don't count.
+ */
+export function anythingDue(input: AttentionInput): boolean {
+  return selectOverdue(input).length > 0 || selectDueSoon(input).length > 0;
+}
+
 /** Statuses that count as moving: they go stale on the shorter threshold. */
 const ACTIVE_STATUSES: ReadonlySet<string> = new Set(["in_progress", "review"]);
 

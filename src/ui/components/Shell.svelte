@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Config } from "../../shared/types.ts";
+  import { anythingDue } from "../lib/attention.ts";
   import { beadFromSearch, withoutBeadParam } from "../lib/bead-commands.ts";
   import { setApp } from "../lib/context.ts";
   import { readUrl, writeUrl } from "../lib/filters.svelte.ts";
@@ -11,7 +12,7 @@
   import { openBead, ui } from "../lib/ui.svelte.ts";
   import { isNative } from "../lib/native.ts";
   import { keyScope } from "../lib/view.ts";
-  import { bigPicture, readView, route, showView } from "../lib/view.svelte.ts";
+  import { attentionDue, beadsLoaded, bigPicture, readView, route, showView } from "../lib/view.svelte.ts";
   import BeadModal from "./BeadModal.svelte";
   import DockBadge from "./DockBadge.svelte";
   import MenuBar from "./MenuBar.svelte";
@@ -35,6 +36,21 @@
   const urlCtx = { me: config.me, buckets: config.buckets };
   readUrl(urlCtx);
   $effect(() => writeUrl(urlCtx));
+  // Entering the Big Picture opens the drawer only when something is overdue or due soon; before the
+  // beads load that can't be told, so the decision waits for them (lib/view.svelte.ts).
+  attentionDue.check = () =>
+    store.loaded
+      ? anythingDue({
+          beads: [...store.beads.values()],
+          byId: store.index.byId,
+          now: Date.now(),
+          me: config.me,
+          settings: config.attention,
+        })
+      : null;
+  $effect(() => {
+    if (store.loaded) untrack(beadsLoaded);
+  });
   // The view lives in the URL hash (lib/view.ts).
   readView();
   // Start the graph's layout worker while the app is idle, so the first graph opens without the wait.

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   ATTENTION_COLUMNS,
+  anythingDue,
   attentionColumns,
   attentionRow,
   attentionTooltip,
@@ -207,6 +208,28 @@ describe("selectDueSoon", () => {
 
   test("epics with due dates count", () => {
     expect(ids(selectDueSoon(input([bead("w-e", { issue_type: "epic", due_at: nov(19) })])))).toEqual(["w-e"]);
+  });
+});
+
+describe("anythingDue (whether entering the Big Picture opens the drawer)", () => {
+  test("true with an overdue bead or one due within the window", () => {
+    expect(anythingDue(input([bead("w-late", { due_at: nov(10) })]))).toBe(true);
+    expect(anythingDue(input([bead("w-soon", { due_at: nov(20) })]))).toBe(true);
+    expect(anythingDue(input([bead("w-today", { due_at: nov(17) })]))).toBe(true);
+  });
+
+  test("false when only Waiting on and Stale have beads, or nothing does", () => {
+    const beads = [
+      bead("w-wait", { labels: ["waiting:george"], updated_at: nov(17, 9) }),
+      bead("w-stale", { status: "in_progress", updated_at: nov(1) }),
+      bead("w-far", { due_at: nov(30) }),
+      bead("w-done", { due_at: nov(10), status: "closed" }),
+    ];
+    const cols = attentionColumns(input(beads));
+    expect(cols.find((c) => c.kind === "waiting")?.rows.length).toBeGreaterThan(0);
+    expect(cols.find((c) => c.kind === "stale")?.rows.length).toBeGreaterThan(0);
+    expect(anythingDue(input(beads))).toBe(false);
+    expect(anythingDue(input([]))).toBe(false);
   });
 });
 

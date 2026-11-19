@@ -19,7 +19,7 @@
   import { graphHook } from "../lib/open-graph.ts";
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import { ui } from "../lib/ui.svelte.ts";
-  import { bigPicture, treeFocus } from "../lib/view.svelte.ts";
+  import { bigPicture, drawerFocus, treeFocus } from "../lib/view.svelte.ts";
   import AttentionRow from "./AttentionRow.svelte";
 
   const { store, config } = getApp();
@@ -141,8 +141,16 @@
   }
 
   onMount(() => {
-    // Entering the view starts in the drawer (view.svelte.ts sets the pane).
+    // Entering the view with something overdue or due soon starts in the drawer (view.svelte.ts sets the pane).
     if (active) enterDrawer();
+  });
+
+  // A decision made after mount (the beads loaded after a cold load to #big-picture) opens the drawer through this.
+  $effect(() => {
+    drawerFocus.to = enterDrawer;
+    return () => {
+      drawerFocus.to = () => {};
+    };
   });
 
   $effect(() =>

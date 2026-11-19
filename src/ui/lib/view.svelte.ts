@@ -10,19 +10,53 @@ import { hashForView, viewFromHash, type BigPicturePane, type View } from "./vie
 export const route = $state<{ view: View }>({ view: "board" });
 
 export const bigPicture = $state<{
-  /** The needs-attention drawer is open (it opens each time the view is entered). */
+  /** The needs-attention drawer is open (on entering the view, only if something is overdue or due soon). */
   drawerOpen: boolean;
   /** Where keys act: the epic tree or the drawer. See viewScope in view.ts. */
   pane: BigPicturePane;
-}>({ drawerOpen: true, pane: "drawer" });
+}>({ drawerOpen: false, pane: "tree" });
+
+/**
+ * Set by the shell: whether anything is overdue or due soon (anythingDue in attention.ts), or null while
+ * the beads haven't loaded. A plain object, not reactive.
+ */
+export const attentionDue: { check: () => boolean | null } = { check: () => null };
+
+/**
+ * Set by the drawer while it is mounted: open it, make it the active pane and focus it. Used when the
+ * entry decision comes after the drawer mounted (a cold load straight to #big-picture). A plain object,
+ * not reactive.
+ */
+export const drawerFocus: { to: () => void } = { to: () => {} };
+
+/** The view was entered before the beads loaded, so the drawer decision waits for them. */
+let undecided = false;
+
+/**
+ * Entering the Big Picture opens the drawer, focused, only when something is overdue or due soon;
+ * otherwise it starts closed with the tree active. Decided on entry only: the drawer doesn't open or close
+ * itself later as beads change.
+ */
+function decideDrawer(): void {
+  const due = attentionDue.check();
+  undecided = due === null;
+  bigPicture.drawerOpen = due === true;
+  bigPicture.pane = due === true ? "drawer" : "tree";
+}
 
 function enter(view: View): void {
   if (route.view === view) return;
   route.view = view;
-  if (view === "big-picture") {
-    bigPicture.drawerOpen = true;
-    bigPicture.pane = "drawer";
-  }
+  if (view === "big-picture") decideDrawer();
+}
+
+/** The beads have loaded: make the drawer decision an entry before then put off. */
+export function beadsLoaded(): void {
+  if (!undecided) return;
+  undecided = false;
+  if (route.view !== "big-picture") return;
+  decideDrawer();
+  if (bigPicture.drawerOpen) drawerFocus.to();
 }
 
 /** Follow the URL hash: at start and on popstate. */
