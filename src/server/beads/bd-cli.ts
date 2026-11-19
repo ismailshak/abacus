@@ -4,7 +4,7 @@
  * Every bd call is an argument array (never a shell string) through Runtime.spawn.
  */
 import { deleteIds } from "../../shared/mutations.ts";
-import { isBucketLabel } from "../../shared/graph.ts";
+import { isBucketLabel, openBlockers } from "../../shared/graph.ts";
 import type { Bead, BeadComment, Config, LabelAdd, Mutation, StatusDef, TextField } from "../../shared/types.ts";
 import type { Runtime, SpawnResult } from "../runtime.ts";
 import { BackendError, type BeadsBackend, type WriteResult } from "./backend.ts";
@@ -47,7 +47,7 @@ const undoable = (id: string, flags: string[], undoFlags: string[]): BdCommand =
   undo: ["update", id, ...undoFlags, "--json"],
 });
 
-/** How a move into in_progress treats the assignee (config `me` and `allowOthersBeadStatusChanges`). */
+/** How status moves treat someone else's bead (config `me` and `allowOthersBeadStatusChanges`). */
 export interface ClaimOptions {
   me: string;
   allowOthersBeadStatusChanges: boolean;
@@ -60,14 +60,30 @@ const NATIVE_CLAIMS: ClaimOptions = { me: "", allowOthersBeadStatusChanges: fals
  * (or assigned to the caller), so a claim from any other status first sets
  * the status to open, and a forced claim first clears the assignee. With
  * `allowOthersBeadStatusChanges`, an unforced move of a bead assigned to anyone but
- * `me` is a plain status update that keeps their assignee. Every step before
+ * `me` keeps their assignee: into in_progress it is a plain status update, and
+ * into closed it is a forced close (bd close refuses their bead otherwise).
+ * Moves to other statuses never check the assignee. Every step before
  * the last carries an undo, so a refused claim leaves the bead as it was.
  */
-function planStatus(m: Extract<Mutation, { op: "status" }>, bead: Bead | undefined, claims: ClaimOptions): BdCommand[] {
+function planStatus(
+  m: Extract<Mutation, { op: "status" }>,
+  bead: Bead | undefined,
+  view: ReadonlyMap<string, Bead>,
+  claims: ClaimOptions,
+): BdCommand[] {
   const from = bead?.status ?? "open";
+  const othersBead = claims.allowOthersBeadStatusChanges && !m.force && !!bead?.assignee && bead.assignee !== claims.me;
   if (m.status === "closed") {
     if (from === "closed") return [];
-    const flags = [...(m.reason ? [`--reason=${m.reason}`] : []), ...(m.force ? ["--force"] : [])];
+    let force = m.force === true;
+    if (othersBead && bead) {
+      // bd close refuses someone else's bead unless forced, and --force would also skip its open blocker and
+      // children checks. With open ones, a plain status update keeps those checks and refuses with bd's reason.
+      const openChild = [...view.values()].some((b) => b.parent === bead.id && b.status !== "closed");
+      if (openChild || openBlockers(bead, view).length > 0) return [update(m.id, "--status=closed")];
+      force = true;
+    }
+    const flags = [...(m.reason ? [`--reason=${m.reason}`] : []), ...(force ? ["--force"] : [])];
     return [{ args: ["close", m.id, ...flags, "--json"], output: "issues" }];
   }
   const steps: BdCommand[] = [];
@@ -87,7 +103,7 @@ function planStatus(m: Extract<Mutation, { op: "status" }>, bead: Bead | undefin
   }
   // Already in progress: nothing to do unless taking it over.
   if (status === "in_progress" && !m.force) return steps;
-  if (claims.allowOthersBeadStatusChanges && !m.force && bead?.assignee && bead.assignee !== claims.me) {
+  if (othersBead) {
     steps.push(update(m.id, "--status=in_progress"));
     return steps;
   }
@@ -113,7 +129,7 @@ export function planCommands(
   const bead = view.get(m.id);
   switch (m.op) {
     case "status":
-      return planStatus(m, bead, claims);
+      return planStatus(m, bead, view, claims);
     case "priority":
       return [update(m.id, `--priority=${m.priority}`)];
     case "text":

@@ -347,5 +347,26 @@ describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")(
       },
       T,
     );
+
+    test(
+      "someone else's bead closes with its reason; an open child still stops it",
+      async () => {
+        const id = (t: string) => idOf.get(t) ?? "";
+        const closed = await store.mutate({ op: "status", id: id("alex open"), status: "closed", reason: "shipped" });
+        if (!closed.ok) throw new Error(`alex open: ${closed.error.code} ${closed.error.message}`);
+        await store.idle();
+        expect(inBd().get("alex open")).toMatchObject({ status: "closed", close_reason: "shipped", assignee: "alex" });
+
+        const kid = db.json<{ id: string }>("create", "kid", `--parent=${id("alex review")}`, "--json");
+        store.requestReload();
+        await store.idle();
+        expect(store.bead(kid.id)).toBeDefined();
+        const refused = await store.mutate({ op: "status", id: id("alex review"), status: "closed" });
+        expect(refused.ok ? null : refused.error.code).toBe("blocked");
+        await store.idle();
+        expect(inBd().get("alex review")?.status).not.toBe("closed");
+      },
+      T,
+    );
   },
 );

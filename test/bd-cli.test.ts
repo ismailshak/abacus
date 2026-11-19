@@ -113,6 +113,33 @@ describe("planCommands", () => {
         expect(keep("in_progress", alex)).toEqual([]);
       });
 
+      test("someone else's bead closes with --force, keeping the reason", () => {
+        const close = (status: string, extra: Partial<Bead>, others: Bead[] = [], force = false) =>
+          planCommands(
+            { op: "status", id: "x", status: "closed", reason: "done", ...(force ? { force } : {}) },
+            new Map([bead("x", { status, ...extra }), ...others].map((b) => [b.id, b])),
+            LABEL_BUCKETS,
+            { me: "sam", allowOthersBeadStatusChanges: true },
+          ).map((c) => c.args.slice(0, -1));
+        for (const s of ["open", "in_progress", "review"])
+          expect(close(s, alex)).toEqual([["close", "x", "--reason=done", "--force"]]);
+        expect(close("open", { assignee: "sam" })).toEqual([["close", "x", "--reason=done"]]);
+        expect(close("open", {})).toEqual([["close", "x", "--reason=done"]]);
+        // Closed blockers and children don't count.
+        const done = { status: "closed" };
+        const deps = { dependencies: [{ depends_on_id: "b", type: "blocks" as const }] };
+        expect(close("open", { ...alex, ...deps }, [bead("b", done), bead("c", { ...done, parent: "x" })])).toEqual([
+          ["close", "x", "--reason=done", "--force"],
+        ]);
+        // Open ones keep bd's refusal: a status update, never a forced close.
+        expect(close("open", { ...alex, ...deps }, [bead("b")])).toEqual([["update", "x", "--status=closed"]]);
+        expect(close("open", alex, [bead("c", { parent: "x" })])).toEqual([["update", "x", "--status=closed"]]);
+        // Close anyway still forces.
+        expect(close("open", alex, [bead("c", { parent: "x" })], true)).toEqual([
+          ["close", "x", "--reason=done", "--force"],
+        ]);
+      });
+
       test("an unset me counts every assignee as someone else", () => {
         expect(keep("open", alex, false, "")).toEqual([set("in_progress")]);
       });
@@ -133,6 +160,7 @@ describe("planCommands", () => {
 
       test("off by default: someone else's bead is claimed, and bd refuses it", () => {
         expect(move("open", "in_progress", alex)).toEqual([claim]);
+        expect(move("open", "closed", alex)).toEqual([close]);
       });
     });
 

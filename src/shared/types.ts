@@ -54,7 +54,7 @@ export interface Config {
   theme: string;
   colorScheme: "system" | "light" | "dark";
   me: string;
-  /** Let you move someone else's bead into in_progress, keeping their assignee, instead of bd's claim (which refuses it). */
+  /** Let you move someone else's bead into in_progress or closed, keeping their assignee, where bd would refuse it. */
   allowOthersBeadStatusChanges: boolean;
   beadsDir: string;
   port: number;

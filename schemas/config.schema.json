@@ -20,7 +20,7 @@
     },
     "allowOthersBeadStatusChanges": {
       "type": "boolean",
-      "description": "Let you move a bead assigned to someone else (anyone but me) into In Progress: its status changes and it stays assigned to them. Off (the default) is bd's behaviour: moving into In Progress claims the bead for you, which bd refuses for someone else's bead until you take it over. Moves to other lanes are allowed either way."
+      "description": "Let you move a bead assigned to someone else (anyone but me) into any lane, including In Progress and Done: its status changes and it stays assigned to them. Off (the default) is bd's behaviour: moving into In Progress claims the bead for you and closing needs the assignee, so bd refuses both for someone else's bead until you take it over or close anyway. Moves to other lanes are allowed either way. Open blockers and children still stop a close."
     },
     "beadsDir": {
       "type": "string",
