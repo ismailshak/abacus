@@ -396,3 +396,12 @@ describe("helpSections", () => {
     expect(helpSections("edit").context).toBe("board");
   });
 });
+
+describe("showsLogicalRing", () => {
+  test("rings the logically focused card only while the modal is open", async () => {
+    const { showsLogicalRing } = await import("../src/ui/lib/focus-ring.ts");
+    expect(showsLogicalRing("a", { openId: "a", focusId: "c" })).toBe(false);
+    expect(showsLogicalRing("c", { openId: "a", focusId: "c" })).toBe(true);
+    expect(showsLogicalRing("c", { openId: null, focusId: "c" })).toBe(false);
+  });
+});

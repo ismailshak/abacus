@@ -16,6 +16,8 @@
   import { bucketTag, epicOf, firstName, shortTitle } from "../lib/bead-info.ts";
   import { blockersOf, isDeferred } from "../lib/board.ts";
   import { getApp } from "../lib/context.ts";
+  import { showsLogicalRing } from "../lib/focus-ring.ts";
+  import { ui } from "../lib/ui.svelte.ts";
   import { dueInfo } from "../lib/dates.ts";
   import { epicStyle } from "../lib/epic.svelte.ts";
   import { openExternal } from "../lib/external.ts";
@@ -46,6 +48,9 @@
 
   const { bead, now, tabindex = -1, dragging = false, ghost = false, sub = false, fold = null }: Props = $props();
   const { store, config } = getApp();
+
+  /** The modal is open: DOM focus is in it, so the ring follows the logical focus instead. */
+  const ringed = $derived(!ghost && showsLogicalRing(bead.id, ui));
 
   const epic = $derived(config.board.showEpicTags && !sub ? epicOf(bead, store.index.byId) : null);
   const epicName = $derived(epic ? shortTitle(epic.title) : "");
@@ -83,6 +88,7 @@
   class:is-ghost={ghost}
   class:is-deferred={deferred}
   class:is-sub={sub}
+  class:is-focused={ringed}
   data-id={ghost ? undefined : bead.id}
   data-flip={ghost ? undefined : bead.id}
   data-ctx={ghost ? undefined : "card"}
@@ -266,7 +272,8 @@
   .card:focus {
     outline: none;
   }
-  .card:focus-visible {
+  .card:focus-visible,
+  .card.is-focused {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
   }
@@ -274,7 +281,8 @@
     opacity: 0.55;
   }
   .card.is-deferred:hover,
-  .card.is-deferred:focus-visible {
+  .card.is-deferred:focus-visible,
+  .card.is-deferred.is-focused {
     opacity: 1;
   }
   .card.is-drag-source {

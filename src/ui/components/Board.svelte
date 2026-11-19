@@ -133,8 +133,13 @@
     }
   }
 
+  let wasOpen = false;
   $effect(() => {
     void [view, ui.focusId, ui.openId, ui.helpOpen];
+    // The modal just closed: the dialog hands focus back to the card that opened it; the card
+    // last navigated to takes it from there (this runs after the dialog's own restore).
+    if (wasOpen && ui.openId === null) wantDomFocus = true;
+    wasOpen = ui.openId !== null;
     void tick().then(syncDomFocus);
   });
 
