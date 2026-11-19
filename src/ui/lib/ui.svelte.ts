@@ -5,6 +5,7 @@
  * or click, and BeadModal.svelte renders whatever `ui.openId` names.
  */
 
+import { back, follow } from "./history.ts";
 import type { KeyScope } from "./keys.ts";
 import { headerParent } from "./nesting.ts";
 
@@ -18,7 +19,9 @@ export const ui = $state<{
   helpScope: KeyScope;
   /** The help dialog's Elsewhere section is unfolded. Folded again each time the dialog opens. */
   helpElsewhere: boolean;
-}>({ openId: null, focusId: null, helpOpen: false, helpScope: "board", helpElsewhere: false });
+  /** The beads the modal came from by following links, oldest first; Back pops it. Cleared when the modal closes. */
+  history: string[];
+}>({ openId: null, focusId: null, helpOpen: false, helpScope: "board", helpElsewhere: false, history: [] });
 
 /** Show a bead in the modal. Focus goes to the bead too, or to `focus` (a group header opens its parent but keeps the focus). */
 export function openBead(id: string, focus: string = id): void {
@@ -32,6 +35,20 @@ export function focusedBeadId(): string | null {
   return id === null ? null : (headerParent(id) ?? id);
 }
 
+/** Follow a bead link inside the open modal: the bead shown now goes on the Back stack (j/k and board opens use openBead and do not). */
+export function followBead(id: string): void {
+  follow(ui, id);
+  ui.focusId = id;
+}
+
+/** Back to the bead the last followed link came from, skipping any that `exists` no longer reports. False when there is none. */
+export function backBead(exists: (id: string) => boolean): boolean {
+  if (!back(ui, exists)) return false;
+  ui.focusId = ui.openId;
+  return true;
+}
+
 export function closeBead(): void {
   ui.openId = null;
+  ui.history = [];
 }

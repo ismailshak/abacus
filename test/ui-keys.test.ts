@@ -405,3 +405,13 @@ describe("showsLogicalRing", () => {
     expect(showsLogicalRing("c", { openId: null, focusId: "c" })).toBe(false);
   });
 });
+
+describe("modal back key", () => {
+  test("Backspace and Alt+Left go back, in the modal only, and show in the help", () => {
+    const back = BINDINGS.filter((b) => b.command === "modal.back");
+    expect(back.map((b) => b.seq).sort()).toEqual(["A-ArrowLeft", "Backspace"]);
+    for (const b of back) expect(b.scopes).toEqual(["modal"]);
+    const rows = helpGroups().find(([g]) => g === "Bead modal")?.[1] ?? [];
+    expect(rows.some((r) => r.seqs.includes("Backspace"))).toBe(true);
+  });
+});

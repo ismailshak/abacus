@@ -14,7 +14,7 @@
     type DepKind,
   } from "../../lib/relations.ts";
   import { isFolded } from "../../lib/section-folds.svelte.ts";
-  import { openBead } from "../../lib/ui.svelte.ts";
+  import { followBead } from "../../lib/ui.svelte.ts";
   import SectionFold from "./SectionFold.svelte";
 
   interface Props {
@@ -62,7 +62,7 @@
 
 {#snippet row(b: Bead | undefined, id: string, remove?: () => void)}
   <li>
-    <button type="button" class="open" onclick={() => openBead(id)}>
+    <button type="button" class="open" onclick={() => followBead(id)}>
       <span class="id">{id}</span>
       <span class="t">{b?.title ?? "(unknown bead)"}</span>
       {#if b}<span class="st" data-closed={b.status === "closed"}>{statusName(b.status)}</span>{/if}

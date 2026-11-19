@@ -19,7 +19,7 @@
   import { requestDelete, requestEdit } from "../lib/modal.svelte.ts";
   import { graphHook } from "../lib/open-graph.ts";
   import { clearFolds } from "../lib/section-folds.svelte.ts";
-  import { closeBead, focusedBeadId, openBead, ui } from "../lib/ui.svelte.ts";
+  import { backBead, closeBead, focusedBeadId, followBead, openBead, ui } from "../lib/ui.svelte.ts";
   import BeadDetail from "./bead/BeadDetail.svelte";
 
   const { store, config } = getApp();
@@ -56,6 +56,7 @@
 
   onMount(() =>
     registerCommands({
+      "modal.back": () => backBead((id) => store.beads.has(id)),
       "modal.scrollDown": () => scrollMain("modal.scrollDown"),
       "modal.scrollUp": () => scrollMain("modal.scrollUp"),
       "modal.halfDown": () => scrollMain("modal.halfDown"),
@@ -121,7 +122,7 @@
       return;
     }
     const open = (e.target as HTMLElement).closest<HTMLElement>("[data-open]")?.dataset["open"];
-    if (open) openBead(open); // a bead reference in rendered text
+    if (open) followBead(open); // a bead reference in rendered text
   }
 
   /** Esc inside a field is handled there; this is Esc on the dialog itself. */
@@ -142,6 +143,9 @@
     {:else}
       <div class="gone">
         <p id="bead-modal-title">{ui.openId} no longer exists.</p>
+        {#if ui.history.length > 0}
+          <button type="button" onclick={() => backBead((id) => store.beads.has(id))}>Back</button>
+        {/if}
         <button type="button" onclick={closeBead}>Close <kbd>Esc</kbd></button>
       </div>
     {/if}

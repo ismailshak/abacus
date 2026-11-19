@@ -12,7 +12,7 @@
   import { graphHook } from "../../lib/open-graph.ts";
   import { FIELD_LABELS, SECTIONS } from "../../lib/text-edit.ts";
   import { tooltip } from "../../lib/tooltip.svelte.ts";
-  import { closeBead } from "../../lib/ui.svelte.ts";
+  import { backBead, closeBead, ui } from "../../lib/ui.svelte.ts";
   import "./bead.css";
   import Comments from "./Comments.svelte";
   import EditableText from "./EditableText.svelte";
@@ -54,6 +54,14 @@
 <div class="detail">
   <div class="main" bind:this={main}>
     <div class="top">
+      {#if ui.history.length > 0}
+        <button
+          type="button"
+          class="back btn"
+          onclick={() => backBead(isBead)}
+          use:tooltip={{ text: "Back to the bead you followed a link from", command: "modal.back" }}>← Back</button
+        >
+      {/if}
       <CopyId id={bead.id} />
       <span class="type"><TypeIcon type={bead.issue_type} />{bead.issue_type}</span>
       {#if epic}<span class="epic">in {shortTitle(epic.title)}</span>{/if}
