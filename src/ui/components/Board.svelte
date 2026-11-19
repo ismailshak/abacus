@@ -136,8 +136,8 @@
   let wasOpen = false;
   $effect(() => {
     void [view, ui.focusId, ui.openId, ui.helpOpen];
-    // The modal just closed: the dialog hands focus back to the card that opened it; the card
-    // last navigated to takes it from there (this runs after the dialog's own restore).
+    // The modal just closed: the dialog hands focus back to the card that opened it (onFocusIn
+    // ignores that); the card last navigated to takes it from there, after the dialog's restore.
     if (wasOpen && ui.openId === null) wantDomFocus = true;
     wasOpen = ui.openId !== null;
     void tick().then(syncDomFocus);
@@ -439,6 +439,9 @@
   }
 
   function onFocusIn(e: FocusEvent): void {
+    // A closing dialog hands focus back to the card that opened it; that isn't the user's
+    // choice, so it doesn't move the logical focus (syncDomFocus then puts DOM focus there).
+    if (e.relatedTarget instanceof Element && e.relatedTarget.closest("dialog")) return;
     const id = e.target instanceof HTMLElement ? e.target.dataset["id"] : undefined;
     if (id) {
       ui.focusId = id;
