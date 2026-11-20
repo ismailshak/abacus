@@ -3,7 +3,7 @@
  * Runtime and injects it into createApp. Everything else stays web-standard.
  */
 import { watch as fsWatch } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { upgradeWebSocket, websocket } from "hono/bun";
 import { createApp } from "./app.ts";
@@ -11,6 +11,8 @@ import { BdCliBackend } from "./beads/bd-cli.ts";
 import { BeadStore } from "./beads/store.ts";
 import { HookRunner } from "./hooks.ts";
 import { ConfigError, loadConfig, tildify } from "./config.ts";
+import { DigestScheduler, digestSettings, digestStatePath, fileDigestState, type DigestState } from "./digest.ts";
+import type { Config } from "../shared/types.ts";
 import type { Runtime } from "./runtime.ts";
 import { createShutdown } from "./shutdown.ts";
 
@@ -28,6 +30,11 @@ export function bunRuntime(assets: EmbeddedAssets = {}): Runtime {
     async readFile(path) {
       const file = Bun.file(path);
       return (await file.exists()) ? new Uint8Array(await file.arrayBuffer()) : null;
+    },
+    async writeTextFile(path, text) {
+      const dir = path.slice(0, path.lastIndexOf("/"));
+      if (dir) await mkdir(dir, { recursive: true });
+      await Bun.write(path, text);
     },
     async listDir(path) {
       try {
@@ -143,8 +150,13 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
   // Machine-readable, for a parent process (the desktop app) to wait on.
   console.log(`abacus ready http://${server.hostname}:${server.port}`);
 
+  const stopDigest = startDigest(runtime, config, store, sidecar);
+
   const shutdown = createShutdown({
-    stop: () => store.stop(),
+    stop: () => {
+      stopDigest();
+      store.stop();
+    },
     idle: () => store.idle(),
     exit: (code) => process.exit(code),
   });
@@ -156,6 +168,46 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
     process.stdin.on("close", () => void shutdown.graceful());
     process.stdin.resume();
   }
+}
+
+/**
+ * The daily digest (digest.ts), when config has a `digest` key. As the desktop app's sidecar it prints
+ * `abacus notify <json>` for the app to show and keeps the last fired day in a state file. In the browser build
+ * nothing can show it, so it logs a line instead and keeps the day in memory only, leaving the state file to the
+ * app. Starts once bd's first load has finished. Returns a function that stops it.
+ */
+function startDigest(runtime: Runtime, config: Config, store: BeadStore, sidecar: boolean): () => void {
+  const settings = digestSettings(config.digest);
+  if (settings === null) return () => undefined;
+  let memory: string | null = null;
+  const state: DigestState = sidecar
+    ? fileDigestState(digestStatePath(runtime.env, runtime.homeDir()), {
+        read: (path) => runtime.readTextFile(path),
+        write: (path, text) => runtime.writeTextFile(path, text),
+      })
+    : { read: async () => memory, write: async (day) => void (memory = day) };
+  const scheduler = new DigestScheduler({
+    settings,
+    beads: () => (store.isLoaded ? store.beads().beads : null),
+    state,
+    deliver: (message) => {
+      if (sidecar) console.log(`abacus notify ${JSON.stringify(message)}`);
+      else
+        console.log(
+          `abacus: digest (shown only in the desktop app): ${message.title} | ${message.body.replace(/\n/g, " | ")}`,
+        );
+    },
+    log: console.error,
+  });
+  let stop: (() => void) | undefined;
+  let stopped = false;
+  void store.ready().then(() => {
+    if (!stopped) stop = scheduler.start();
+  });
+  return () => {
+    stopped = true;
+    stop?.();
+  };
 }
 
 if (import.meta.main) await main();

@@ -1,8 +1,9 @@
 //! The abacus desktop shell: runs the compiled abacus server as a sidecar and shows it in a native window.
 //!
 //! The server knows nothing about Tauri. Its contract with this shell is the env flags (ABACUS_PORT,
-//! ABACUS_SIDECAR=1) and the `abacus ready <url>` line on stdout. As a sidecar it also exits when its stdin
-//! closes, which covers a crash or Force Quit of this process.
+//! ABACUS_SIDECAR=1), the `abacus ready <url>` line on stdout, and `abacus notify <json>` lines (the daily
+//! digest), which this shell shows as notifications. As a sidecar it also exits when its stdin closes, which
+//! covers a crash or Force Quit of this process.
 
 mod shell_env;
 
@@ -18,6 +19,7 @@ use tauri::{
     AppHandle, Manager, RunEvent, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
@@ -33,6 +35,8 @@ const MAIN: &str = "main";
 const SETTINGS: &str = "settings";
 const ERROR: &str = "error";
 const READY_PREFIX: &str = "abacus ready ";
+/// A notification the server asks for: `abacus notify {"title":…,"body":…}` (src/server/main.ts, the digest).
+const NOTIFY_PREFIX: &str = "abacus notify ";
 /// How long Cmd+Q waits for the server to drain after SIGTERM before killing it. The server's own drain is 2s.
 const QUIT_GRACE: Duration = Duration::from_secs(3);
 /// Lines of server output kept for the error window.
@@ -75,6 +79,7 @@ fn main() {
         )
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         // The standard macOS menus. The Edit menu is what makes Cmd+C/V/X/A work in text inputs. Once the
         // board's page loads, src/ui/lib/menu-bar.ts replaces this with the same menus plus the app's own items.
         .menu(build_menu)
@@ -87,6 +92,10 @@ fn main() {
         .manage(ConfigDir::default())
         .setup(|app| {
             let app = app.handle();
+            // Registered before any notification is shown, or the plugin doesn't wait for its click.
+            let handle = app.clone();
+            app.notification()
+                .on_action(move |_| show_attention(&handle))?;
             if tauri::is_dev() {
                 // `bun run app:dev`: the server and Vite run from beforeDevCommand; load Vite.
                 let url = app
@@ -234,6 +243,9 @@ fn spawn_sidecar(app: &AppHandle, env: SidecarEnv) -> Result<(), tauri_plugin_sh
                 CommandEvent::Stdout(bytes) => {
                     let line = String::from_utf8_lossy(&bytes).trim_end().to_string();
                     println!("{line}");
+                    if let Some(json) = line.strip_prefix(NOTIFY_PREFIX) {
+                        notify(&app, json);
+                    }
                     if !ready && line.starts_with(READY_PREFIX) {
                         ready = true;
                         let url = format!("http://127.0.0.1:{PORT}/")
@@ -371,6 +383,45 @@ fn show_error(app: &AppHandle, message: &str) {
     // After the error window exists, so closing the board doesn't count as the last window closing.
     if let Some(main) = app.get_webview_window(MAIN) {
         let _ = main.destroy();
+    }
+}
+
+/// Show a notification from an `abacus notify` line. Clicking it runs show_attention (registered in setup).
+fn notify(app: &AppHandle, json: &str) {
+    let message: serde_json::Value = match serde_json::from_str(json) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("abacus: ignoring a malformed notify line ({e}): {json}");
+            return;
+        }
+    };
+    let text = |key: &str| {
+        message
+            .get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string()
+    };
+    let result = app
+        .notification()
+        .builder()
+        .title(text("title"))
+        .body(text("body"))
+        .show();
+    if let Err(e) = result {
+        eprintln!("abacus: could not show a notification: {e}");
+    }
+}
+
+/// A notification was clicked: show the board and open the Big Picture's needs-attention drawer
+/// (window.__abacusShowAttention, set by src/ui/components/Shell.svelte). With the error window up, just show it.
+fn show_attention(app: &AppHandle) {
+    show_existing(app);
+    if app.get_webview_window(ERROR).is_some() {
+        return;
+    }
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.eval("window.__abacusShowAttention?.()");
     }
 }
 

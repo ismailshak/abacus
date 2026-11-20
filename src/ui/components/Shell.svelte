@@ -12,7 +12,15 @@
   import { openBead, ui } from "../lib/ui.svelte.ts";
   import { isNative } from "../lib/native.ts";
   import { keyScope } from "../lib/view.ts";
-  import { attentionDue, beadsLoaded, bigPicture, readView, route, showView } from "../lib/view.svelte.ts";
+  import {
+    attentionDue,
+    beadsLoaded,
+    bigPicture,
+    readView,
+    route,
+    showAttention,
+    showView,
+  } from "../lib/view.svelte.ts";
   import BeadModal from "./BeadModal.svelte";
   import DockBadge from "./DockBadge.svelte";
   import MenuBar from "./MenuBar.svelte";
@@ -51,6 +59,8 @@
   $effect(() => {
     if (store.loaded) untrack(beadsLoaded);
   });
+  // The desktop app calls this when its daily digest notification is clicked (main.rs, show_attention).
+  if (isNative) window.__abacusShowAttention = showAttention;
   // The view lives in the URL hash (lib/view.ts).
   readView();
   // Start the graph's layout worker while the app is idle, so the first graph opens without the wait.

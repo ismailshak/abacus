@@ -90,6 +90,23 @@ describe("defaults and merge", () => {
     const rt = fakeRuntime({ [CFG]: JSON.stringify(example) });
     await loadConfig(rt);
   });
+
+  test("digest is off by default and takes at, workdaysOnly and overdue", async () => {
+    expect((await loadConfig(fakeRuntime())).config.digest).toBeUndefined();
+    const digest = { at: "16:30", workdaysOnly: true, overdue: false };
+    const { config } = await loadConfig(fakeRuntime({ [CFG]: JSON.stringify({ digest }) }));
+    expect(config.digest).toEqual(digest);
+  });
+
+  test("digest needs at, as a 24-hour HH:MM time", async () => {
+    expect(await failure(fakeRuntime({ [CFG]: JSON.stringify({ digest: { workdaysOnly: true } }) }))).toContain(
+      "digest.at is required",
+    );
+    expect(await failure(fakeRuntime({ [CFG]: JSON.stringify({ digest: { at: "4:30pm" } }) }))).toContain(
+      'digest.at must be a 24-hour time "HH:MM", e.g. "16:30" (it is "4:30pm")',
+    );
+    expect(await failure(fakeRuntime({ [CFG]: JSON.stringify({ digest: { at: "24:00" } }) }))).toContain("digest.at");
+  });
 });
 
 describe("config dir and ~", () => {

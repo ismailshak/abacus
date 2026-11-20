@@ -3,7 +3,7 @@ name = "abacus"
 version = "0.1.0"
 description = "The abacus desktop app: a native window over the abacus server, run as a sidecar"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.90"
 publish = false
 
 [build-dependencies]
@@ -14,6 +14,8 @@ tauri-build = { version = "=2.7.5", features = [] }
 tauri = { version = "=2.12.6", features = [] }
 tauri-plugin-shell = "=2.6.0"
 tauri-plugin-opener = "=2.7.3"
+# >= 2.8 reports a click on a macOS notification (on_action), which opens the attention drawer.
+tauri-plugin-notification = "=2.8.1"
 tauri-plugin-single-instance = "=2.5.5"
 tauri-plugin-window-state = "=2.5.0"
 serde_json = "1"

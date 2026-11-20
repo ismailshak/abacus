@@ -99,6 +99,10 @@ function describe(err: ErrorObject): string {
       const article = /^[aeiou]/.test(t) ? "an" : "a";
       return `${keyPath(err.instancePath) || "(root)"} must be ${article} ${t}`;
     }
+    case "pattern":
+      if (keyPath(err.instancePath) === "digest.at")
+        return `digest.at must be a 24-hour time "HH:MM", e.g. "16:30" (it is ${JSON.stringify(err.data)})`;
+      return `${keyPath(err.instancePath)} ${err.message ?? "is invalid"}`;
     case "enum":
       return `${keyPath(err.instancePath)} must be one of: ${(err.params.allowedValues as unknown[]).join(", ")}`;
     default:

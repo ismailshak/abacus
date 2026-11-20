@@ -59,6 +59,19 @@ export function beadsLoaded(): void {
   if (bigPicture.drawerOpen) drawerFocus.to();
 }
 
+/**
+ * Show the Big Picture with the needs-attention drawer open and focused, whatever is due. The desktop app calls
+ * this when its daily digest notification is clicked (Shell.svelte puts it on window).
+ */
+export function showAttention(): void {
+  undecided = false;
+  setView("big-picture");
+  bigPicture.drawerOpen = true;
+  bigPicture.pane = "drawer";
+  // A drawer that just mounted opens itself from the state above; one already showing needs focusing.
+  void tick().then(() => drawerFocus.to());
+}
+
 /** Follow the URL hash: at start and on popstate. */
 export function readView(): void {
   enter(viewFromHash(location.hash));

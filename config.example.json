@@ -51,6 +51,7 @@
     "staleOpenDays": 30,
     "dockBadge": true
   },
+  "digest": { "at": "16:30", "workdaysOnly": true, "overdue": true },
   "statusNames": {
     "open": "Open",
     "in_progress": "In progress",

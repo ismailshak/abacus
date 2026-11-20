@@ -90,6 +90,27 @@
         }
       }
     },
+    "digest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at"],
+      "description": "A daily notification (desktop app) listing the beads due by the next day, then the overdue ones. Absent: no digest.",
+      "properties": {
+        "at": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "Local time it fires, \"HH:MM\" (24-hour), e.g. \"16:30\". If the app wasn't running or the laptop was asleep then, it fires on the next launch or wake that day."
+        },
+        "workdaysOnly": {
+          "type": "boolean",
+          "description": "Cover the next workday instead of tomorrow, so Friday's covers Saturday through Monday, and send none on Saturday or Sunday (default false)."
+        },
+        "overdue": {
+          "type": "boolean",
+          "description": "List overdue beads on a second line (default true). Off, a day with only overdue beads sends nothing."
+        }
+      }
+    },
     "statusNames": { "type": "object", "additionalProperties": { "type": "string" } },
     "priorities": { "type": "array", "minItems": 1, "items": { "type": "string" } },
     "epics": {

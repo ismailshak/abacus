@@ -22,6 +22,9 @@ export function fakeRuntime(overrides: Partial<Runtime> = {}): Runtime {
     homeDir: () => "/h",
     readTextFile: async () => null,
     readFile: async () => null,
+    writeTextFile: async () => {
+      throw new Error("writeTextFile not expected in this test");
+    },
     listDir: async () => [],
     staticAsset: async () => null,
     spawn: async () => {

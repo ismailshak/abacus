@@ -79,6 +79,15 @@ export interface Config {
     /** Show the overdue count on the Dock icon (desktop app). */
     dockBadge: boolean;
   };
+  /** The daily digest notification (desktop app). Absent: off. Read through digestSettings (src/server/digest.ts). */
+  digest?: {
+    /** Local time it fires, "HH:MM" (24-hour). */
+    at: string;
+    /** Cover the next workday instead of tomorrow (Friday's covers Saturday through Monday), and skip weekends. Default false. */
+    workdaysOnly?: boolean;
+    /** List overdue beads on a second line. Default true. */
+    overdue?: boolean;
+  };
   statusNames: Record<string, string>;
   priorities: string[];
   epics: { colorFrom: string };
