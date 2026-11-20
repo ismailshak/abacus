@@ -284,6 +284,8 @@ describe("themes", () => {
       { name: "abacus", label: "Abacus", source: "builtin" },
       { name: "b", label: "B", source: "local" },
       { name: "iceberg", label: "Iceberg", source: "builtin" },
+      { name: "night-owl", label: "Night Owl", source: "builtin" },
+      { name: "vscode", label: "VS Code", source: "builtin" },
     ]);
     expect(loaded.themes.warnings.join("\n")).toContain('skipping theme "broken"');
   });
@@ -298,6 +300,8 @@ describe("themes", () => {
     expect(loaded.themes.list()).toEqual([
       { name: "abacus", label: "Mine", source: "local" },
       { name: "iceberg", label: "Iceberg", source: "builtin" },
+      { name: "night-owl", label: "Night Owl", source: "builtin" },
+      { name: "vscode", label: "VS Code", source: "builtin" },
     ]);
     expect(loaded.themeBundle.css).toContain("--surface: #123456;");
   });
@@ -322,6 +326,8 @@ describe("themes", () => {
         { name: "abacus", label: "Abacus", source: "builtin" },
         { name: "b", label: "B", source: "local" },
         { name: "iceberg", label: "Iceberg", source: "builtin" },
+        { name: "night-owl", label: "Night Owl", source: "builtin" },
+        { name: "vscode", label: "VS Code", source: "builtin" },
       ],
       defaultTheme: "b",
       defaultScheme: "dark",

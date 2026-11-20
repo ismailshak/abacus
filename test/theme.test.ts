@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import Ajv from "ajv";
 import defaultTheme from "../themes/abacus.json";
 import icebergTheme from "../themes/iceberg.json";
+import nightOwlTheme from "../themes/night-owl.json";
+import vscodeTheme from "../themes/vscode.json";
 import themeSchema from "../schemas/theme.schema.json";
 import { loadConfig } from "../src/server/config.ts";
 import { buildTheme, resolveTokens } from "../src/server/theme.ts";
@@ -151,10 +153,16 @@ describe("theme schema", () => {
   test("the built-in themes are valid", () => {
     expect(ok(defaultTheme)).toBe(true);
     expect(ok(icebergTheme)).toBe(true);
+    expect(ok(nightOwlTheme)).toBe(true);
+    expect(ok(vscodeTheme)).toBe(true);
   });
 
-  test("the built-in iceberg theme defines every default token, light and dark, with no warnings", () => {
-    const { warnings } = resolveTokens(icebergTheme as Theme, defaultTheme as Theme);
+  test.each([
+    ["iceberg", icebergTheme],
+    ["night-owl", nightOwlTheme],
+    ["vscode", vscodeTheme],
+  ])("the built-in %s theme defines every default token, light and dark, with no warnings", (_, theme) => {
+    const { warnings } = resolveTokens(theme as Theme, defaultTheme as Theme);
     expect(warnings).toEqual([]);
   });
 
@@ -168,7 +176,7 @@ describe("theme schema", () => {
       const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
       return (hi! + 0.05) / (lo! + 0.05);
     };
-    for (const theme of [defaultTheme, icebergTheme] as Theme[]) {
+    for (const theme of [defaultTheme, icebergTheme, nightOwlTheme, vscodeTheme] as Theme[]) {
       const { light, dark } = resolveTokens(theme, fallback);
       for (const values of [light, dark ?? light]) {
         for (const surface of ["surface", "surface-raised", "surface-sunken"]) {
