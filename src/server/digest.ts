@@ -110,9 +110,9 @@ function listTitles(beads: Bead[]): string {
  * 1 overdue", "3 due by Monday", "1 overdue"). Body: the due beads' titles, then the overdue ones on a second line.
  */
 export function digestMessage(digest: Digest): DigestMessage | null {
-  const { dueNext, overdue, span, through } = digest;
+  const { dueNext, overdue } = digest;
   if (dueNext.length === 0 && overdue.length === 0) return null;
-  const when = span === 1 ? "tomorrow" : `by ${through.toLocaleDateString("en-US", { weekday: "long" })}`;
+  const when = coverage(digest);
   const counts: string[] = [];
   const lines: string[] = [];
   if (dueNext.length > 0) {
@@ -124,6 +124,27 @@ export function digestMessage(digest: Digest): DigestMessage | null {
     lines.push(`Overdue: ${listTitles(overdue)}`);
   }
   return { title: counts.join(", "), body: lines.join("\n") };
+}
+
+/** "tomorrow", or "by Monday" when the digest covers more than one day. */
+function coverage({ span, through }: Digest): string {
+  return span === 1 ? "tomorrow" : `by ${through.toLocaleDateString("en-US", { weekday: "long" })}`;
+}
+
+/**
+ * The settings modal's test notification: today's digest with its title marked "Test:", or when nothing is due or
+ * overdue (a real digest would stay quiet) a sample that says so.
+ */
+export function testDigestMessage(digest: Digest): { message: DigestMessage; sample: boolean } {
+  const real = digestMessage(digest);
+  if (real !== null) return { message: { title: `Test: ${real.title}`, body: real.body }, sample: false };
+  return {
+    message: {
+      title: "Test: nothing due",
+      body: `Nothing is due ${coverage(digest)} or overdue. When something is, the daily digest lists it here.`,
+    },
+    sample: true,
+  };
 }
 
 /**

@@ -105,6 +105,11 @@ export class BeadStore {
     this.retryDelay = opts.retryMs ?? 3000;
   }
 
+  /** Config `me` changed (a settings save). Mutations from now on use it. */
+  setMe(me: string): void {
+    this.opts.me = me;
+  }
+
   private get ctx(): MutationContext {
     return {
       statuses: this.statuses.map((s) => s.name),

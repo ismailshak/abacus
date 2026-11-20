@@ -11,7 +11,14 @@ import { BdCliBackend } from "./beads/bd-cli.ts";
 import { BeadStore } from "./beads/store.ts";
 import { HookRunner } from "./hooks.ts";
 import { ConfigError, loadConfig, tildify } from "./config.ts";
-import { DigestScheduler, digestSettings, digestStatePath, fileDigestState, type DigestState } from "./digest.ts";
+import {
+  DigestScheduler,
+  digestSettings,
+  digestStatePath,
+  fileDigestState,
+  type DigestMessage,
+  type DigestState,
+} from "./digest.ts";
 import type { Config } from "../shared/types.ts";
 import type { Runtime } from "./runtime.ts";
 import { createShutdown } from "./shutdown.ts";
@@ -133,7 +140,38 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
     log: console.error,
     onConfirmed: (m, before, after) => hooks.onConfirmed(m, before, after),
   });
-  const app = createApp({ runtime, loaded, store, hooks });
+  // The digest's last fired day. Outlives a scheduler restarted by a settings save, so a digest that already fired
+  // today doesn't fire again. As the app it is a state file; in the browser build only memory (see startDigest).
+  let lastFired: string | null = null;
+  const digestState: DigestState = sidecar
+    ? fileDigestState(digestStatePath(runtime.env, runtime.homeDir()), {
+        read: (path) => runtime.readTextFile(path),
+        write: (path, text) => runtime.writeTextFile(path, text),
+      })
+    : { read: async () => lastFired, write: async (day) => void (lastFired = day) };
+  // As the desktop app's sidecar, `abacus notify <json>` on stdout is shown as a notification.
+  const notify = sidecar
+    ? (message: DigestMessage) => console.log(`abacus notify ${JSON.stringify(message)}`)
+    : undefined;
+  let stopDigest = (): void => undefined;
+  const app = createApp({
+    runtime,
+    loaded,
+    store,
+    hooks,
+    notify,
+    onSettingsSaved: (before, after) => {
+      if (after.me !== before.me || after.allowOthersBeadStatusChanges !== before.allowOthersBeadStatusChanges) {
+        backend.setClaims({ me: after.me, allowOthersBeadStatusChanges: after.allowOthersBeadStatusChanges });
+        store.setMe(after.me);
+      }
+      if (JSON.stringify(after.digest) !== JSON.stringify(before.digest)) {
+        stopDigest();
+        stopDigest = startDigest(after, store, digestState, notify);
+      }
+      return [];
+    },
+  });
   let server: ReturnType<typeof Bun.serve>;
   try {
     server = Bun.serve({ port, hostname: "127.0.0.1", fetch: app.fetch, websocket, idleTimeout: 60 });
@@ -150,7 +188,7 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
   // Machine-readable, for a parent process (the desktop app) to wait on.
   console.log(`abacus ready http://${server.hostname}:${server.port}`);
 
-  const stopDigest = startDigest(runtime, config, store, sidecar);
+  stopDigest = startDigest(config, store, digestState, notify);
 
   const shutdown = createShutdown({
     stop: () => {
@@ -171,32 +209,29 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
 }
 
 /**
- * The daily digest (digest.ts), when config has a `digest` key. As the desktop app's sidecar it prints
- * `abacus notify <json>` for the app to show and keeps the last fired day in a state file. In the browser build
- * nothing can show it, so it logs a line instead and keeps the day in memory only, leaving the state file to the
- * app. Starts once bd's first load has finished. Returns a function that stops it.
+ * The daily digest (digest.ts), when config has a `digest` key. As the desktop app's sidecar it notifies through
+ * `notify` and keeps the last fired day in a state file. In the browser build nothing can show it (no `notify`), so
+ * it logs a line instead and keeps the day in memory only, leaving the state file to the app. Starts once bd's first
+ * load has finished. Returns a function that stops it.
  */
-function startDigest(runtime: Runtime, config: Config, store: BeadStore, sidecar: boolean): () => void {
+function startDigest(
+  config: Config,
+  store: BeadStore,
+  state: DigestState,
+  notify: ((message: DigestMessage) => void) | undefined,
+): () => void {
   const settings = digestSettings(config.digest);
   if (settings === null) return () => undefined;
-  let memory: string | null = null;
-  const state: DigestState = sidecar
-    ? fileDigestState(digestStatePath(runtime.env, runtime.homeDir()), {
-        read: (path) => runtime.readTextFile(path),
-        write: (path, text) => runtime.writeTextFile(path, text),
-      })
-    : { read: async () => memory, write: async (day) => void (memory = day) };
   const scheduler = new DigestScheduler({
     settings,
     beads: () => (store.isLoaded ? store.beads().beads : null),
     state,
-    deliver: (message) => {
-      if (sidecar) console.log(`abacus notify ${JSON.stringify(message)}`);
-      else
+    deliver:
+      notify ??
+      ((message) =>
         console.log(
           `abacus: digest (shown only in the desktop app): ${message.title} | ${message.body.replace(/\n/g, " | ")}`,
-        );
-    },
+        )),
     log: console.error,
   });
   let stop: (() => void) | undefined;

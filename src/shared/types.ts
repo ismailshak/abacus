@@ -130,6 +130,42 @@ export interface ConfigResponse {
   config: Config;
 }
 
+/**
+ * Body of PUT /api/config: the settings the settings modal owns, any subset. null resets a setting to its default,
+ * which removes it from config.json; `digest: null` turns the digest off. Every other key is refused.
+ */
+export interface SettingsUpdate {
+  theme?: string | null;
+  colorScheme?: Config["colorScheme"] | null;
+  me?: string | null;
+  allowOthersBeadStatusChanges?: boolean | null;
+  board?: { [K in Exclude<keyof Config["board"], "lanes">]?: Config["board"][K] | null };
+  attention?: { [K in keyof Config["attention"]]?: Config["attention"][K] | null };
+  digest?: { at?: string | null; workdaysOnly?: boolean | null; overdue?: boolean | null } | null;
+  /** Per status; a status left out keeps its name. */
+  statusNames?: Record<string, string | null>;
+  priorities?: string[] | null;
+  /** names replaces the whole map, as it does in config.json. */
+  buckets?: { names?: Record<string, string> | null };
+}
+
+/** Payload of PUT /api/config. */
+export interface SettingsResponse {
+  config: Config;
+  /** Saved settings that take effect only after a restart (dotted keys). Empty when everything applied live. */
+  restart: string[];
+}
+
+/** Payload of POST /api/digest/test. */
+export interface DigestTestResponse {
+  /** Shown as a notification. False outside the desktop app, where nothing can show one. */
+  delivered: boolean;
+  title: string;
+  body: string;
+  /** Nothing is due or overdue, so the notification is a sample. */
+  sample: boolean;
+}
+
 /** Payload of GET /api/themes. */
 export interface ThemesResponse {
   /** `label` is the theme's display name (its `name` field), `name` the file it is chosen by. */
@@ -339,7 +375,9 @@ export type ServerEvent =
   /** Loading from bd failed (ok: false) or recovered (ok: true). */
   | { type: "sync"; ok: boolean; error?: string }
   /** A hook finished. retryOf names the run a manual retry re-ran. */
-  | HookEvent;
+  | HookEvent
+  /** Settings were saved (PUT /api/config): the config now in effect. Theme defaults may have changed too. */
+  | { type: "config"; config: Config };
 
 /** Outcome of one hook run, sent to every client. */
 export type HookEvent = { type: "hook"; runId: string; hook: string; beadId: string; retryOf?: string } & (

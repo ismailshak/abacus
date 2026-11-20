@@ -173,8 +173,7 @@ function checkHooks(config: Config, label: string): void {
   if (bad.length > 0) throw new ConfigError(bad.join("\n"));
 }
 
-async function loadUserConfig(runtime: Runtime, file: string, label: string): Promise<Record<string, unknown>> {
-  const text = await runtime.readTextFile(file);
+function parseUserConfig(text: string | null, label: string): Record<string, unknown> {
   if (text === null) return {};
   const data = parseJson(text, label);
   if (!isPlainObject(data)) throw new ConfigError(`${label}: must be a JSON object`);
@@ -319,12 +318,25 @@ function checkAppBeadsDir(raw: unknown, beadsDir: string, label: string): void {
   );
 }
 
+/** The local config file. */
+export function configFileFor(runtime: Runtime): string {
+  return `${configDirFor(runtime)}/config.json`;
+}
+
 /** Load defaults + local config, resolve `~`, and load and validate the selected theme. Throws ConfigError. */
 export async function loadConfig(runtime: Runtime): Promise<Loaded> {
+  return configFromText(runtime, await runtime.readTextFile(configFileFor(runtime)));
+}
+
+/**
+ * {@link loadConfig} for config.json text (null: no file) that may not be on disk yet, so a save is checked exactly as
+ * startup would check it before it is written. Throws ConfigError.
+ */
+export async function configFromText(runtime: Runtime, text: string | null): Promise<Loaded> {
   const home = runtime.homeDir();
   const configDir = configDirFor(runtime);
   const file = `${configDir}/config.json`;
-  const user = await loadUserConfig(runtime, file, tildify(file, home));
+  const user = parseUserConfig(text, tildify(file, home));
   const config = merge(DEFAULT_CONFIG, user) as Config;
   config.beadsDir = expandHome(config.beadsDir, home);
   config.theme = canonicalTheme(config.theme);

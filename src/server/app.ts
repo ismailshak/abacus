@@ -8,14 +8,19 @@ import type {
   CommentsResponse,
   ConfigResponse,
   HealthResponse,
+  DigestTestResponse,
   HookRetryResponse,
+  SettingsResponse,
   StatusesResponse,
   ThemesResponse,
+  Config,
 } from "../shared/types.ts";
 import { BUILD } from "./build-info.ts";
 import { BackendError } from "./beads/backend.ts";
 import type { BeadStore } from "./beads/store.ts";
-import type { Loaded } from "./config.ts";
+import { ConfigError, type Loaded } from "./config.ts";
+import { collectDigest, digestSettings, testDigestMessage, type DigestMessage } from "./digest.ts";
+import { parseSettingsUpdate, saveSettings } from "./settings.ts";
 import type { HookRunner } from "./hooks.ts";
 import type { Runtime } from "./runtime.ts";
 import { FONT_PREFIX } from "./theme.ts";
@@ -26,6 +31,13 @@ export interface AppDeps {
   store: BeadStore;
   /** Absent: no hooks are configured to retry. */
   hooks?: HookRunner;
+  /** Shows a notification, as the digest does (desktop app). Absent: nothing can show one. */
+  notify?: (message: DigestMessage) => void;
+  /**
+   * Settings were saved and `loaded` updated: apply what the server holds elsewhere. Returns the saved settings that
+   * need a restart.
+   */
+  onSettingsSaved?: (before: Config, after: Config) => string[];
 }
 
 export const HTTP_STATUS: Record<ApiErrorCode, 400 | 404 | 409 | 502 | 503> = {
@@ -38,7 +50,7 @@ export const HTTP_STATUS: Record<ApiErrorCode, 400 | 404 | 409 | 502 | 503> = {
   unavailable: 503,
 };
 
-export function createApp({ runtime, loaded, store, hooks }: AppDeps): Hono {
+export function createApp({ runtime, loaded, store, hooks, notify, onSettingsSaved }: AppDeps): Hono {
   const app = new Hono();
   const unavailable = (): { error: ApiError } => ({
     error: { code: "unavailable", message: store.error ?? "beads are loading" },
@@ -47,6 +59,43 @@ export function createApp({ runtime, loaded, store, hooks }: AppDeps): Hono {
   app.get("/api/health", (c) => c.json({ ok: true, ...BUILD } satisfies HealthResponse));
 
   app.get("/api/config", (c) => c.json({ config: loaded.config } satisfies ConfigResponse));
+
+  // Save the settings modal (settings.ts). One save at a time, so each diffs against the config the last one left.
+  let saving: Promise<unknown> = Promise.resolve();
+  app.put("/api/config", async (c) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      body = undefined;
+    }
+    const run = saving.then(async (): Promise<SettingsResponse> => {
+      const { before, config } = await saveSettings(runtime, loaded, parseSettingsUpdate(body));
+      if (config === before) return { config, restart: [] };
+      const restart = onSettingsSaved?.(before, config) ?? [];
+      store.broadcast({ type: "config", config });
+      return { config, restart };
+    });
+    saving = run.catch(() => undefined);
+    try {
+      return c.json(await run);
+    } catch (e) {
+      if (e instanceof ConfigError) return c.json({ error: { code: "invalid", message: e.message } }, 400);
+      const message = `could not save config.json: ${e instanceof Error ? e.message : String(e)}`;
+      return c.json({ error: { code: "invalid", message } }, 500);
+    }
+  });
+
+  // Today's digest, shown now: ignores digest.at and never records the day, so the real one still fires. Works with
+  // no digest key (its defaults). Nothing to report: a sample instead.
+  app.post("/api/digest/test", async (c) => {
+    if (!(await store.ready())) return c.json(unavailable(), 503);
+    const settings = digestSettings(loaded.config.digest ?? { at: "00:00" });
+    if (settings === null) return c.json(unavailable(), 503);
+    const { message, sample } = testDigestMessage(collectDigest(store.beads().beads, Date.now(), settings));
+    notify?.(message);
+    return c.json({ delivered: notify !== undefined, sample, ...message } satisfies DigestTestResponse);
+  });
 
   app.get("/api/themes", (c) =>
     c.json({

@@ -1,0 +1,410 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createApp } from "../src/server/app.ts";
+import { BeadStore } from "../src/server/beads/store.ts";
+import { ConfigError, loadConfig } from "../src/server/config.ts";
+import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
+import { collectDigest, testDigestMessage, type DigestMessage } from "../src/server/digest.ts";
+import { bunRuntime } from "../src/server/main.ts";
+import { applySettings, parseSettingsUpdate } from "../src/server/settings.ts";
+import type { Config, DigestTestResponse, ServerEvent, SettingsResponse } from "../src/shared/types.ts";
+import { bead, FakeBackend, LABEL_BUCKETS } from "./support/fakes.ts";
+
+/** Shaped like a real, Prettier-formatted config.json: inline arrays, a one-line digest, lanes, links and hooks. */
+const FIXTURE = `{
+  "$schema": "../schemas/config.schema.json",
+  "beadsDir": "~/notes",
+  "theme": "default",
+  "colorScheme": "system",
+  "me": "Sam",
+  "allowOthersBeadStatusChanges": true,
+  "board": {
+    "density": "comfortable",
+    "doneWindowDays": 7,
+    "showDeferred": false,
+    "lanes": [
+      {
+        "key": "backlog",
+        "name": "Backlog",
+        "statuses": ["open", "deferred", "blocked"],
+        "write": "open",
+        "sort": "priority"
+      },
+      {
+        "key": "progress",
+        "name": "In Progress",
+        "statuses": ["in_progress"],
+        "write": "in_progress",
+        "sort": "started"
+      },
+      {
+        "key": "review",
+        "name": "Review",
+        "statuses": ["review"],
+        "write": "review",
+        "sort": "priority"
+      },
+      {
+        "key": "done",
+        "name": "Done",
+        "statuses": ["closed"],
+        "write": "closed",
+        "sort": "recent"
+      }
+    ]
+  },
+  "digest": { "at": "08:00" },
+  "statusNames": {
+    "open": "Open",
+    "in_progress": "In progress"
+  },
+  "priorities": [
+    "Drop everything",
+    "This week's focus",
+    "Normal backlog",
+    "Nice to have",
+    "Someday"
+  ],
+  "buckets": {
+    "prefix": "b-",
+    "names": {
+      "b-work": "Work",
+      "b-side": "Side projects",
+      "b-admin": "Admin"
+    }
+  },
+  "links": [
+    {
+      "from": "external_ref",
+      "match": "^(https?://\\\\S+)$",
+      "url": "{1}",
+      "label": "Link"
+    },
+    {
+      "from": "metadata.prs",
+      "match": "^https://github\\\\.com/[^/]+/([^/]+)/pull/(\\\\d+)$",
+      "url": "{0}",
+      "label": "{1}#{2}",
+      "card": { "icon": "pull-request", "name": "PR" }
+    }
+  ],
+  "hooks": [
+    {
+      "name": "Tracker status",
+      "event": "status-change",
+      "from": "external_ref",
+      "match": "^tracker-([A-Za-z]+-\\\\d+)$",
+      "toLane": ["backlog", "progress", "review", "done"],
+      "command": ["~/bin/tracker-status", "{1:upper}", "{lane}"],
+      "timeoutMs": 60000
+    }
+  ]
+}
+`;
+
+/** The text of `key`'s value in the fixture, from its key to the end of its block. */
+function block(text: string, key: string, end: string): string {
+  const start = text.indexOf(`"${key}": `);
+  return text.slice(start, text.indexOf(end, start) + end.length);
+}
+
+const LANES = block(FIXTURE, "lanes", "\n    ]");
+const LINKS = block(FIXTURE, "links", "\n  ]");
+const HOOKS = block(FIXTURE, "hooks", "\n  ]");
+
+function running(text: string): Config {
+  const user = JSON.parse(text) as Partial<Config>;
+  return {
+    ...DEFAULT_CONFIG,
+    ...user,
+    theme: "abacus",
+    board: { ...DEFAULT_CONFIG.board, ...user.board },
+    attention: { ...DEFAULT_CONFIG.attention, ...user.attention },
+    statusNames: { ...DEFAULT_CONFIG.statusNames, ...user.statusNames },
+    buckets: { ...DEFAULT_CONFIG.buckets, ...user.buckets },
+  } as Config;
+}
+
+const apply = (update: Parameters<typeof applySettings>[2], text = FIXTURE) =>
+  applySettings(text, running(text), update) ?? text;
+
+describe("applySettings", () => {
+  test("changes a value in place and leaves every other byte alone", () => {
+    const out = apply({ board: { density: "compact" } });
+    expect(out).toBe(FIXTURE.replace('"density": "comfortable"', '"density": "compact"'));
+  });
+
+  test("hooks, links and lanes keep their exact text through a save of everything else", () => {
+    const out = apply({
+      theme: "iceberg",
+      colorScheme: "dark",
+      me: "Alex",
+      allowOthersBeadStatusChanges: false,
+      board: { density: "compact", doneWindowDays: 14, showDeferred: true, showBuckets: false },
+      attention: { dueSoonDays: 3, dockBadge: false },
+      digest: { at: "09:30", workdaysOnly: false },
+      statusNames: { review: "Waiting on review" },
+      priorities: ["Now", "Soon", "Later"],
+      buckets: { names: { "b-work": "Day job", "b-home": "Home" } },
+    });
+    expect(out).toContain(LANES);
+    expect(out).toContain(LINKS);
+    expect(out).toContain(HOOKS);
+    const saved = JSON.parse(out) as Record<string, unknown>;
+    expect(saved).toMatchObject({
+      theme: "iceberg",
+      colorScheme: "dark",
+      me: "Alex",
+      board: { density: "compact", doneWindowDays: 14, showDeferred: true, showBuckets: false },
+      attention: { dueSoonDays: 3, dockBadge: false },
+      digest: { at: "09:30", workdaysOnly: false },
+      statusNames: { open: "Open", in_progress: "In progress", review: "Waiting on review" },
+      priorities: ["Now", "Soon", "Later"],
+      buckets: { prefix: "b-", names: { "b-work": "Day job", "b-home": "Home" } },
+    });
+    // false is the default, so it is removed rather than written.
+    expect("allowOthersBeadStatusChanges" in saved).toBe(false);
+  });
+
+  test("a new key goes where the schema lists it, formatted like its neighbours", () => {
+    const out = apply({ attention: { dueSoonDays: 3 } });
+    expect(out).toContain(`    ]\n  },\n  "attention": { "dueSoonDays": 3 },\n  "digest": { "at": "08:00" },`);
+    const digest = apply({ digest: { overdue: false } });
+    expect(digest).toContain(`"digest": { "at": "08:00", "overdue": false },`);
+  });
+
+  test("a setting put back to its default is removed, not written", () => {
+    const out = apply({ board: { doneWindowDays: 7, density: "compact" }, statusNames: { open: null } });
+    // doneWindowDays is unchanged (7 is in effect), so it stays; a null removes.
+    expect(out).toContain('"doneWindowDays": 7');
+    expect(out).toContain('"statusNames": {\n    "in_progress": "In progress"\n  },');
+    // priorities in the file equal the defaults, so only a null (reset) removes them.
+    expect(apply({ priorities: [...DEFAULT_CONFIG.priorities] })).toBe(FIXTURE);
+    const reset = apply({ priorities: null, me: "", digest: null });
+    expect(reset).not.toContain('"priorities"');
+    expect(reset).not.toContain('"me"');
+    expect(reset).not.toContain('"digest"');
+    expect(reset).toContain(LANES);
+    expect(() => JSON.parse(reset) as unknown).not.toThrow();
+  });
+
+  test("an object emptied by a reset goes too", () => {
+    const text = `{\n  "attention": { "dueSoonDays": 3 },\n  "hooks": []\n}\n`;
+    expect(apply({ attention: { dueSoonDays: null } }, text)).toBe(`{\n  "hooks": []\n}\n`);
+    const first = `{\n  "me": "Sam",\n  "hooks": []\n}\n`;
+    expect(apply({ me: null }, first)).toBe(`{\n  "hooks": []\n}\n`);
+  });
+
+  test("bucket names change entry by entry, and back to the defaults removes the map", () => {
+    const out = apply({ buckets: { names: { "b-work": "Work", "b-side": "Side", "b-new": "New" } } });
+    expect(out).toContain(`"names": {\n      "b-work": "Work",\n      "b-side": "Side",\n      "b-new": "New"\n    }`);
+    const reset = apply({ buckets: { names: { ...DEFAULT_CONFIG.buckets.names } } });
+    expect(reset).toContain(`"buckets": {\n    "prefix": "b-"\n  },`);
+  });
+
+  test('the theme alias: the file\'s "default" stays until the theme changes', () => {
+    expect(apply({ theme: "abacus", me: "Alex" })).toContain('"theme": "default"');
+    expect(apply({ theme: "default", me: "Alex" })).toContain('"theme": "default"');
+    // abacus is the default theme, so choosing it explicitly when something else is in effect removes the key.
+    const other = FIXTURE.replace('"theme": "default"', '"theme": "iceberg"');
+    expect(applySettings(other, { ...running(other), theme: "iceberg" }, { theme: "default" })).not.toContain(
+      '"theme"',
+    );
+  });
+
+  test("nothing changed: null", () => {
+    expect(applySettings(FIXTURE, running(FIXTURE), { board: { density: "comfortable" } })).toBeNull();
+  });
+
+  test("no file yet: starts one with just the changes", () => {
+    expect(applySettings(null, DEFAULT_CONFIG, { digest: { at: "07:15" }, board: { density: "compact" } })).toBe(
+      `{\n  "board": { "density": "compact" },\n  "digest": { "at": "07:15" }\n}\n`,
+    );
+  });
+
+  test("a value too long for one line is expanded", () => {
+    const out = apply({ priorities: ["Drop everything now", "This week's focus", "Normal backlog", "Someday"] });
+    expect(out).toContain(
+      `"priorities": [\n    "Drop everything now",\n    "This week's focus",\n    "Normal backlog",\n    "Someday"\n  ],`,
+    );
+  });
+});
+
+describe("parseSettingsUpdate", () => {
+  test("refuses settings the modal doesn't own", () => {
+    expect(() => parseSettingsUpdate({ hooks: [] })).toThrow("hooks can't be changed here");
+    expect(() => parseSettingsUpdate({ board: { lanes: [] } })).toThrow("board.lanes can't be changed here");
+    expect(() => parseSettingsUpdate({ buckets: { prefix: "x-" } })).toThrow("buckets.prefix");
+    expect(() => parseSettingsUpdate("nope")).toThrow(ConfigError);
+    expect(parseSettingsUpdate({ digest: null, theme: "iceberg" })).toEqual({ digest: null, theme: "iceberg" });
+  });
+});
+
+// ── Through the app, on real files ──────────────────────────────────────────
+
+let dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  dirs = [];
+});
+
+function scratch(): string {
+  const dir = mkdtempSync(join(tmpdir(), "abacus-settings-"));
+  dirs.push(dir);
+  return dir;
+}
+
+async function setup(configDir: string, opts: { notify?: (m: DigestMessage) => void; state?: string } = {}) {
+  const home = scratch();
+  const env: Record<string, string> = { ABACUS_CONFIG: configDir, XDG_STATE_HOME: opts.state ?? join(home, "state") };
+  const runtime = { ...bunRuntime(), env: (name: string) => env[name], homeDir: () => home };
+  const loaded = await loadConfig(runtime);
+  const backend = new FakeBackend([bead("t-1", { title: "Ship it", due_at: "2000-01-01T00:00:00Z" })]);
+  const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "" });
+  const events: ServerEvent[] = [];
+  store.subscribe((e) => events.push(e));
+  const saved: [Config, Config][] = [];
+  const app = createApp({
+    runtime,
+    loaded,
+    store,
+    notify: opts.notify,
+    onSettingsSaved: (before, after) => (saved.push([before, after]), []),
+  });
+  return { app, loaded, events, saved, store };
+}
+
+const put = (body: unknown) => ({
+  method: "PUT",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+describe("PUT /api/config", () => {
+  test("saves, applies live and tells every client", async () => {
+    const dir = scratch();
+    writeFileSync(join(dir, "config.json"), FIXTURE);
+    const { app, loaded, events, saved } = await setup(dir);
+    const res = await app.request("/api/config", put({ theme: "iceberg", me: "Alex", board: { density: "compact" } }));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as SettingsResponse;
+    expect(body.restart).toEqual([]);
+    expect(body.config).toMatchObject({ theme: "iceberg", me: "Alex", board: { density: "compact" } });
+    const text = readFileSync(join(dir, "config.json"), "utf8");
+    expect(text).toContain(LANES);
+    expect(text).toContain(LINKS);
+    expect(text).toContain(HOOKS);
+    expect(loaded.config.theme).toBe("iceberg");
+    expect(saved).toHaveLength(1);
+    expect(events.some((e) => e.type === "config" && e.config.me === "Alex")).toBe(true);
+    const themes = (await (await app.request("/api/themes")).json()) as { defaultTheme: string };
+    expect(themes.defaultTheme).toBe("iceberg");
+    expect(await (await app.request("/theme.css")).text()).toContain("--surface: #e8e9ec;");
+  });
+
+  test("an invalid value is refused with a message and nothing is written", async () => {
+    const dir = scratch();
+    writeFileSync(join(dir, "config.json"), FIXTURE);
+    const { app, loaded } = await setup(dir);
+    const res = await app.request("/api/config", put({ digest: { at: "8am" }, board: { doneWindowDays: -1 } }));
+    expect(res.status).toBe(400);
+    const { error } = (await res.json()) as { error: { message: string } };
+    expect(error.message).toContain('digest.at must be a 24-hour time "HH:MM"');
+    expect(error.message).toContain("board.doneWindowDays must be an integer >= 0");
+    expect(readFileSync(join(dir, "config.json"), "utf8")).toBe(FIXTURE);
+    expect(loaded.config.digest).toEqual({ at: "08:00" });
+  });
+
+  test("an unknown theme or a key the modal doesn't own is refused", async () => {
+    const dir = scratch();
+    writeFileSync(join(dir, "config.json"), FIXTURE);
+    const { app } = await setup(dir);
+    expect((await app.request("/api/config", put({ theme: "nope" }))).status).toBe(400);
+    expect((await app.request("/api/config", put({ links: [] }))).status).toBe(400);
+    expect(readFileSync(join(dir, "config.json"), "utf8")).toBe(FIXTURE);
+  });
+
+  test("creates config.json when there is none", async () => {
+    const dir = join(scratch(), "abacus");
+    const { app } = await setup(dir);
+    expect((await app.request("/api/config", put({ colorScheme: "dark" }))).status).toBe(200);
+    expect(readFileSync(join(dir, "config.json"), "utf8")).toBe(`{\n  "colorScheme": "dark"\n}\n`);
+  });
+
+  test("writes through a symlinked file and a symlinked directory, leaving the links in place", async () => {
+    const real = scratch();
+    writeFileSync(join(real, "config.json"), FIXTURE);
+    const linkedFile = scratch();
+    symlinkSync(join(real, "config.json"), join(linkedFile, "config.json"));
+    const linkedDir = join(scratch(), "abacus");
+    symlinkSync(real, linkedDir);
+
+    await (await setup(linkedFile)).app.request("/api/config", put({ me: "Alex" }));
+    expect(lstatSync(join(linkedFile, "config.json")).isSymbolicLink()).toBe(true);
+    expect(readFileSync(join(real, "config.json"), "utf8")).toContain('"me": "Alex"');
+
+    await (await setup(linkedDir)).app.request("/api/config", put({ me: "Jo" }));
+    expect(lstatSync(linkedDir).isSymbolicLink()).toBe(true);
+    expect(readFileSync(join(real, "config.json"), "utf8")).toContain('"me": "Jo"');
+    expect(readdirSync(real)).toEqual(["config.json"]);
+  });
+});
+
+describe("POST /api/digest/test", () => {
+  test("delivers today's digest now and never records the day", async () => {
+    const dir = scratch();
+    writeFileSync(join(dir, "config.json"), FIXTURE);
+    const state = join(scratch(), "state");
+    const sent: DigestMessage[] = [];
+    const { app, store } = await setup(dir, { notify: (m) => sent.push(m), state });
+    await store.start();
+    const res = await app.request("/api/digest/test", { method: "POST" });
+    const body = (await res.json()) as DigestTestResponse;
+    expect(body).toMatchObject({ delivered: true, sample: false, title: "Test: 1 overdue" });
+    expect(sent).toEqual([{ title: body.title, body: body.body }]);
+    expect(() => readdirSync(state)).toThrow();
+    store.stop();
+  });
+
+  test("works without a digest key, and outside the app says it wasn't shown", async () => {
+    const dir = scratch();
+    const { app, store } = await setup(dir);
+    await store.start();
+    const body = (await (await app.request("/api/digest/test", { method: "POST" })).json()) as DigestTestResponse;
+    expect(body.delivered).toBe(false);
+    expect(body.title).toBe("Test: 1 overdue");
+    store.stop();
+  });
+});
+
+test("the test notification is a sample when nothing is due or overdue", () => {
+  const settings = { at: "08:00", workdaysOnly: false, overdue: true };
+  const { message, sample } = testDigestMessage(collectDigest([bead("t-1")], Date.now(), settings));
+  expect(sample).toBe(true);
+  expect(message.title).toBe("Test: nothing due");
+  expect(message.body).toContain("Nothing is due tomorrow or overdue");
+});
+
+describe("withOwnedSettings via a save", () => {
+  test("a hand edit to lanes on disk waits for a restart", async () => {
+    const dir = scratch();
+    writeFileSync(join(dir, "config.json"), FIXTURE);
+    const { app, loaded } = await setup(dir);
+    mkdirSync(join(dir, "themes"), { recursive: true });
+    writeFileSync(join(dir, "config.json"), FIXTURE.replace('"name": "Backlog"', '"name": "Inbox"'));
+    await app.request("/api/config", put({ me: "Alex" }));
+    expect(loaded.config.board.lanes[0]?.name).toBe("Backlog");
+    expect(loaded.config.me).toBe("Alex");
+  });
+});

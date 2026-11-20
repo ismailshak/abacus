@@ -201,6 +201,11 @@ export class BdCliBackend implements BeadsBackend {
     this.beadsPath = `${opts.beadsDir.replace(/\/+$/, "") || "/"}/.beads`;
   }
 
+  /** Config `me` or `allowOthersBeadStatusChanges` changed (a settings save). Writes from now on use them. */
+  setClaims(claims: ClaimOptions): void {
+    this.opts.claims = claims;
+  }
+
   private async run(args: string[]): Promise<SpawnResult> {
     try {
       return await this.opts.runtime.spawn([this.bin, ...args], {
