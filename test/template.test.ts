@@ -50,7 +50,7 @@ describe("matchBead", () => {
   test("empty field and invalid regex never match", () => {
     expect(matchBead({ id: "x", external_ref: null }, "external_ref", ".*")).toBeNull();
     expect(matchBead(b, "id", "(")).toBeNull();
-    expect(regexError("(")).toContain("");
+    expect(typeof regexError("(")).toBe("string");
     expect(regexError("^ok$")).toBeNull();
   });
 });

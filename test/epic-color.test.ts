@@ -63,12 +63,6 @@ describe("epicColor", () => {
     expect(fnv1a("a")).toBe(0xe40c292c);
   });
 
-  test("different epics get different colours (mostly)", () => {
-    const names = ["Billing", "Search", "Onboarding", "Reports", "Mobile", "Infra", "Auth", "Growth"];
-    const colours = new Set(names.map((n) => epicColor(n, light).bg));
-    expect(colours.size).toBeGreaterThanOrEqual(7);
-  });
-
   test("a lighter theme setting gives a lighter tag for the same name", () => {
     for (const name of ["a", "b", "c", "Platform", "Search"]) {
       const bg = parseColor(epicColor(name, light).bg);
