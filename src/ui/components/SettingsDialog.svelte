@@ -514,8 +514,10 @@
     min-width: 0;
     min-height: 30px;
   }
+  /* Controls narrower than the column sit flush right, ending on the same edge as the full-width ones. */
   .inline {
     flex-direction: row;
+    justify-content: flex-end;
     align-items: center;
     gap: 8px;
     color: var(--text-muted);
@@ -554,6 +556,7 @@
     flex: none;
   }
   .time {
+    align-self: flex-end;
     width: 120px;
   }
   .toggle {
@@ -582,6 +585,7 @@
   }
   .test {
     flex-direction: row;
+    justify-content: flex-end;
     align-items: center;
     gap: 12px;
     font-size: 12px;
