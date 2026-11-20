@@ -1,7 +1,7 @@
 <!--
   The settings dialog: the common config.json settings as a form (lib/settings.ts). Save writes only what
-  changed (PUT /api/config); the server applies it live and tells every window. Cancel or Esc drops the
-  edits. Mounted by Shell while ui.settingsOpen, so each opening starts from the running config.
+  changed (PUT /api/config); the server applies it live and tells every window. Cancel, Esc or a click on
+  the backdrop drops the edits. Mounted by Shell while ui.settingsOpen, so each opening starts from the running config.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -160,6 +160,7 @@
   tabindex="-1"
   bind:this={dialog}
   onclose={() => (ui.settingsOpen = false)}
+  onclick={(e) => e.target === dialog && close()}
   aria-labelledby="settings-title"
 >
   <form onsubmit={save}>
