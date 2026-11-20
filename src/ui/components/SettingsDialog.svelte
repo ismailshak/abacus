@@ -29,7 +29,6 @@
   /** The server's (or the form's) reason the last save failed, shown by the Save button. */
   let error = $state<string | null>(null);
   let testing = $state(false);
-  let testResult = $state<{ ok: boolean; text: string } | null>(null);
   let openProblem = $state<string | null>(null);
   let build = $state<string | null>(null);
 
@@ -91,16 +90,16 @@
 
   async function sendTest(): Promise<void> {
     testing = true;
-    testResult = null;
+    // A toast, not a line beside the button, so the row doesn't reflow under the pointer.
     try {
       const res = await fetch("/api/digest/test", { method: "POST" });
-      if (!res.ok) testResult = { ok: false, text: await message(res) };
+      if (!res.ok) showToast(await message(res), { tone: "error" });
       else {
         const body = (await res.json()) as DigestTestResponse;
-        testResult = { ok: true, text: `Sent “${body.title}”.` };
+        showToast(`Sent “${body.title}”`);
       }
     } catch {
-      testResult = { ok: false, text: "Couldn't reach the server." };
+      showToast("Couldn't reach the server.", { tone: "error" });
     } finally {
       testing = false;
     }
@@ -147,12 +146,12 @@
   </div>
 {/snippet}
 
+<!-- A checkbox row: the box leads and the label runs the full width of the row, truncating only at its end. -->
 {#snippet toggle(id: string, label: string, checked: boolean, set: (v: boolean) => void, help?: string)}
-  <div class="field">
-    {@render lab(id, label, help)}
-    <div class="value">
-      <input {id} class="check" type="checkbox" {checked} onchange={(e) => set(e.currentTarget.checked)} />
-    </div>
+  <div class="toggle">
+    <input {id} class="check" type="checkbox" {checked} onchange={(e) => set(e.currentTarget.checked)} />
+    <label for={id}>{label}</label>
+    {#if help}{@render info(label, help)}{/if}
   </div>
 {/snippet}
 
@@ -377,8 +376,6 @@
             </button>
             {#if !isNative}
               <span class="help">The test only works in the desktop app.</span>
-            {:else if testResult}
-              <span class:help={testResult.ok} class:error={!testResult.ok} role="status">{testResult.text}</span>
             {/if}
           </div>
         </div>
@@ -559,11 +556,27 @@
   .time {
     width: 120px;
   }
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 30px;
+    margin: 8px 0;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+  .toggle label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: var(--pointer);
+  }
   .check {
-    align-self: flex-start;
+    flex: none;
     width: 16px;
     height: 16px;
-    margin: 7px 0;
+    margin: 0;
     accent-color: var(--accent);
     cursor: var(--pointer);
   }
