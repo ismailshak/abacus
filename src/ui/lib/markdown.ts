@@ -54,6 +54,24 @@ function closer(src: string, marker: string, from: number): number {
   return -1;
 }
 
+/** The closing `*` for an emphasis opener at `from`, stepping over `**` pairs inside it, which are bold. */
+function starCloser(src: string, from: number): number {
+  for (let j = from; j < src.length; j++) {
+    if (src[j] !== "*") continue;
+    if (src[j + 1] === "*") {
+      const end = closer(src, "**", j + 2);
+      if (end !== -1) {
+        j = end + 1;
+        continue;
+      }
+    }
+    if (j === from || /\s/.test(src[from] ?? "")) return -1;
+    if (/\s/.test(src[j - 1] ?? "")) continue;
+    return j;
+  }
+  return -1;
+}
+
 function inline(src: string, ctx: InlineContext): string {
   let out = "";
   let i = 0;
@@ -81,6 +99,15 @@ function inline(src: string, ctx: InlineContext): string {
       }
     }
 
+    if (rest.startsWith("***")) {
+      const end = closer(src, "***", i + 3);
+      if (end !== -1) {
+        out += `<em><strong>${inline(src.slice(i + 3, end), ctx)}</strong></em>`;
+        i = end + 3;
+        continue;
+      }
+    }
+
     if (c === "*" && src[i + 1] === "*") {
       const end = closer(src, "**", i + 2);
       if (end !== -1) {
@@ -91,7 +118,7 @@ function inline(src: string, ctx: InlineContext): string {
     }
 
     if (c === "*" || (c === "_" && !WORD.test(prev()))) {
-      const end = closer(src, c, i + 1);
+      const end = c === "*" ? starCloser(src, i + 1) : closer(src, c, i + 1);
       // `_` only closes at a word edge, so snake_case stays plain.
       if (end !== -1 && (c === "*" || !WORD.test(src[end + 1] ?? ""))) {
         out += `<em>${inline(src.slice(i + 1, end), ctx)}</em>`;

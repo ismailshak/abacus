@@ -11,6 +11,16 @@ describe("emphasis edges", () => {
     expect(md("**bold *it* bold**")).toBe("<p><strong>bold <em>it</em> bold</strong></p>");
   });
 
+  test("bold nests inside emphasis", () => {
+    expect(md("*a **b** c*")).toBe("<p><em>a <strong>b</strong> c</em></p>");
+    expect(md("*a **b***")).toBe("<p><em>a <strong>b</strong></em></p>");
+  });
+
+  test("three stars are bold and emphasis together", () => {
+    expect(md("***x***")).toBe("<p><em><strong>x</strong></em></p>");
+    expect(md("a ***b c*** d")).toBe("<p>a <em><strong>b c</strong></em> d</p>");
+  });
+
   test("an unclosed opener stays literal", () => {
     expect(md("**unclosed")).toBe("<p>**unclosed</p>");
     expect(md("*unclosed")).toBe("<p>*unclosed</p>");
