@@ -19,7 +19,7 @@ A local kanban UI over the [`bd` (beads)](https://github.com/steveyegge/beads) i
 | `bun run check`         | lint, typecheck and tests                                                                                                    |
 | `bun run build:sidecar` | `bun run build` for the desktop app: compiles `src-tauri/binaries/abacus-server-<target triple>`                             |
 | `bun run app:dev`       | The desktop app in dev: `bun run dev`, then a native window on Vite (5173). Needs Rust (`mise install`)                      |
-| `bun run app:build`     | Builds the sidecar, then `src-tauri/target/release/bundle/macos/Abacus.app`                                                  |
+| `bun run app:build`     | Builds the sidecar, then `src-tauri/target.noindex/release/bundle/macos/Abacus.app`                                          |
 | `bun run app:install`   | `app:build`, then replaces `/Applications/Abacus.app` with it (quitting and reopening a running copy)                        |
 | `bun run app:icon`      | Regenerates the bundled icons in `src-tauri/icons/` from `app-icon.svg`                                                      |
 

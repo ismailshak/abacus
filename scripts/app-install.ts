@@ -9,7 +9,7 @@ const conf = (await Bun.file(join(root, "src-tauri/tauri.conf.json")).json()) as
   productName: string;
   identifier: string;
 };
-const built = join(root, `src-tauri/target/release/bundle/macos/${conf.productName}.app`);
+const built = join(root, `src-tauri/target.noindex/release/bundle/macos/${conf.productName}.app`);
 const installed = `/Applications/${conf.productName}.app`;
 
 async function run(cmd: string[]): Promise<{ code: number; out: string }> {

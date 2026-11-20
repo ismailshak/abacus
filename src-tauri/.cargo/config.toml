@@ -1,0 +1,4 @@
+# Spotlight skips folders whose name ends in .noindex, so the built Abacus.app stays out of Spotlight and Alfred
+# (only the installed copy in /Applications shows up there).
+[build]
+target-dir = "target.noindex"
