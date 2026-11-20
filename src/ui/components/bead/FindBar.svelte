@@ -1,7 +1,8 @@
 <!--
   Find in the bead modal (Cmd+F on macOS, Ctrl+F elsewhere). Searches the text of the modal's main column:
-  the title, every text section, comments and relations, but not its controls or section labels. Matches are
-  painted with the CSS Custom Highlight API (styles in bead.css), so the rendered markdown is never rewritten.
+  the title, every text section, comments and relations, but not its controls, section labels or the
+  created / updated line. Matches are painted with the CSS Custom Highlight API (styles in bead.css), so the
+  rendered markdown is never rewritten.
 
   Enter / Shift+Enter (or Cmd+G / Cmd+Shift+G) step through matches, wrapping at the ends; stepping onto a
   match in a folded section unfolds it. Esc closes the bar and clears the highlights; the modal stays open.
@@ -34,6 +35,7 @@
   const SKIP = [
     ".top",
     ".section-index",
+    ".stamps",
     ".text-section > header",
     ".adders",
     ".add",
@@ -120,19 +122,38 @@
     return out;
   }
 
+  /**
+   * The two registered highlights, made once and then changed in place. WebKit repaints the ranges a Highlight
+   * gains or loses, but not those of a Highlight replaced in the registry, so swapping in new ones each time
+   * left earlier keystrokes' matches painted.
+   */
+  let marks: { all: Highlight; current: Highlight } | null = null;
+
   function paint(): void {
     if (!highlightable) return;
+    if (!marks) {
+      marks = { all: new Highlight(), current: new Highlight() };
+      marks.current.priority = 1;
+      CSS.highlights.set("find-match", marks.all);
+      CSS.highlights.set("find-current", marks.current);
+    }
     const current = ranges[findBar.current];
-    CSS.highlights.set("find-match", new Highlight(...ranges.filter((r) => r !== current)));
-    const mark = current ? new Highlight(current) : new Highlight();
-    mark.priority = 1;
-    CSS.highlights.set("find-current", mark);
+    marks.all.clear();
+    marks.current.clear();
+    for (const r of ranges) (r === current ? marks.current : marks.all).add(r);
   }
 
   function unpaint(): void {
-    if (!highlightable) return;
+    marks?.all.clear();
+    marks?.current.clear();
+  }
+
+  function unregister(): void {
+    unpaint();
+    if (!marks) return;
     CSS.highlights.delete("find-match");
     CSS.highlights.delete("find-current");
+    marks = null;
   }
 
   /** Run the search again. `restart` goes back to the first match and brings it into view; otherwise the current one stays put. */
@@ -252,7 +273,7 @@
       },
     }),
   );
-  onMount(() => unpaint);
+  onMount(() => unregister);
 </script>
 
 {#if findBar.open}
