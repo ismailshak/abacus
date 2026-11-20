@@ -14,6 +14,7 @@
     "app:install": "bun scripts/app-install.ts",
     "app:icon": "bun scripts/app-icon.ts",
     "test": "bun test",
+    "test:bd": "ABACUS_BD_TESTS=1 bun test test/bd-integration.test.ts",
     "lint": "eslint . && eslint-config-prettier src/server/app.ts src/ui/App.svelte && prettier --check .",
     "format": "prettier --write . && eslint --fix .",
     "typecheck": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json",

@@ -194,7 +194,7 @@ Status moves: `bd update --claim` only takes an `open` bead that is unassigned o
 
 Live refresh: the server watches `<beadsDir>/.beads` and reloads (debounced, coalesced, in the same queue) when the embedded Dolt manifest changes, falling back to `.beads/last-touched` for other backends. Changes are diffed per bead, so the reload after our own write is normally silent.
 
-`ABACUS_BD` overrides the `bd` binary. `bun scripts/record-fixtures.ts` re-records `test/fixtures/bd-<version>/` from a synthetic scratch database after a bd upgrade. The integration test runs real bd in a temp database; set `ABACUS_SKIP_BD_TESTS=1` to skip it.
+`ABACUS_BD` overrides the `bd` binary. `bun scripts/record-fixtures.ts` re-records `test/fixtures/bd-<version>/` from a synthetic scratch database after a bd upgrade. The integration test (`test/bd-integration.test.ts`) runs real bd in a temp database. It is slow, so it is opt-in: `bun run test:bd` (sets `ABACUS_BD_TESTS=1`).
 
 ## Portability rule
 

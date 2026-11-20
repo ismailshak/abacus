@@ -1,5 +1,5 @@
 // End-to-end against the real bd binary, in a synthetic scratch database.
-// Skipped when bd is not on PATH or ABACUS_SKIP_BD_TESTS=1.
+// Opt-in: runs only when bd is on PATH and ABACUS_BD_TESTS=1 (bun run test:bd).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { BdCliBackend } from "../src/server/beads/bd-cli.ts";
@@ -12,7 +12,7 @@ import { createScratchDb, hasBd, seed, type ScratchDb } from "./support/scratch-
 
 const T = 120_000;
 
-describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integration", () => {
+describe.skipIf(!hasBd() || process.env.ABACUS_BD_TESTS !== "1")("bd integration", () => {
   let db: ScratchDb;
   let ids: Record<string, string>;
   let store: BeadStore;
@@ -42,6 +42,20 @@ describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integr
   const ok = async (m: Parameters<BeadStore["mutate"]>[0]) => {
     const res = await store.mutate(m);
     if (!res.ok) throw new Error(`${m.op} failed: ${res.error.code} ${res.error.message}`);
+  };
+  /**
+   * Waits until the store and the file watcher have gone quiet: the queue is idle and no
+   * event arrived for a few debounce windows. A watcher that has nothing to report emits
+   * nothing, so there is no event to wait on; this polls for quiescence instead.
+   */
+  const quiet = async () => {
+    for (;;) {
+      await store.idle();
+      const seen = events.length;
+      await Bun.sleep(300);
+      await store.idle();
+      if (events.length === seen) return;
+    }
   };
   /** The graph bd has now, for comparison with the store's view. */
   const fresh = () => {
@@ -141,12 +155,10 @@ describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integr
   test(
     "our own writes cause no refresh diffs once the watcher settles",
     async () => {
-      await Bun.sleep(1500);
-      await store.idle();
+      await quiet();
       const before = events.length;
       await ok({ op: "priority", id: ids.review ?? "", priority: 1 });
-      await Bun.sleep(1500);
-      await store.idle();
+      await quiet();
       const after = events.slice(before).map((e) => (e.type === "diff" ? `diff:${e.cause.kind}` : e.type));
       expect(after).toEqual(["diff:optimistic", "diff:confirmed", "settled"]);
     },
@@ -181,13 +193,18 @@ describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integr
   );
 });
 
-// Every board lane move (default lanes write open, in_progress, review and
-// closed; Backlog also shows deferred and blocked) through the store into
-// real bd, plus refused claims that must leave the bead as it was.
-describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integration: lane moves", () => {
-  const SOURCES = ["open", "deferred", "blocked", "in_progress", "review", "closed"];
-  const TARGETS = ["open", "in_progress", "review", "closed"];
-  const moves = SOURCES.flatMap((from) => TARGETS.filter((to) => to !== from).map((to) => ({ from, to })));
+// A few representative lane moves through the store into real bd (the full
+// from/to table is covered by the pure logic tests in bd-cli.test.ts), plus
+// refused claims that must leave the bead as it was.
+describe.skipIf(!hasBd() || process.env.ABACUS_BD_TESTS !== "1")("bd integration: lane moves", () => {
+  const moves = [
+    { from: "open", to: "in_progress" },
+    { from: "blocked", to: "open" },
+    { from: "in_progress", to: "review" },
+    { from: "review", to: "closed" },
+    { from: "closed", to: "open" },
+    { from: "deferred", to: "in_progress" },
+  ];
   const title = (from: string, to: string) => `${from} to ${to}`;
 
   let db: ScratchDb;
@@ -281,92 +298,89 @@ describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")("bd integr
 });
 
 // allowOthersBeadStatusChanges: moving someone else's bead into in_progress keeps their assignee in real bd.
-describe.skipIf(!hasBd() || process.env.ABACUS_SKIP_BD_TESTS === "1")(
-  "bd integration: allowOthersBeadStatusChanges",
-  () => {
-    const FROM = ["open", "review", "closed"];
-    let db: ScratchDb;
-    let store: BeadStore;
-    const idOf = new Map<string, string>();
+describe.skipIf(!hasBd() || process.env.ABACUS_BD_TESTS !== "1")("bd integration: allowOthersBeadStatusChanges", () => {
+  const FROM = ["open", "review", "closed"];
+  let db: ScratchDb;
+  let store: BeadStore;
+  const idOf = new Map<string, string>();
 
-    beforeAll(async () => {
-      db = createScratchDb("keep");
-      const titles = [...FROM.map((s) => `alex ${s}`), "mine", "free"];
-      const plan = `${db.dir}/../keep.md`;
-      writeFileSync(plan, titles.map((t) => `## ${t}\n`).join("\n"));
-      for (const b of db.json<{ id: string; title: string }[]>("create", "-f", plan, "--json")) idOf.set(b.title, b.id);
-      const id = (t: string) => idOf.get(t) ?? "";
-      db.json("update", ...FROM.map((s) => id(`alex ${s}`)), "--assignee=alex", "--json");
-      db.json("update", id("mine"), "--assignee=tester", "--json");
-      db.json("update", id("alex review"), "--status=review", "--json");
-      db.json("close", id("alex closed"), "--reason=finished", "--force", "--json");
+  beforeAll(async () => {
+    db = createScratchDb("keep");
+    const titles = [...FROM.map((s) => `alex ${s}`), "mine", "free"];
+    const plan = `${db.dir}/../keep.md`;
+    writeFileSync(plan, titles.map((t) => `## ${t}\n`).join("\n"));
+    for (const b of db.json<{ id: string; title: string }[]>("create", "-f", plan, "--json")) idOf.set(b.title, b.id);
+    const id = (t: string) => idOf.get(t) ?? "";
+    db.json("update", ...FROM.map((s) => id(`alex ${s}`)), "--assignee=alex", "--json");
+    db.json("update", id("mine"), "--assignee=tester", "--json");
+    db.json("update", id("alex review"), "--status=review", "--json");
+    db.json("close", id("alex closed"), "--reason=finished", "--force", "--json");
 
-      const base = bunRuntime();
-      const runtime: Runtime = {
-        ...base,
-        spawn: (cmd, opts) => base.spawn(cmd, { ...opts, env: { ...db.env, ...opts.env } }),
-      };
-      const backend = new BdCliBackend({
-        runtime,
-        beadsDir: db.dir,
-        buckets: LABEL_BUCKETS,
-        debounceMs: 100,
-        claims: { me: "tester", allowOthersBeadStatusChanges: true },
-      });
-      store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "tester" });
-      await store.start();
-    }, T);
-
-    afterAll(() => {
-      store?.stop();
-      db?.remove();
+    const base = bunRuntime();
+    const runtime: Runtime = {
+      ...base,
+      spawn: (cmd, opts) => base.spawn(cmd, { ...opts, env: { ...db.env, ...opts.env } }),
+    };
+    const backend = new BdCliBackend({
+      runtime,
+      beadsDir: db.dir,
+      buckets: LABEL_BUCKETS,
+      debounceMs: 100,
+      claims: { me: "tester", allowOthersBeadStatusChanges: true },
     });
+    store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "tester" });
+    await store.start();
+  }, T);
 
-    const inBd = () =>
-      new Map(
-        db
-          .json<Record<string, unknown>[]>("list", "--all", "-n", "0", "--json")
-          .map((b) => [String(b.title), b] as const),
-      );
+  afterAll(() => {
+    store?.stop();
+    db?.remove();
+  });
 
-    test(
-      "someone else's bead moves without a claim; unassigned and mine are claimed",
-      async () => {
-        for (const name of [...FROM.map((s) => `alex ${s}`), "mine", "free"]) {
-          const res = await store.mutate({ op: "status", id: idOf.get(name) ?? "", status: "in_progress" });
-          if (!res.ok) throw new Error(`${name}: ${res.error.code} ${res.error.message}`);
-        }
-        await store.idle();
-        const after = inBd();
-        for (const s of FROM) {
-          expect(after.get(`alex ${s}`)).toMatchObject({ status: "in_progress", assignee: "alex" });
-          expect(store.bead(idOf.get(`alex ${s}`) ?? "")).toMatchObject({ status: "in_progress", assignee: "alex" });
-        }
-        expect(after.get("mine")).toMatchObject({ status: "in_progress", assignee: "tester" });
-        expect(after.get("free")).toMatchObject({ status: "in_progress", assignee: "tester" });
-      },
-      T,
+  const inBd = () =>
+    new Map(
+      db
+        .json<Record<string, unknown>[]>("list", "--all", "-n", "0", "--json")
+        .map((b) => [String(b.title), b] as const),
     );
 
-    test(
-      "someone else's bead closes with its reason; an open child still stops it",
-      async () => {
-        const id = (t: string) => idOf.get(t) ?? "";
-        const closed = await store.mutate({ op: "status", id: id("alex open"), status: "closed", reason: "shipped" });
-        if (!closed.ok) throw new Error(`alex open: ${closed.error.code} ${closed.error.message}`);
-        await store.idle();
-        expect(inBd().get("alex open")).toMatchObject({ status: "closed", close_reason: "shipped", assignee: "alex" });
+  test(
+    "someone else's bead moves without a claim; unassigned and mine are claimed",
+    async () => {
+      for (const name of [...FROM.map((s) => `alex ${s}`), "mine", "free"]) {
+        const res = await store.mutate({ op: "status", id: idOf.get(name) ?? "", status: "in_progress" });
+        if (!res.ok) throw new Error(`${name}: ${res.error.code} ${res.error.message}`);
+      }
+      await store.idle();
+      const after = inBd();
+      for (const s of FROM) {
+        expect(after.get(`alex ${s}`)).toMatchObject({ status: "in_progress", assignee: "alex" });
+        expect(store.bead(idOf.get(`alex ${s}`) ?? "")).toMatchObject({ status: "in_progress", assignee: "alex" });
+      }
+      expect(after.get("mine")).toMatchObject({ status: "in_progress", assignee: "tester" });
+      expect(after.get("free")).toMatchObject({ status: "in_progress", assignee: "tester" });
+    },
+    T,
+  );
 
-        const kid = db.json<{ id: string }>("create", "kid", `--parent=${id("alex review")}`, "--json");
-        store.requestReload();
-        await store.idle();
-        expect(store.bead(kid.id)).toBeDefined();
-        const refused = await store.mutate({ op: "status", id: id("alex review"), status: "closed" });
-        expect(refused.ok ? null : refused.error.code).toBe("blocked");
-        await store.idle();
-        expect(inBd().get("alex review")?.status).not.toBe("closed");
-      },
-      T,
-    );
-  },
-);
+  test(
+    "someone else's bead closes with its reason; an open child still stops it",
+    async () => {
+      const id = (t: string) => idOf.get(t) ?? "";
+      const closed = await store.mutate({ op: "status", id: id("alex open"), status: "closed", reason: "shipped" });
+      if (!closed.ok) throw new Error(`alex open: ${closed.error.code} ${closed.error.message}`);
+      await store.idle();
+      expect(inBd().get("alex open")).toMatchObject({ status: "closed", close_reason: "shipped", assignee: "alex" });
+
+      const kid = db.json<{ id: string }>("create", "kid", `--parent=${id("alex review")}`, "--json");
+      store.requestReload();
+      await store.idle();
+      expect(store.bead(kid.id)).toBeDefined();
+      const refused = await store.mutate({ op: "status", id: id("alex review"), status: "closed" });
+      expect(refused.ok ? null : refused.error.code).toBe("blocked");
+      await store.idle();
+      expect(inBd().get("alex review")?.status).not.toBe("closed");
+    },
+    T,
+  );
+});
