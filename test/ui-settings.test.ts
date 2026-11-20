@@ -2,16 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import type { Config } from "../src/shared/types.ts";
 import { helpSections } from "../src/ui/lib/keys.ts";
-import {
-  addBucketRow,
-  addStatusRow,
-  assignDeep,
-  formProblem,
-  isEmptyUpdate,
-  removeNameRow,
-  settingsForm,
-  settingsUpdate,
-} from "../src/ui/lib/settings.ts";
+import { assignDeep, formProblem, isEmptyUpdate, settingsForm, settingsUpdate } from "../src/ui/lib/settings.ts";
 import { keyScope } from "../src/ui/lib/view.ts";
 
 const config = (over: Partial<Config> = {}): Config => ({ ...structuredClone(DEFAULT_CONFIG), ...over });
@@ -28,11 +19,11 @@ describe("settingsForm", () => {
       "blocked",
       "pinned",
     ]);
-    expect(form.statusNames.at(-1)).toEqual({ status: "pinned", name: "", known: true });
+    expect(form.statusNames.at(-1)).toEqual({ status: "pinned", name: "" });
     expect(form.bucketNames).toEqual([
-      { bucket: "b-home", name: "Home", known: false },
-      { bucket: "b-work", name: "Work", known: true },
-      { bucket: "b-zoo", name: "", known: true },
+      { bucket: "b-home", name: "Home" },
+      { bucket: "b-work", name: "Work" },
+      { bucket: "b-zoo", name: "" },
     ]);
   });
 
@@ -126,12 +117,12 @@ describe("settingsUpdate", () => {
 describe("formProblem", () => {
   test("a digest needs a time, and every priority a name", () => {
     const form = settingsForm(config(), [], []);
-    expect(formProblem(form, config())).toBeNull();
+    expect(formProblem(form)).toBeNull();
     form.digest.on = true;
-    expect(formProblem(form, config())).toBe("Choose a time for the daily digest.");
+    expect(formProblem(form)).toBe("Choose a time for the daily digest.");
     form.digest.at = "07:00";
     form.priorities[1] = "  ";
-    expect(formProblem(form, config())).toBe("Every priority needs a name.");
+    expect(formProblem(form)).toBe("Every priority needs a name.");
   });
 });
 
@@ -165,77 +156,5 @@ describe("settings scope", () => {
   test(", opens settings from the views, listed in help", () => {
     const rows = helpSections("board").everywhere.map((r) => [r.command, r.seqs]);
     expect(rows).toContainEqual(["settings.open", [","]]);
-  });
-});
-
-describe("adding and removing names", () => {
-  const c = () =>
-    config({
-      statusNames: { open: "To do", legacy: "Old" },
-      buckets: { ...DEFAULT_CONFIG.buckets, names: { "b-home": "Home" } },
-    });
-
-  test("removing a known row clears its name; any other leaves the list", () => {
-    const cfg = c();
-    const form = settingsForm(cfg, ["open"], ["b-work"]);
-    removeNameRow(form.statusNames, form.statusNames[0]!);
-    removeNameRow(
-      form.statusNames,
-      form.statusNames.find((r) => r.status === "legacy")!,
-    );
-    removeNameRow(
-      form.bucketNames,
-      form.bucketNames.find((r) => r.bucket === "b-home")!,
-    );
-    expect(form.statusNames.map((r) => r.status)).toEqual(["open"]);
-    expect(form.statusNames[0]?.name).toBe("");
-    expect(settingsUpdate(form, cfg)).toEqual({
-      statusNames: { open: null, legacy: null },
-      buckets: { names: {} },
-    });
-  });
-
-  test("an added status is sent under its key; a blank added row sends nothing", () => {
-    const cfg = c();
-    const form = settingsForm(cfg, ["open"], []);
-    addStatusRow(form);
-    expect(isEmptyUpdate(settingsUpdate(form, cfg))).toBe(true);
-    expect(formProblem(form, cfg)).toBeNull();
-    const row = form.statusNames.at(-1)!;
-    row.status = " pinned ";
-    row.name = "Pinned";
-    expect(formProblem(form, cfg)).toBeNull();
-    expect(settingsUpdate(form, cfg)).toEqual({ statusNames: { pinned: "Pinned" } });
-  });
-
-  test("an added bucket starts with the prefix and goes into buckets.names", () => {
-    const cfg = c();
-    const form = settingsForm(cfg, [], []);
-    addBucketRow(form, cfg);
-    const row = form.bucketNames.at(-1)!;
-    expect(row.bucket).toBe(cfg.buckets.prefix);
-    expect(isEmptyUpdate(settingsUpdate(form, cfg))).toBe(true);
-    row.bucket = `${cfg.buckets.prefix}ops`;
-    row.name = "Ops";
-    expect(settingsUpdate(form, cfg)).toEqual({
-      buckets: { names: { "b-home": "Home", [`${cfg.buckets.prefix}ops`]: "Ops" } },
-    });
-  });
-
-  test("an added row needs a key, a new key, and for buckets the prefix", () => {
-    const cfg = c();
-    const form = settingsForm(cfg, ["open"], []);
-    addStatusRow(form);
-    form.statusNames.at(-1)!.name = "X";
-    expect(formProblem(form, cfg)).toBe("Give the new status a key.");
-    form.statusNames.at(-1)!.status = "open";
-    expect(formProblem(form, cfg)).toBe("open is already listed.");
-    form.statusNames.pop();
-    addBucketRow(form, cfg);
-    const row = form.bucketNames.at(-1)!;
-    row.bucket = "ops";
-    expect(formProblem(form, cfg)).toBe(`A bucket key starts with ${cfg.buckets.prefix}.`);
-    row.bucket = "b-home";
-    expect(formProblem(form, cfg)).toBe("b-home is already listed.");
   });
 });

@@ -11,15 +11,7 @@
   import { copyText } from "../lib/clipboard.ts";
   import { getApp } from "../lib/context.ts";
   import { isNative } from "../lib/native.ts";
-  import {
-    addBucketRow,
-    addStatusRow,
-    formProblem,
-    isEmptyUpdate,
-    removeNameRow,
-    settingsForm,
-    settingsUpdate,
-  } from "../lib/settings.ts";
+  import { formProblem, isEmptyUpdate, settingsForm, settingsUpdate } from "../lib/settings.ts";
   import { clearBrowserChoice, themeChoice, themeLabel } from "../lib/theme-choice.svelte.ts";
   import { showToast } from "../lib/toasts.svelte.ts";
   import { tooltip } from "../lib/tooltip.svelte.ts";
@@ -71,7 +63,7 @@
     e.preventDefault();
     if (saving) return;
     if (!dirty) return close();
-    error = formProblem(form, config);
+    error = formProblem(form);
     if (error !== null) return;
     saving = true;
     try {
@@ -162,21 +154,6 @@
       <input {id} class="check" type="checkbox" {checked} onchange={(e) => set(e.currentTarget.checked)} />
     </div>
   </div>
-{/snippet}
-
-{#snippet remove(what: string, onclick: () => void)}
-  <button type="button" class="x" aria-label={what} use:tooltip={{ text: what, placement: "top" }} {onclick}>
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.4"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
-    </svg>
-  </button>
 {/snippet}
 
 <dialog
@@ -417,63 +394,22 @@
           {#each form.priorities.keys() as p (p)}
             <label for="set-p{p}" class="key">P{p}</label>
             <input id="set-p{p}" class="control" type="text" bind:value={form.priorities[p]} />
-            <span></span>
           {/each}
         </div>
         <h4 class="label">Statuses</h4>
         <div class="names">
-          {#each form.statusNames as row (row)}
-            {#if row.added}
-              <input
-                class="control key-input"
-                type="text"
-                aria-label="Status key"
-                placeholder="status"
-                spellcheck="false"
-                bind:value={row.status}
-              />
-              <input class="control" type="text" aria-label="Name for {row.status}" bind:value={row.name} />
-            {:else}
-              <label for="set-s-{row.status}" class="key">{row.status}</label>
-              <input
-                id="set-s-{row.status}"
-                class="control"
-                type="text"
-                placeholder={row.status}
-                bind:value={row.name}
-              />
-            {/if}
-            {@render remove(row.known ? "Clear name" : "Remove", () => removeNameRow(form.statusNames, row))}
+          {#each form.statusNames as row (row.status)}
+            <label for="set-s-{row.status}" class="key">{row.status}</label>
+            <input id="set-s-{row.status}" class="control" type="text" placeholder={row.status} bind:value={row.name} />
           {/each}
         </div>
-        <button type="button" class="linkish add" onclick={() => addStatusRow(form)}>Add a status</button>
         <h4 class="label">Buckets</h4>
         <div class="names">
-          {#each form.bucketNames as row (row)}
-            {#if row.added}
-              <input
-                class="control key-input"
-                type="text"
-                aria-label="Bucket key"
-                placeholder="bucket"
-                spellcheck="false"
-                bind:value={row.bucket}
-              />
-              <input class="control" type="text" aria-label="Name for {row.bucket}" bind:value={row.name} />
-            {:else}
-              <label for="set-b-{row.bucket}" class="key">{row.bucket}</label>
-              <input
-                id="set-b-{row.bucket}"
-                class="control"
-                type="text"
-                placeholder={row.bucket}
-                bind:value={row.name}
-              />
-            {/if}
-            {@render remove(row.known ? "Clear name" : "Remove", () => removeNameRow(form.bucketNames, row))}
+          {#each form.bucketNames as row (row.bucket)}
+            <label for="set-b-{row.bucket}" class="key">{row.bucket}</label>
+            <input id="set-b-{row.bucket}" class="control" type="text" placeholder={row.bucket} bind:value={row.name} />
           {/each}
         </div>
-        <button type="button" class="linkish add" onclick={() => addBucketRow(form, config)}>Add a bucket</button>
       </section>
     </div>
 
@@ -637,8 +573,7 @@
     gap: 12px;
     font-size: 12px;
   }
-  .info,
-  .x {
+  .info {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -654,40 +589,22 @@
     width: 16px;
     height: 16px;
   }
-  .x {
-    width: 24px;
-    height: 24px;
-  }
   .info svg {
     width: 14px;
     height: 14px;
   }
-  .x svg {
-    width: 12px;
-    height: 12px;
-  }
-  .info:hover,
-  .x:hover {
+  .info:hover {
     color: var(--text);
   }
-  .info:focus-visible,
-  .x:focus-visible {
+  .info:focus-visible {
     outline: 2px solid var(--focus);
-  }
-  .add {
-    display: block;
-    margin: 8px 0 0;
   }
   .names {
     display: grid;
-    grid-template-columns: 170px 1fr 24px;
+    grid-template-columns: 170px 1fr;
     gap: 6px 12px;
     align-items: center;
     font-size: 13px;
-  }
-  .key-input {
-    font-family: var(--font-mono);
-    font-size: 12px;
   }
   .key {
     overflow: hidden;
