@@ -15,6 +15,7 @@
   import type { Bead } from "../../shared/types.ts";
   import { bucketTag, epicOf, firstName, shortTitle } from "../lib/bead-info.ts";
   import { blockersOf, isDeferred } from "../lib/board.ts";
+  import { metaTags } from "../lib/card-meta.ts";
   import { getApp } from "../lib/context.ts";
   import { showsLogicalRing } from "../lib/focus-ring.ts";
   import { ui } from "../lib/ui.svelte.ts";
@@ -77,6 +78,18 @@
   const due = $derived(dueInfo(bead, { now, deferred, done }));
   const priorityName = $derived(config.priorities[bead.priority] ?? `P${bead.priority}`);
   const other = $derived(bead.assignee !== null && bead.assignee !== "" && bead.assignee !== config.me);
+  /** The meta row's tags after the priority, in display order. */
+  const tags = $derived(
+    metaTags({
+      blocked: blocked.blocked,
+      fold: !!fold,
+      bucket: !!bucket,
+      epic: !!epic,
+      waiting: waiting.length > 0,
+      who: other,
+      due: !!due,
+    }),
+  );
   const blockedTitle = $derived(
     blocked.by.length > 0 ? `Blocked by ${blocked.by.join(", ")}` : blocked.blocked ? "Blocked" : "",
   );
@@ -155,78 +168,74 @@
   {/if}
   <div class="card-meta">
     <span class="prio" use:tooltip={`P${bead.priority} · ${priorityName}`}><i></i>P{bead.priority}</span>
-    {#if blocked.blocked}
-      <span class="blocked" use:tooltip={blocked.by.length > 0 ? `${blockedTitle} (r to see)` : blockedTitle}>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
-          <circle cx="8" cy="8" r="5.5" /><path d="M4.2 11.8 11.8 4.2" />
-        </svg>
-        <span class="sr-only">{blockedTitle}</span>
-      </span>
-    {/if}
-    {#if fold}
-      <!-- Mouse affordance only: z a folds from the keyboard. The board handles the click; pointerdown must not start a drag. -->
-      <button
-        type="button"
-        class="fold"
-        tabindex="-1"
-        data-fold={fold.group}
-        aria-expanded={!fold.folded}
-        aria-label="{fold.folded ? 'Show' : 'Hide'} {fold.count} subtask{fold.count === 1 ? '' : 's'}"
-        use:tooltip={{
-          text: fold.folded ? `Show ${fold.count} subtask${fold.count === 1 ? "" : "s"}` : "Hide subtasks",
-          command: "fold.toggle",
-        }}
-        onpointerdown={(e) => e.stopPropagation()}
-        ><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"
-          ><path d="M4 6l4 4 4-4" /></svg
-        >{#if fold.folded}<span>{fold.count}</span>{/if}</button
-      >
-    {/if}
-    {#if bucket}
-      <!-- Mouse affordance only, like the epic tag: f b filters by bucket from the keyboard, so no extra tab stop per card. -->
-      <button
-        type="button"
-        class="bucket"
-        use:tooltip={`Filter by bucket: ${bucket.name}${bucket.extra > 0 ? ` (also ${bucket.all.slice(1).join(", ")})` : ""}`}
-        tabindex="-1"
-        onclick={() => bucketKey !== null && addValue(filters.buckets, bucketKey)}
-        ><span class="bucket-name">{bucket.name}</span>{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</button
-      >
-    {/if}
-    {#if epic}
-      <!-- Mouse affordance only: f e filters by epic from the keyboard and the bead's modal links to the epic, so no extra tab stop per card. -->
-      <button
-        type="button"
-        class="epic-tag"
-        style={epicStyle(epicName)}
-        use:tooltip={`Filter by epic: ${epic.title}`}
-        tabindex="-1"
-        onclick={() => addValue(filters.epics, epic.id)}>{epicName}</button
-      >
-    {/if}
-    {#if waiting.length > 0}
-      <span class="waiting" use:tooltip={`Waiting on ${waitingNames.join(", ")}`}>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
-          <circle cx="8" cy="5.5" r="2.6" /><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3" />
-        </svg>
-        <span class="waiting-text" aria-hidden="true"
-          >waiting on {waitingNames[0]}{#if waiting.length > 1}<b>+{waiting.length - 1}</b>{/if}</span
+    {#each tags as tag (tag)}
+      {#if tag === "blocked"}
+        <span class="blocked" use:tooltip={blocked.by.length > 0 ? `${blockedTitle} (r to see)` : blockedTitle}>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5" /><path d="M4.2 11.8 11.8 4.2" />
+          </svg>
+          <span class="sr-only">{blockedTitle}</span>
+        </span>
+      {:else if tag === "fold" && fold}
+        <!-- Mouse affordance only: z a folds from the keyboard. The board handles the click; pointerdown must not start a drag. -->
+        <button
+          type="button"
+          class="fold"
+          tabindex="-1"
+          data-fold={fold.group}
+          aria-expanded={!fold.folded}
+          aria-label="{fold.folded ? 'Show' : 'Hide'} {fold.count} subtask{fold.count === 1 ? '' : 's'}"
+          use:tooltip={{
+            text: fold.folded ? `Show ${fold.count} subtask${fold.count === 1 ? "" : "s"}` : "Hide subtasks",
+            command: "fold.toggle",
+          }}
+          onpointerdown={(e) => e.stopPropagation()}
+          ><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"
+            ><path d="M4 6l4 4 4-4" /></svg
+          >{#if fold.folded}<span>{fold.count}</span>{/if}</button
         >
-        <span class="sr-only">Waiting on {waitingNames.join(", ")}</span>
-      </span>
-    {/if}
-    {#if other}
-      <span class="who" use:tooltip={`Assigned to ${bead.assignee}`}>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
-          <circle cx="8" cy="5.5" r="2.6" /><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3" />
-        </svg>
-        <span class="who-name" aria-hidden="true">{firstName(bead.assignee ?? "")}</span>
-        <span class="sr-only">{bead.assignee}</span>
-      </span>
-    {/if}
-    {#if due}
-      <span class="card-due" data-tone={due.tone} use:tooltip={due.title}>{due.text}</span>
-    {/if}
+      {:else if tag === "bucket" && bucket}
+        <!-- Mouse affordance only, like the epic tag: f b filters by bucket from the keyboard, so no extra tab stop per card. -->
+        <button
+          type="button"
+          class="bucket"
+          use:tooltip={`Filter by bucket: ${bucket.name}${bucket.extra > 0 ? ` (also ${bucket.all.slice(1).join(", ")})` : ""}`}
+          tabindex="-1"
+          onclick={() => bucketKey !== null && addValue(filters.buckets, bucketKey)}
+          ><span class="bucket-name">{bucket.name}</span>{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</button
+        >
+      {:else if tag === "epic" && epic}
+        <!-- Mouse affordance only: f e filters by epic from the keyboard and the bead's modal links to the epic, so no extra tab stop per card. -->
+        <button
+          type="button"
+          class="epic-tag"
+          style={epicStyle(epicName)}
+          use:tooltip={`Filter by epic: ${epic.title}`}
+          tabindex="-1"
+          onclick={() => addValue(filters.epics, epic.id)}>{epicName}</button
+        >
+      {:else if tag === "waiting"}
+        <span class="waiting" use:tooltip={`Waiting on ${waitingNames.join(", ")}`}>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+            <circle cx="8" cy="5.5" r="2.6" /><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3" />
+          </svg>
+          <span class="waiting-text" aria-hidden="true"
+            >waiting on {waitingNames[0]}{#if waiting.length > 1}<b>+{waiting.length - 1}</b>{/if}</span
+          >
+          <span class="sr-only">Waiting on {waitingNames.join(", ")}</span>
+        </span>
+      {:else if tag === "who" && other}
+        <span class="who" use:tooltip={`Assigned to ${bead.assignee}`}>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+            <circle cx="8" cy="5.5" r="2.6" /><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3" />
+          </svg>
+          <span class="who-name" aria-hidden="true">{firstName(bead.assignee ?? "")}</span>
+          <span class="sr-only">{bead.assignee}</span>
+        </span>
+      {:else if tag === "due" && due}
+        <span class="card-due" data-tone={due.tone} use:tooltip={due.title}>{due.text}</span>
+      {/if}
+    {/each}
   </div>
 </div>
 
