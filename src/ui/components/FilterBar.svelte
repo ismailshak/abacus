@@ -131,15 +131,22 @@
   }
   const plain = (label: (k: string) => string) => (k: string) => ({ key: k, label: label(k) });
 
-  const epicValue = $derived(
-    trigger(
+  /** Tone styles for a whole filter control (see TriggerValue.tone). */
+  const epicTone = (name: string) =>
+    `${epicStyle(name)};--tone-bg:var(--epic-bg);--tone-fg:var(--epic-fg);` +
+    `--tone-line:color-mix(in srgb, var(--epic-fg) 30%, var(--epic-bg))`;
+  const priorityTone = (p: number) =>
+    `--tone-bg:color-mix(in srgb, var(--priority-${p}) 18%, transparent);--tone-fg:var(--chrome-text);` +
+    `--tone-line:color-mix(in srgb, var(--priority-${p}) 60%, transparent)`;
+
+  // An epic filter takes the (first) epic's colour.
+  const epicValue = $derived.by(() => {
+    const v = trigger(
       "Epic",
-      filters.epics.map((id) => {
-        const name = epicName(id);
-        return { key: id, label: name, tagStyle: epicStyle(name) };
-      }),
-    ),
-  );
+      filters.epics.map((id) => ({ key: id, label: epicName(id) })),
+    );
+    return v && { ...v, tone: epicTone(v.items[0]!.label) };
+  });
   const bucketValue = $derived(trigger("Bucket", filters.buckets.map(plain(bucketLabel))));
   const typeValue = $derived(
     trigger(
@@ -150,13 +157,17 @@
   const labelValue = $derived(
     trigger(filters.labels.length > 1 ? "Labels" : "Label", filters.labels.map(plain((k) => k))),
   );
-  const priorityValue = $derived(
-    trigger(
+  // One priority tints the whole control; several keep the accent and show a dot each.
+  const priorityValue = $derived.by(() => {
+    const ps = [...filters.priorities].sort();
+    if (ps.length === 1)
+      return { prefix: null, items: [{ key: String(ps[0]), label: `P${ps[0]}` }], more: 0, tone: priorityTone(ps[0]!) };
+    return trigger(
       null,
-      [...filters.priorities].sort().map((p) => ({ key: String(p), label: `P${p}`, dot: p })),
+      ps.map((p) => ({ key: String(p), label: `P${p}`, dot: p })),
       true,
-    ),
-  );
+    );
+  });
   const assigneeValue = $derived(trigger("Assignee", filters.assignees.map(plain(assigneeLabel))));
 
   function clearAll(): void {

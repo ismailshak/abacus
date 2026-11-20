@@ -23,16 +23,21 @@
     typeIcon?: string;
   }
 
-  /** One selected value on the trigger, drawn like its menu row (tag, dot or icon). */
-  export type TriggerItem = Pick<MenuOption, "key" | "label" | "tagStyle" | "dot" | "typeIcon">;
+  /** One selected value on the trigger, with its menu row's dot or icon. */
+  export type TriggerItem = Pick<MenuOption, "key" | "label" | "dot" | "typeIcon">;
 
-  /** What the trigger shows while the filter is active: "Epic: [abacus] +2". */
+  /** What the trigger shows while the filter is active: "Epic: abacus +2". */
   export interface TriggerValue {
     /** Text before the values ("Epic"), or null to show the values alone. */
     prefix: string | null;
     items: TriggerItem[];
     /** Selected values not drawn, shown as "+N". */
     more: number;
+    /**
+     * Colour the whole control instead of the accent: a style setting --tone-bg, --tone-fg and
+     * --tone-line (for an epic, its tag colours; for one priority, a tint of it).
+     */
+    tone?: string;
   }
 </script>
 
@@ -166,7 +171,13 @@
 </script>
 
 <div class="menu" bind:this={wrapEl}>
-  <div class="ctl" class:is-active={value !== null} class:is-open={open}>
+  <div
+    class="ctl"
+    class:is-active={value !== null}
+    class:is-toned={!!value?.tone}
+    class:is-open={open}
+    style={value?.tone}
+  >
     <button
       bind:this={triggerEl}
       class="ctl-main"
@@ -179,16 +190,12 @@
         <span class="ctl-value">
           {#if value.prefix}<span class="ctl-prefix">{value.prefix}:</span>{/if}
           {#each value.items as it, i (it.key)}
-            {@const plain = !it.tagStyle && it.dot === undefined && it.typeIcon === undefined}
+            {@const plain = it.dot === undefined && it.typeIcon === undefined}
             <span class="ctl-item">
               {#if it.dot !== undefined}<i class="dot" data-p={it.dot} aria-hidden="true"></i>{/if}
               {#if it.typeIcon !== undefined}<span class="type" aria-hidden="true"><TypeIcon type={it.typeIcon} /></span
                 >{/if}
-              {#if it.tagStyle}
-                <span class="tag" style={it.tagStyle}>{it.label}</span>
-              {:else}
-                <span class="ctl-text">{it.label}{plain && i < value.items.length - 1 ? "," : ""}</span>
-              {/if}
+              <span class="ctl-text">{it.label}{plain && i < value.items.length - 1 ? "," : ""}</span>
             </span>
           {/each}
           {#if value.more > 0}<span class="ctl-more">+{value.more}</span>{/if}
@@ -312,6 +319,11 @@
     border-color: var(--accent-line);
     color: var(--chrome-text);
   }
+  .ctl.is-active.is-toned {
+    background: var(--tone-bg);
+    border-color: var(--tone-line);
+    color: var(--tone-fg);
+  }
   .ctl button {
     display: inline-flex;
     align-items: center;
@@ -348,10 +360,6 @@
     align-items: center;
     gap: 5px;
     min-width: 0;
-  }
-  .ctl-item .tag {
-    height: 18px;
-    line-height: 18px;
   }
   .ctl svg {
     width: 12px;
