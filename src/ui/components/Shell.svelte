@@ -7,7 +7,7 @@
   import { readUrl, writeUrl } from "../lib/filters.svelte.ts";
   import { warmElk } from "../lib/graph/elk.ts";
   import { graph } from "../lib/graph/graph.svelte.ts";
-  import { createKeyHandler, registerCommands } from "../lib/keyboard.ts";
+  import { createKeyHandler, keydownListener, registerCommands } from "../lib/keyboard.ts";
   import type { BoardStore } from "../lib/store.svelte.ts";
   import { openBead, openSettings, ui } from "../lib/ui.svelte.ts";
   import { isNative } from "../lib/native.ts";
@@ -99,7 +99,7 @@
     pane: bigPicture.pane,
     graphOpen: graph.scope !== null,
   });
-  const onkeydown = createKeyHandler(() => keyScope(scopeState(ui.helpOpen)));
+  const onkeydown = keydownListener(createKeyHandler(() => keyScope(scopeState(ui.helpOpen))));
 
   // Remember where help was opened from (key, menu or button alike), so it can lead with that context's keys.
   $effect.pre(() => {

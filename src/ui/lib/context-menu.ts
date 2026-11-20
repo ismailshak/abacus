@@ -11,7 +11,7 @@
  */
 import { copyWithToast } from "./copy.ts";
 import { isWebUrl, openExternal } from "./external.ts";
-import { canRun, isTypingTarget, runCommand } from "./keyboard.ts";
+import { canRun, describeTarget, isTypingTarget, runCommand } from "./keyboard.ts";
 import { menuFor, type CommandEntry, type MenuTarget } from "./menu-spec.ts";
 import { isNative } from "./native.ts";
 import { fromSpec, type MenuItem } from "./popup-menu.ts";
@@ -82,7 +82,7 @@ function contextInfo(e: MouseEvent, el: Element): ContextInfo {
   return {
     defaultPrevented: e.defaultPrevented,
     editable:
-      isTypingTarget(el) ||
+      isTypingTarget(describeTarget(el)) ||
       el.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])") !== null,
     selected: !!sel && !sel.isCollapsed && sel.containsNode(el, true),
   };
