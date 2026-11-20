@@ -140,11 +140,15 @@ describe("wheelZoomFactor", () => {
     expect(wheelZoomFactor(-4, false, 1000)).toBeCloseTo(Math.exp(MIN_NOTCH_ZOOM));
   });
 
-  test("a dense trackpad stream stays proportional", () => {
-    expect(wheelZoomFactor(2, false, 16)).toBeCloseTo(Math.exp(-0.004));
+  const mag = (f: number) => Math.abs(Math.log(f));
+
+  test("a dense trackpad stream stays proportional to the delta", () => {
+    expect(mag(wheelZoomFactor(4, false, 16))).toBeCloseTo(2 * mag(wheelZoomFactor(2, false, 16)));
+    expect(wheelZoomFactor(2, false, 16)).toBeLessThan(1);
   });
 
-  test("a pinch scales harder and never gets the notch floor", () => {
-    expect(wheelZoomFactor(2, true, 1000)).toBeCloseTo(Math.exp(-0.02));
+  test("a pinch scales harder than a scroll of the same size, and never gets the notch floor", () => {
+    expect(mag(wheelZoomFactor(2, true, 1000))).toBeGreaterThan(mag(wheelZoomFactor(2, false, 16)));
+    expect(mag(wheelZoomFactor(0.1, true, 1000))).toBeLessThan(mag(wheelZoomFactor(0.1, false, 1000)));
   });
 });

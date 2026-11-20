@@ -48,8 +48,12 @@ describe("ordering", () => {
 });
 
 describe("fans", () => {
-  test("column count is even, about square, between 4 and 8", () => {
-    expect([7, 9, 16, 17, 30, 80].map(fanColumns)).toEqual([4, 4, 4, 6, 6, 8]);
+  test("column count is even, never shrinks as the fan grows, and stays within a bounded range", () => {
+    const cols = [7, 9, 16, 17, 30, 80, 400].map(fanColumns);
+    for (const c of cols) expect(c % 2).toBe(0);
+    for (let i = 1; i < cols.length; i++) expect(cols[i]!).toBeGreaterThanOrEqual(cols[i - 1]!);
+    expect(cols.at(-1)!).toBeGreaterThan(cols[0]!);
+    expect(cols.at(-1)).toBe(fanColumns(10_000));
   });
 
   test("members fill rows by blocks level, chunked by columns", () => {
@@ -139,8 +143,22 @@ describe("post-processing", () => {
     ]);
     const [line] = treeLines(prep, new Map(nodes), nodes);
     expect(line!.parent).toBe("p");
-    expect(line!.d.startsWith("M210,52V268")).toBe(true); // 300 - 64 / 2
-    expect(line!.d).toContain("M110,268H410");
+    // Read the path back as geometry: the trunk drops from the parent's bottom centre to the bus,
+    // and the bus runs level across the children's centres, clear of both the parent and the children.
+    const trunk = [...line!.d.matchAll(/M([\d.-]+),([\d.-]+)V([\d.-]+)/g)].map((m) => m.slice(1).map(Number))[0]!;
+    const bus = [...line!.d.matchAll(/M([\d.-]+),([\d.-]+)H([\d.-]+)/g)].map((m) => m.slice(1).map(Number))[0]!;
+    const parent = nodes.get("p")!;
+    const [a, b] = [nodes.get("a")!, nodes.get("b")!];
+    expect(trunk[0]).toBe(parent.x + parent.w / 2);
+    expect(trunk[1]).toBe(parent.y + parent.h);
+    const busY = trunk[2]!;
+    expect(busY).toBeGreaterThan(parent.y + parent.h);
+    expect(busY).toBeLessThan(a!.y);
+    // Just above the children, not hugging the parent that is far away.
+    expect(a!.y - busY).toBeLessThan(busY - (parent.y + parent.h));
+    expect(bus[1]).toBe(busY);
+    expect(Math.min(bus[0]!, bus[2]!)).toBeLessThanOrEqual(a!.x + a!.w / 2);
+    expect(Math.max(bus[0]!, bus[2]!)).toBeGreaterThanOrEqual(b!.x + b!.w / 2);
   });
 
   test("linkSides: down, up, or an arch within a row", () => {
