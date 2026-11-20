@@ -42,6 +42,7 @@
   import { isFolded, visibleSlot } from "../lib/folds.ts";
   import { foldState, setFolds } from "../lib/folds.svelte.ts";
   import { domFocusTarget, followsAfterFocusOut, modalFocusStep, shouldRestore } from "../lib/modal-focus.ts";
+  import { isPlainPress } from "../lib/pointer.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { linkFor } from "../lib/links.ts";
   import type { BeadFacts } from "../lib/menu-spec.ts";
@@ -331,8 +332,8 @@
   }
 
   function onPointerDown(e: PointerEvent): void {
-    // A Ctrl-click is macOS's right-click (button 0 with ctrlKey): the context menu's, not a drag.
-    if (e.button !== 0 || e.ctrlKey || drag || !(e.target instanceof Element)) return;
+    // A Ctrl-click is macOS's right-click: the context menu's, not a drag (lib/pointer.ts).
+    if (!isPlainPress(e) || drag || !(e.target instanceof Element)) return;
     if (e.target.closest("button, a, input, select, textarea")) return;
     const el = e.target.closest<HTMLElement>(".lanes [data-id]");
     const id = el?.dataset["id"];

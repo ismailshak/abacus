@@ -44,6 +44,7 @@
   import { linkToCopy } from "../../lib/bead-commands.ts";
   import { registerContextTarget } from "../../lib/context-menu.ts";
   import { isNative } from "../../lib/native.ts";
+  import { startsGraphPan } from "../../lib/pointer.ts";
   import { copyWithToast, pageBase } from "../../lib/copy.ts";
   import { currentScope, registerCommands } from "../../lib/keyboard.ts";
   import { readPref, writePref } from "../../lib/prefs.ts";
@@ -322,11 +323,10 @@
   let last: { x: number; y: number } | null = null;
   function onpointerdown(e: PointerEvent): void {
     const target = e.target as Element;
-    // A Ctrl-click is macOS's right-click: leave it to the context menu. Starting a pan here would preventDefault
-    // the press, and WebKit then shows its own menu instead of sending the page a contextmenu event.
-    if (target.closest(".legend") || e.ctrlKey) return;
-    // Middle drag pans anywhere; left drag only from the empty canvas, so clicks on nodes still open them.
-    if (e.button !== 1 && !(e.button === 0 && !target.closest(".node"))) return;
+    // Middle drag pans anywhere, left drag only from the empty canvas; a Ctrl-click is the context menu's.
+    const onLegend = target.closest(".legend") !== null;
+    const onNode = target.closest(".node") !== null;
+    if (!startsGraphPan({ button: e.button, ctrlKey: e.ctrlKey, onLegend, onNode })) return;
     e.preventDefault(); // no middle-click autoscroll
     canvas?.setPointerCapture(e.pointerId);
     last = { x: e.clientX, y: e.clientY };

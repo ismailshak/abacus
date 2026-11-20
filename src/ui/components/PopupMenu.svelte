@@ -15,6 +15,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
+  import { isContextPress } from "../lib/pointer.ts";
   import { closePopupMenu, popupMenu, type OpenPopupMenu } from "../lib/popup-menu.svelte.ts";
   import {
     FLASH_MS,
@@ -85,7 +86,7 @@
     const onDown = (e: PointerEvent) => {
       if (inMenu(e.target)) return;
       // A right-click (or Control-click) elsewhere goes on to open that target's menu in the same gesture.
-      const secondary = e.button === 2 || (e.button === 0 && e.ctrlKey);
+      const secondary = isContextPress(e);
       close(true);
       if (secondary) return;
       // Any other press outside only closes the menu, as on macOS: it does not also click, drag or focus.
