@@ -34,22 +34,34 @@ export function openExternal(url: string): void {
     .catch((e) => console.error("openUrl failed", e));
 }
 
-/** One delegated listener for every anchor, including rendered markdown. A no-op in the browser build. */
+/**
+ * One delegated listener for every anchor, including rendered markdown. A no-op in the browser build.
+ *
+ * Capture phase on window, and the event stops here: tauri-plugin-shell (registered for the sidecar) injects a
+ * <body> click listener that claims every `_blank` web link for `plugin:shell|open`, which the capabilities don't
+ * grant, so it failed silently and its preventDefault made this listener bail. Running first keeps it out, and
+ * the opener plugin's own window listener too, so a link opens once.
+ */
 export function installExternalLinks(): void {
   if (!isNative) return;
-  document.addEventListener("click", (e) => {
-    const a = e.target instanceof Element ? e.target.closest("a") : null;
-    if (!a) return;
-    const href = a.href || null;
-    const intercept = shouldIntercept({
-      href,
-      target: a.getAttribute("target"),
-      button: e.button,
-      defaultPrevented: e.defaultPrevented,
-      sameOrigin: href ? new URL(href).origin === location.origin : true,
-    });
-    if (!intercept || !href) return;
-    e.preventDefault();
-    openExternal(href);
-  });
+  window.addEventListener(
+    "click",
+    (e) => {
+      const a = e.target instanceof Element ? e.target.closest("a") : null;
+      if (!a) return;
+      const href = a.href || null;
+      const intercept = shouldIntercept({
+        href,
+        target: a.getAttribute("target"),
+        button: e.button,
+        defaultPrevented: e.defaultPrevented,
+        sameOrigin: href ? new URL(href).origin === location.origin : true,
+      });
+      if (!intercept || !href) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openExternal(href);
+    },
+    true,
+  );
 }
