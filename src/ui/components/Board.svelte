@@ -41,6 +41,7 @@
   import { measureCards, motionTokens, playFlip, reducedMotion, type Rects } from "../lib/flip.ts";
   import { isFolded, visibleSlot } from "../lib/folds.ts";
   import { foldState, setFolds } from "../lib/folds.svelte.ts";
+  import { domFocusTarget, followsAfterFocusOut, modalFocusStep, shouldRestore } from "../lib/modal-focus.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { linkFor } from "../lib/links.ts";
   import type { BeadFacts } from "../lib/menu-spec.ts";
@@ -126,27 +127,32 @@
   }
 
   function syncDomFocus(): void {
-    if (!wantDomFocus || drag || ui.openId !== null || ui.helpOpen || ui.focusId === null) return;
-    const el = cardEl(ui.focusId);
+    const id = domFocusTarget({
+      want: wantDomFocus,
+      dragging: drag !== null,
+      openId: ui.openId,
+      helpOpen: ui.helpOpen,
+      focusId: ui.focusId,
+    });
+    if (id === null) return;
+    const el = cardEl(id);
     if (el && document.activeElement !== el) {
       el.focus({ preventScroll: true });
       el.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   }
 
-  // The logical focus while the modal is open (j/k and followed links move it). On close the
-  // dialog hands DOM focus back to the card that opened it, and onFocusIn takes that as the
-  // user's choice; once that has happened, focus goes back to this card if it's on the board.
+  // The logical focus while the modal is open, handed back once the dialog's own restore on close
+  // has run (lib/modal-focus.ts).
   let modalFocus: string | null = null;
   $effect(() => {
     void [view, ui.focusId, ui.openId, ui.helpOpen];
-    if (ui.openId !== null) {
-      modalFocus = ui.focusId;
-    } else if (modalFocus !== null) {
-      const id = modalFocus;
-      modalFocus = null;
+    const step = modalFocusStep(modalFocus, { openId: ui.openId, focusId: ui.focusId });
+    modalFocus = step.remembered;
+    const id = step.restore;
+    if (id !== null) {
       setTimeout(() => {
-        if (ui.openId !== null || !findStop(view, id)) return;
+        if (!shouldRestore({ modalOpen: ui.openId !== null, onBoard: !!findStop(view, id) })) return;
         ui.focusId = id;
         wantDomFocus = true;
         syncDomFocus();
@@ -461,8 +467,11 @@
   }
 
   function onFocusOut(e: FocusEvent): void {
-    // Focus moved somewhere else on purpose (topbar, a dialog): stop pulling it back.
-    if (e.relatedTarget instanceof Node && !boardEl?.contains(e.relatedTarget)) wantDomFocus = false;
+    const to = e.relatedTarget;
+    wantDomFocus = followsAfterFocusOut(
+      wantDomFocus,
+      !(to instanceof Node) ? null : boardEl?.contains(to) ? "board" : "outside",
+    );
   }
 
   $effect(() => {
