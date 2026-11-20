@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { findMatches, isSearchable, locate, stepMatch } from "../src/ui/lib/find.ts";
+import { clampCurrent, findMatches, isSearchable, locate, splitCurrent, stepMatch } from "../src/ui/lib/find.ts";
 import { BINDINGS, helpSections, KeySequencer, MOD } from "../src/ui/lib/keys.ts";
 
 describe("findMatches", () => {
@@ -25,6 +25,96 @@ describe("findMatches", () => {
 
   test("never matches across the separator between blocks", () => {
     expect(findMatches("end\nstart", "endstart")).toEqual([]);
+  });
+});
+
+describe("findMatches edges", () => {
+  test("matches at the very start and very end of the text", () => {
+    expect(findMatches("abc", "a")).toEqual([[0, 1]]);
+    expect(findMatches("abc", "c")).toEqual([[2, 3]]);
+    expect(findMatches("abc", "abc")).toEqual([[0, 3]]);
+  });
+
+  test("adjacent matches are both found", () => {
+    expect(findMatches("aaaa", "aa")).toEqual([
+      [0, 2],
+      [2, 4],
+    ]);
+  });
+
+  test("overlapping candidates give only the first, never an overlap", () => {
+    expect(findMatches("aaa", "aa")).toEqual([[0, 2]]);
+    expect(findMatches("abababa", "aba")).toEqual([
+      [0, 3],
+      [4, 7],
+    ]);
+  });
+
+  test("every regex metacharacter is literal", () => {
+    const text = "x^y$z* a+b? {1} | \\d";
+    for (const q of ["^", "$", "*", "+", "?", "{1}", "|", "\\d", ".*"]) {
+      const hits = findMatches(text, q);
+      expect(hits.every(([s, e]) => text.slice(s, e) === q)).toBe(true);
+    }
+    expect(findMatches(text, ".*")).toEqual([]);
+    expect(findMatches(text, "{1}")).toHaveLength(1);
+  });
+
+  test("case is ignored for non-ASCII letters too", () => {
+    expect(findMatches("Éclair éCLAIR", "éclair")).toEqual([
+      [0, 6],
+      [7, 13],
+    ]);
+  });
+
+  test("offsets count UTF-16 units, so text after an emoji lines up with the string", () => {
+    const text = "a😀b b";
+    const hits = findMatches(text, "b");
+    expect(hits).toHaveLength(2);
+    expect(hits.every(([s, e]) => text.slice(s, e) === "b")).toBe(true);
+    expect(findMatches(text, "😀")).toEqual([[1, 3]]);
+  });
+
+  test("spaces in a query are significant, only an all-space query is empty", () => {
+    expect(findMatches("a b ab", "a b")).toEqual([[0, 3]]);
+    expect(findMatches("a b", " ")).toEqual([]);
+  });
+
+  test("no match and empty text", () => {
+    expect(findMatches("abc", "z")).toEqual([]);
+    expect(findMatches("", "a")).toEqual([]);
+  });
+});
+
+describe("clampCurrent", () => {
+  test("a restart goes to the first match", () => {
+    expect(clampCurrent(true, 4, 9)).toBe(0);
+  });
+
+  test("otherwise the current match stays put while it is in range", () => {
+    expect(clampCurrent(false, 2, 5)).toBe(2);
+  });
+
+  test("it pulls back to the last match when matches were lost, and to 0 when none remain", () => {
+    expect(clampCurrent(false, 7, 3)).toBe(2);
+    expect(clampCurrent(false, 7, 0)).toBe(0);
+  });
+});
+
+describe("splitCurrent", () => {
+  test("separates the current match from the rest, keeping order", () => {
+    expect(splitCurrent(["a", "b", "c"], 1)).toEqual({ current: ["b"], rest: ["a", "c"] });
+  });
+
+  test("an out-of-range current leaves everything in the rest", () => {
+    expect(splitCurrent(["a", "b"], 5)).toEqual({ current: [], rest: ["a", "b"] });
+    expect(splitCurrent([], 0)).toEqual({ current: [], rest: [] });
+  });
+
+  test("equal values are told apart by position", () => {
+    const s = splitCurrent(["x", "x", "x"], 2);
+    expect(s.current).toHaveLength(1);
+    expect(s.rest).toHaveLength(2);
   });
 });
 

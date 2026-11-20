@@ -11,7 +11,15 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import { findMatches, isSearchable, locate, stepMatch, type Segment } from "../../lib/find.ts";
+  import {
+    clampCurrent,
+    findMatches,
+    isSearchable,
+    locate,
+    splitCurrent,
+    stepMatch,
+    type Segment,
+  } from "../../lib/find.ts";
   import { closeFind, findBar, openFind } from "../../lib/find.svelte.ts";
   import { MOD } from "../../lib/keys.ts";
   import { registerCommands } from "../../lib/keyboard.ts";
@@ -137,10 +145,11 @@
       CSS.highlights.set("find-match", marks.all);
       CSS.highlights.set("find-current", marks.current);
     }
-    const current = ranges[findBar.current];
+    const split = splitCurrent(ranges, findBar.current);
     marks.all.clear();
     marks.current.clear();
-    for (const r of ranges) (r === current ? marks.current : marks.all).add(r);
+    for (const r of split.rest) marks.all.add(r);
+    for (const r of split.current) marks.current.add(r);
   }
 
   function unpaint(): void {
@@ -160,7 +169,7 @@
   function refresh(restart: boolean): void {
     ranges = search();
     findBar.total = ranges.length;
-    findBar.current = restart ? 0 : Math.min(findBar.current, Math.max(0, ranges.length - 1));
+    findBar.current = clampCurrent(restart, findBar.current, ranges.length);
     paint();
     if (restart) void reveal();
   }

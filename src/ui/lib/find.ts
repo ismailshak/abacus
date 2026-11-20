@@ -44,3 +44,13 @@ export function stepMatch(current: number, total: number, dir: 1 | -1): number {
   if (total === 0) return 0;
   return (((current + dir) % total) + total) % total;
 }
+
+/** Which match to select after a new search: the first on `restart`, else the current one kept in range (0 when none). */
+export function clampCurrent(restart: boolean, current: number, total: number): number {
+  return restart ? 0 : Math.min(current, Math.max(0, total - 1));
+}
+
+/** Splits matches into the current one (at most one, by position) and all the others, each in order. */
+export function splitCurrent<T>(items: readonly T[], current: number): { current: T[]; rest: T[] } {
+  return { current: items.filter((_, i) => i === current), rest: items.filter((_, i) => i !== current) };
+}
