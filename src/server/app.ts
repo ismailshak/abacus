@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { canonicalTheme, isScheme, parseCookies, SCHEME_COOKIE, THEME_COOKIE } from "../shared/theme-choice.ts";
-import pkg from "../../package.json";
 import { parseMutation } from "../shared/mutations.ts";
 import type {
   ApiError,
@@ -13,6 +12,7 @@ import type {
   StatusesResponse,
   ThemesResponse,
 } from "../shared/types.ts";
+import { BUILD } from "./build-info.ts";
 import { BackendError } from "./beads/backend.ts";
 import type { BeadStore } from "./beads/store.ts";
 import type { Loaded } from "./config.ts";
@@ -44,7 +44,7 @@ export function createApp({ runtime, loaded, store, hooks }: AppDeps): Hono {
     error: { code: "unavailable", message: store.error ?? "beads are loading" },
   });
 
-  app.get("/api/health", (c) => c.json({ ok: true, version: pkg.version } satisfies HealthResponse));
+  app.get("/api/health", (c) => c.json({ ok: true, ...BUILD } satisfies HealthResponse));
 
   app.get("/api/config", (c) => c.json({ config: loaded.config } satisfies ConfigResponse));
 

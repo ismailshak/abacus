@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { buildLabel } from "../src/server/build-info.ts";
 import { createApp } from "../src/server/app.ts";
 import { loadConfig } from "../src/server/config.ts";
 import { BeadStore } from "../src/server/beads/store.ts";
@@ -30,7 +31,17 @@ describe("createApp", () => {
   test("health", async () => {
     const res = await (await app()).request("/api/health");
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, version: expect.any(String) });
+    expect(await res.json()).toMatchObject({
+      ok: true,
+      version: expect.any(String),
+      commit: "dev",
+      build: expect.stringMatching(/^\d+\.\d+\.\d+ - dev$/),
+    });
+  });
+
+  test("buildLabel joins the version and commit", () => {
+    expect(buildLabel("0.1.0", "1096463")).toBe("0.1.0 - 1096463");
+    expect(buildLabel("0.1.0", "1096463-dirty")).toBe("0.1.0 - 1096463-dirty");
   });
 
   test("config names the selected theme", async () => {

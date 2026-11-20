@@ -142,7 +142,12 @@ export interface ThemesResponse {
 /** Payload of GET /api/health. */
 export interface HealthResponse {
   ok: true;
+  /** package.json's version. */
   version: string;
+  /** The commit the server binary was built from, `-dirty` if the tree had changes; `dev` outside a build. */
+  commit: string;
+  /** `version - commit`, ready to show, e.g. `0.1.0 - 1096463`. */
+  build: string;
 }
 
 // ── Beads data layer ────────────────────────────────────────────────────────

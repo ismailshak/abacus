@@ -2,6 +2,7 @@
 // With --sidecar, compile for the desktop app instead: src-tauri/binaries/abacus-server-<target triple>.
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
+import pkg from "../package.json";
 
 const root = join(import.meta.dir, "..");
 const uiDir = join(root, "dist/ui");
@@ -29,6 +30,18 @@ async function run(cmd: string[]): Promise<void> {
   if (code !== 0) process.exit(code);
 }
 
+/** The short commit, with `-dirty` when the tree has uncommitted changes; `unknown` outside a git checkout. */
+async function commitStamp(): Promise<string> {
+  const git = async (...args: string[]): Promise<string | null> => {
+    const proc = Bun.spawn(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
+    const out = await new Response(proc.stdout).text();
+    return (await proc.exited) === 0 ? out.trim() : null;
+  };
+  const sha = await git("rev-parse", "--short", "HEAD");
+  if (!sha) return "unknown";
+  return (await git("status", "--porcelain")) ? `${sha}-dirty` : sha;
+}
+
 async function listFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -38,6 +51,10 @@ async function listFiles(dir: string): Promise<string[]> {
   }
   return out.sort();
 }
+
+// Taken before the build writes anything, so only the user's own changes count as dirty.
+const commit = await commitStamp();
+console.log(`building ${pkg.version} - ${commit}`);
 
 await run(["bunx", "--bun", "vite", "build"]);
 
@@ -53,5 +70,13 @@ await Bun.write(
 );
 
 const args = compileArgs();
-await run(["bun", "build", "--compile", ...args, "src/server/generated/entry.ts"]);
+// src/server/build-info.ts reads __ABACUS_COMMIT__; without the define (dev, tests) it says "dev".
+await run([
+  "bun",
+  "build",
+  "--compile",
+  `--define=__ABACUS_COMMIT__=${JSON.stringify(commit)}`,
+  ...args,
+  "src/server/generated/entry.ts",
+]);
 console.log(`built ${args.at(-1)}`);
