@@ -5,6 +5,8 @@
 //! digest), which this shell shows as notifications. As a sidecar it also exits when its stdin closes, which
 //! covers a crash or Force Quit of this process.
 
+#[cfg(target_os = "macos")]
+mod foreground_banner;
 mod shell_env;
 
 use std::collections::VecDeque;
@@ -93,6 +95,8 @@ fn main() {
         .manage(ConfigDir::default())
         .setup(|app| {
             let app = app.handle();
+            #[cfg(target_os = "macos")]
+            foreground_banner::install();
             // Registered before any notification is shown, or the plugin doesn't wait for its click.
             let handle = app.clone();
             app.notification()

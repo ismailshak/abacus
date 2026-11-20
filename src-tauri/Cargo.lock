@@ -7,6 +7,7 @@ name = "abacus"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "objc2",
  "serde_json",
  "tauri",
  "tauri-build",
