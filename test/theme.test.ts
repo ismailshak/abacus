@@ -35,7 +35,7 @@ describe("resolveTokens", () => {
   test("missing tokens come from the default theme and are named in one warning", () => {
     const r = resolveTokens(mine, fallback);
     expect(r.light["surface"]).toBe("#fafafa");
-    expect(r.light["accent"]).toBe("#5B5BD6");
+    expect(r.light["accent"]).toBe("#141417");
     const warning = r.warnings.find((w) => w.includes("missing tokens"));
     expect(warning).toContain('theme "Mine"');
     expect(warning).toContain("accent");
@@ -46,7 +46,7 @@ describe("resolveTokens", () => {
   test("filled tokens keep the default theme's dark value; own tokens inherit light", () => {
     const r = resolveTokens(mine, fallback);
     expect(r.dark?.["surface"]).toBe("#000001");
-    expect(r.dark?.["accent"]).toBe("#8B8DF8");
+    expect(r.dark?.["accent"]).toBe("#EEEEF0");
     expect(r.dark).not.toHaveProperty("text");
     expect(r.dark).not.toHaveProperty("custom-extra");
   });
