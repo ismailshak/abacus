@@ -10,7 +10,6 @@
   import { SCHEMES, type Scheme } from "../../shared/theme-choice.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import {
-    clearBrowserChoice,
     cycleScheme,
     effectiveScheme,
     effectiveTheme,
@@ -18,21 +17,18 @@
     setScheme,
     setTheme,
     themeChoice,
-    themeLabel,
   } from "../lib/theme-choice.svelte.ts";
 
   let wrapEl = $state<HTMLElement>();
   let triggerEl = $state<HTMLButtonElement>();
   let listEl = $state<HTMLElement>();
-  /** Index over the "Use default" row (when this browser has its own theme), the theme rows, then the scheme segments. */
+  /** Index over the theme rows, then the scheme segments. */
   let active = $state(0);
   let returnTo: HTMLElement | null = null;
 
   const open = $derived(themeChoice.menuOpen);
   const themeCount = $derived(themeChoice.themes.length);
-  /** 1 while the "Use default" row is shown above the themes, else 0. */
-  const lead = $derived(themeChoice.theme !== null ? 1 : 0);
-  const total = $derived(lead + themeCount + SCHEMES.length);
+  const total = $derived(themeCount + SCHEMES.length);
 
   $effect(() => {
     void initThemeChoice();
@@ -52,7 +48,7 @@
     returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     void tick().then(() => {
       const sel = themeChoice.themes.findIndex((t) => t.name === effectiveTheme());
-      active = sel >= 0 ? lead + sel : 0;
+      active = sel >= 0 ? sel : 0;
       listEl?.focus();
     });
     const onDown = (e: PointerEvent) => {
@@ -73,20 +69,11 @@
 
   function choose(i: number): void {
     active = i;
-    if (i < lead) {
-      clearBrowserChoice("theme");
-      // The row above the themes is gone now: stay on the theme that applies.
-      active = Math.max(
-        0,
-        themeChoice.themes.findIndex((t) => t.name === effectiveTheme()),
-      );
-    } else if (i < lead + themeCount) {
-      const t = themeChoice.themes[i - lead];
+    if (i < themeCount) {
+      const t = themeChoice.themes[i];
       if (t) setTheme(t.name);
-      // Choosing a non-default theme adds the row above; keep the highlight on the row just picked.
-      active = (themeChoice.theme !== null ? 1 : 0) + (i - lead);
     } else {
-      const s = SCHEMES[i - lead - themeCount];
+      const s = SCHEMES[i - themeCount];
       if (s) setScheme(s);
     }
   }
@@ -99,7 +86,7 @@
     // Keys inside the popover never reach the board's keymap.
     e.stopPropagation();
     if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-    const inSchemes = active >= lead + themeCount;
+    const inSchemes = active >= themeCount;
     switch (e.key) {
       case "ArrowDown":
       case "j":
@@ -109,13 +96,13 @@
       case "ArrowUp":
       case "k":
         e.preventDefault();
-        move(inSchemes && themeCount > 0 ? lead + themeCount - 1 : active - 1);
+        move(inSchemes && themeCount > 0 ? themeCount - 1 : active - 1);
         return;
       case "ArrowLeft":
       case "h":
         if (!inSchemes) return;
         e.preventDefault();
-        move(Math.max(lead + themeCount, active - 1));
+        move(Math.max(themeCount, active - 1));
         return;
       case "ArrowRight":
       case "l":
@@ -182,25 +169,7 @@
         aria-label="Theme"
         aria-activedescendant="theme-opt-{active}"
       >
-        {#if lead > 0}
-          <button
-            id="theme-opt-0"
-            class="row"
-            class:is-active={active === 0}
-            type="button"
-            role="option"
-            tabindex="-1"
-            aria-selected="false"
-            onpointerdown={(e) => e.preventDefault()}
-            onpointermove={() => (active = 0)}
-            onclick={() => choose(0)}
-          >
-            <span class="check" aria-hidden="true"></span>
-            <span class="row-label">Use default ({themeLabel(themeChoice.defaultTheme)})</span>
-          </button>
-        {/if}
-        {#each themeChoice.themes as t, k (t.name)}
-          {@const i = lead + k}
+        {#each themeChoice.themes as t, i (t.name)}
           <button
             id="theme-opt-{i}"
             class="row"
@@ -230,17 +199,17 @@
         <div class="segments" role="presentation">
           {#each SCHEMES as s, j (s)}
             <button
-              id="theme-opt-{lead + themeCount + j}"
+              id="theme-opt-{themeCount + j}"
               class="seg"
-              class:is-active={lead + themeCount + j === active}
+              class:is-active={themeCount + j === active}
               class:is-selected={s === effectiveScheme()}
               type="button"
               role="option"
               tabindex="-1"
               aria-selected={s === effectiveScheme()}
               onpointerdown={(e) => e.preventDefault()}
-              onpointermove={() => (active = lead + themeCount + j)}
-              onclick={() => choose(lead + themeCount + j)}
+              onpointermove={() => (active = themeCount + j)}
+              onclick={() => choose(themeCount + j)}
             >
               {schemeLabel[s]}
             </button>

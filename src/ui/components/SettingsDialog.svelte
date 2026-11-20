@@ -375,7 +375,7 @@
               Send test notification
             </button>
             {#if !isNative}
-              <span class="help">The test only works in the desktop app.</span>
+              <span class="help">Notifications only work in the desktop app</span>
             {/if}
           </div>
         </div>
