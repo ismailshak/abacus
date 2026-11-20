@@ -17,7 +17,12 @@ import { readPref, writePref } from "../src/ui/lib/prefs.ts";
 import { bead } from "./support/fakes.ts";
 
 const NOW = Date.parse("2026-11-17T12:00:00Z");
-const opts = () => boardOptions(DEFAULT_CONFIG, false, NOW);
+const opts = () =>
+  boardOptions(
+    { ...DEFAULT_CONFIG, board: { ...DEFAULT_CONFIG.board, doneWindowDays: 7, showEpicCards: false } },
+    false,
+    NOW,
+  );
 const progress = (id: string, over = {}) =>
   bead(id, { status: "in_progress", started_at: "2026-11-10T00:00:00Z", ...over });
 const label = (r: LaneRow) => (r.kind === "header" ? `[hdr ${r.parentId}]` : (r.sub ? "  " : "") + r.bead.id);

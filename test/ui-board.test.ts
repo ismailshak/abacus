@@ -21,8 +21,13 @@ import { bead, ID_BUCKETS, LABEL_BUCKETS } from "./support/fakes.ts";
 
 const NOW = Date.parse("2026-11-17T12:00:00Z");
 const LANES = DEFAULT_CONFIG.board.lanes;
+/** Board options pinned here, not read from the defaults, so changing a default breaks nothing. */
 const opts = (over: Partial<ReturnType<typeof boardOptions>> = {}) => ({
-  ...boardOptions(DEFAULT_CONFIG, false, NOW),
+  ...boardOptions(
+    { ...DEFAULT_CONFIG, board: { ...DEFAULT_CONFIG.board, doneWindowDays: 7, showEpicCards: false } },
+    false,
+    NOW,
+  ),
   ...over,
 });
 const ids = (view: BoardView, lane: number) => view.lanes[lane]?.items.map((b) => b.id);

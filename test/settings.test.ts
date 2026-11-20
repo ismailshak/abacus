@@ -27,6 +27,10 @@ import { bead, FakeBackend, LABEL_BUCKETS } from "./support/fakes.ts";
 const D = DEFAULT_CONFIG;
 /** A value that differs from `v`, so a save of it is a real change whatever the defaults are. */
 const other = <T extends string>(v: string, a: T, b: T): T => (v === a ? b : a);
+/** A non-default value for each setting the tests change, so no test depends on what the default is. */
+const SCHEME = other(D.colorScheme, "dark", "light");
+const DENSITY = other(D.board.density, "compact", "comfortable");
+const DUE_SOON = D.attention.dueSoonDays + 2;
 const PRIORITIES = ["P zero", "P one", "P two", "P three", "P four"];
 
 const FIXTURE = `{
@@ -156,11 +160,16 @@ describe("applySettings", () => {
   test("hooks, links and lanes keep their exact text through a save of everything else", () => {
     const out = apply({
       theme: "mine",
-      colorScheme: "dark",
+      colorScheme: SCHEME,
       me: "Alex",
       allowOthersBeadStatusChanges: D.allowOthersBeadStatusChanges,
-      board: { density: "compact", doneWindowDays: D.board.doneWindowDays + 7, showDeferred: true, showBuckets: false },
-      attention: { dueSoonDays: 3, dockBadge: false },
+      board: {
+        density: DENSITY,
+        doneWindowDays: D.board.doneWindowDays + 7,
+        showDeferred: !D.board.showDeferred,
+        showBuckets: !D.board.showBuckets,
+      },
+      attention: { dueSoonDays: DUE_SOON, dockBadge: !D.attention.dockBadge },
       digest: { at: "09:30", workdaysOnly: false },
       statusNames: { review: "Waiting on review" },
       priorities: ["Now", "Soon", "Later"],
@@ -172,10 +181,15 @@ describe("applySettings", () => {
     const saved = JSON.parse(out) as Record<string, unknown>;
     expect(saved).toMatchObject({
       theme: "mine",
-      colorScheme: "dark",
+      colorScheme: SCHEME,
       me: "Alex",
-      board: { density: "compact", doneWindowDays: D.board.doneWindowDays + 7, showDeferred: true, showBuckets: false },
-      attention: { dueSoonDays: 3, dockBadge: false },
+      board: {
+        density: DENSITY,
+        doneWindowDays: D.board.doneWindowDays + 7,
+        showDeferred: !D.board.showDeferred,
+        showBuckets: !D.board.showBuckets,
+      },
+      attention: { dueSoonDays: DUE_SOON, dockBadge: !D.attention.dockBadge },
       digest: { at: "09:30", workdaysOnly: false },
       statusNames: { open: "Mine open", in_progress: "Mine doing", review: "Waiting on review" },
       priorities: ["Now", "Soon", "Later"],
@@ -186,8 +200,10 @@ describe("applySettings", () => {
   });
 
   test("a new key goes where the schema lists it, formatted like its neighbours", () => {
-    const out = apply({ attention: { dueSoonDays: 3 } });
-    expect(out).toContain(`    ]\n  },\n  "attention": { "dueSoonDays": 3 },\n  "digest": { "at": "08:00" },`);
+    const out = apply({ attention: { dueSoonDays: DUE_SOON } });
+    expect(out).toContain(
+      `    ]\n  },\n  "attention": { "dueSoonDays": ${DUE_SOON} },\n  "digest": { "at": "08:00" },`,
+    );
     const digest = apply({ digest: { overdue: false } });
     expect(digest).toContain(`"digest": { "at": "08:00", "overdue": false },`);
   });
@@ -260,8 +276,9 @@ describe("applySettings", () => {
 
   test("a tab-indented file keeps its tabs, and no trailing newline stays none", () => {
     const text = `{\n\t"board": {\n\t\t"density": "compact"\n\t},\n\t"me": "Sam"\n}`;
-    expect(apply({ board: { doneWindowDays: 3 } }, text)).toBe(
-      `{\n\t"board": {\n\t\t"density": "compact",\n\t\t"doneWindowDays": 3\n\t},\n\t"me": "Sam"\n}`,
+    const days = D.board.doneWindowDays + 2;
+    expect(apply({ board: { doneWindowDays: days } }, text)).toBe(
+      `{\n\t"board": {\n\t\t"density": "compact",\n\t\t"doneWindowDays": ${days}\n\t},\n\t"me": "Sam"\n}`,
     );
     expect(apply({ me: "Alex" }, text)).toBe(text.replace('"Sam"', '"Alex"'));
   });
@@ -412,8 +429,8 @@ describe("PUT /api/config", () => {
   test("creates config.json when there is none", async () => {
     const dir = join(scratch(), "abacus");
     const { app } = await setup(dir);
-    expect((await app.request("/api/config", put({ colorScheme: "dark" }))).status).toBe(200);
-    expect(readFileSync(join(dir, "config.json"), "utf8")).toBe(`{\n  "colorScheme": "dark"\n}\n`);
+    expect((await app.request("/api/config", put({ colorScheme: SCHEME }))).status).toBe(200);
+    expect(readFileSync(join(dir, "config.json"), "utf8")).toBe(`{\n  "colorScheme": "${SCHEME}"\n}\n`);
   });
 
   test("writes through a symlinked file and a symlinked directory, leaving the links in place", async () => {

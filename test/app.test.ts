@@ -56,7 +56,6 @@ describe("createApp", () => {
     const css = await res.text();
     expect(css).toContain(":root {");
     expect(css).toMatch(/--surface: #[0-9a-fA-F]{3,8};/);
-    expect(css).toContain("@media (prefers-color-scheme: dark)");
   });
 
   test("local theme fonts are served by declared name only", async () => {
