@@ -13,6 +13,7 @@
  */
 import type { GraphIndex } from "../../../shared/graph.ts";
 import type { Bead } from "../../../shared/types.ts";
+import { nearestEpic } from "../ancestry.ts";
 
 export type GraphScope = { kind: "epic"; id: string } | { kind: "bead"; id: string; hops?: 1 | 2 };
 
@@ -218,10 +219,6 @@ export function parentScope(model: GraphModel, index: GraphIndex): GraphScope | 
 
 /** The nearest ancestor of `id` with type epic, or null. */
 export function epicOf(id: string, index: GraphIndex): string | null {
-  const seen = new Set([id]);
-  for (let p = index.byId.get(id)?.parent; p && !seen.has(p); p = index.byId.get(p)?.parent) {
-    seen.add(p);
-    if (index.byId.get(p)?.issue_type === "epic") return p;
-  }
-  return null;
+  const bead = index.byId.get(id);
+  return bead ? (nearestEpic(bead, index.byId)?.id ?? null) : null;
 }

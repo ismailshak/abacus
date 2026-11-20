@@ -10,6 +10,7 @@
  */
 import { bucketsOf, descendantIds, type GraphIndex } from "../../shared/graph.ts";
 import type { Bead, Config } from "../../shared/types.ts";
+import { nearestAncestorWhere } from "./ancestry.ts";
 import { bucketName } from "./bead-info.ts";
 import { blockersOf, isDeferred, isEpic } from "./board.ts";
 import { isFolded, type FoldOverrides } from "./folds.ts";
@@ -143,13 +144,7 @@ export function bucketOf(b: Bead, byId: ReadonlyMap<string, Bead>, buckets: Conf
 
 /** The nearest ancestor of `b` in `shown`, or null. Guards against cycles. */
 function shownAncestor(b: Bead, byId: ReadonlyMap<string, Bead>, shown: ReadonlySet<string>): string | null {
-  const seen = new Set([b.id]);
-  for (let p = b.parent; p !== null && !seen.has(p);) {
-    if (shown.has(p)) return p;
-    seen.add(p);
-    p = byId.get(p)?.parent ?? null;
-  }
-  return null;
+  return nearestAncestorWhere(b, byId, (id) => shown.has(id));
 }
 
 /** Open epics first, then by priority and age. */

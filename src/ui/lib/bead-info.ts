@@ -4,19 +4,7 @@
  */
 import { bucketsOf } from "../../shared/graph.ts";
 import type { Bead, Config } from "../../shared/types.ts";
-
-/** The nearest epic up the parent chain, or null. Guards against cycles. */
-export function epicOf(b: Bead, byId: ReadonlyMap<string, Bead>): Bead | null {
-  const seen = new Set([b.id]);
-  for (let p = b.parent; p !== null && !seen.has(p);) {
-    seen.add(p);
-    const x = byId.get(p);
-    if (!x) return null;
-    if (x.issue_type === "epic") return x;
-    p = x.parent;
-  }
-  return null;
-}
+export { nearestEpic as epicOf } from "./ancestry.ts";
 
 /** An epic title without a leading tracker key such as "[SRENG-123] ". */
 export function shortTitle(title: string): string {

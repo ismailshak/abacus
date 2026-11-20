@@ -9,6 +9,7 @@
  */
 import { bucketsOf, isBucketLabel } from "../../shared/graph.ts";
 import type { Bead, Config, LinkRule, TextField } from "../../shared/types.ts";
+import { epicAncestors as epicAncestorBeads } from "./ancestry.ts";
 import { linkFor } from "./links.ts";
 
 /** The "No bucket" option of the bucket filter (never a real label). */
@@ -209,16 +210,7 @@ export function snippetFor(b: Bead, terms: readonly string[]): Snippet | null {
 
 /** Ids of every epic up the parent chain, nearest first. Guards against cycles. */
 export function epicAncestors(b: Bead, byId: ReadonlyMap<string, Bead>): string[] {
-  const out: string[] = [];
-  const seen = new Set([b.id]);
-  for (let p = b.parent; p !== null && !seen.has(p);) {
-    seen.add(p);
-    const x = byId.get(p);
-    if (!x) break;
-    if (x.issue_type === "epic") out.push(x.id);
-    p = x.parent;
-  }
-  return out;
+  return epicAncestorBeads(b, byId).map((e) => e.id);
 }
 
 /** The epic "filter to this bead's epic" means: the bead itself when it is an epic, else its nearest epic ancestor; null when it has none. */
