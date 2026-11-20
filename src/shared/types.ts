@@ -83,7 +83,7 @@ export interface Config {
   digest?: {
     /** Local time it fires, "HH:MM" (24-hour). */
     at: string;
-    /** Cover the next workday instead of tomorrow (Friday's covers Saturday through Monday), and skip weekends. Default false. */
+    /** Cover the next workday instead of tomorrow (Friday's covers Saturday through Monday), and skip weekends. Default true. */
     workdaysOnly?: boolean;
     /** List overdue beads on a second line. Default true. */
     overdue?: boolean;

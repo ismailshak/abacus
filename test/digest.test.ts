@@ -26,12 +26,12 @@ const WORKDAYS: DigestSettings = { ...DAILY, workdaysOnly: true };
 const ids = (beads: Bead[]): string[] => beads.map((b) => b.id);
 
 describe("digestSettings", () => {
-  test("no digest key is off; the flags default to workdaysOnly false and overdue true", () => {
+  test("no digest key is off; the flags default to workdaysOnly true and overdue true", () => {
     expect(digestSettings(undefined)).toBeNull();
-    expect(digestSettings({ at: "09:00" })).toEqual({ at: "09:00", workdaysOnly: false, overdue: true });
-    expect(digestSettings({ at: "09:00", workdaysOnly: true, overdue: false })).toEqual({
+    expect(digestSettings({ at: "09:00" })).toEqual({ at: "09:00", workdaysOnly: true, overdue: true });
+    expect(digestSettings({ at: "09:00", workdaysOnly: false, overdue: false })).toEqual({
       at: "09:00",
-      workdaysOnly: true,
+      workdaysOnly: false,
       overdue: false,
     });
   });

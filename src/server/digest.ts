@@ -29,7 +29,7 @@ export interface DigestSettings {
 /** The digest config with its defaults filled in, or null when it's off (no `digest` key). */
 export function digestSettings(config: Config["digest"]): DigestSettings | null {
   if (config === undefined) return null;
-  return { at: config.at, workdaysOnly: config.workdaysOnly ?? false, overdue: config.overdue ?? true };
+  return { at: config.at, workdaysOnly: config.workdaysOnly ?? true, overdue: config.overdue ?? true };
 }
 
 const isWeekend = (d: Date): boolean => d.getDay() === 0 || d.getDay() === 6;

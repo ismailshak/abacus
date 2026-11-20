@@ -103,7 +103,7 @@
         },
         "workdaysOnly": {
           "type": "boolean",
-          "description": "Cover the next workday instead of tomorrow, so Friday's covers Saturday through Monday, and send none on Saturday or Sunday (default false)."
+          "description": "Cover the next workday instead of tomorrow, so Friday's covers Saturday through Monday, and send none on Saturday or Sunday (default true). false covers tomorrow every day, weekends included."
         },
         "overdue": {
           "type": "boolean",
