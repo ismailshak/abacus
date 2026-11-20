@@ -11,7 +11,7 @@
   import { NO_ASSIGNEE, NO_BUCKET, isFilterActive, type FacetCounts } from "../lib/filter.ts";
   import { clearFilters, filters, filterUi, toggleValue, type FilterMenuName } from "../lib/filters.svelte.ts";
   import { registerCommands } from "../lib/keyboard.ts";
-  import FilterMenu, { type MenuOption } from "./FilterMenu.svelte";
+  import FilterMenu, { type MenuOption, type TriggerItem, type TriggerValue } from "./FilterMenu.svelte";
 
   interface Props {
     /** Cards on the board after filtering. */
@@ -31,8 +31,6 @@
   const keysOf = <K,>(map: Map<K, number> | undefined, selected: K[]): K[] => [
     ...new Set([...(map?.keys() ?? []), ...selected]),
   ];
-  /** "Name" or "Name +2". */
-  const summary = (names: string[]) => (names.length > 1 ? `${names[0]} +${names.length - 1}` : (names[0] ?? ""));
 
   // ── Names ────────────────────────────────────────────────────────────────
 
@@ -126,23 +124,40 @@
 
   // ── Trigger labels ───────────────────────────────────────────────────────
 
-  const epicValue = $derived(filters.epics.length ? `Epic: ${summary(filters.epics.map(epicName))}` : null);
-  const bucketValue = $derived(filters.buckets.length ? `Bucket: ${summary(filters.buckets.map(bucketLabel))}` : null);
-  const typeValue = $derived(filters.types.length ? `Type: ${summary(filters.types)}` : null);
+  /** The first value and "+N", or every value when `all` (priority has at most five). */
+  function trigger(prefix: string | null, items: TriggerItem[], all = false): TriggerValue | null {
+    if (items.length === 0) return null;
+    return all ? { prefix, items, more: 0 } : { prefix, items: items.slice(0, 1), more: items.length - 1 };
+  }
+  const plain = (label: (k: string) => string) => (k: string) => ({ key: k, label: label(k) });
+
+  const epicValue = $derived(
+    trigger(
+      "Epic",
+      filters.epics.map((id) => {
+        const name = epicName(id);
+        return { key: id, label: name, tagStyle: epicStyle(name) };
+      }),
+    ),
+  );
+  const bucketValue = $derived(trigger("Bucket", filters.buckets.map(plain(bucketLabel))));
+  const typeValue = $derived(
+    trigger(
+      "Type",
+      filters.types.map((k) => ({ key: k, label: k, typeIcon: k })),
+    ),
+  );
   const labelValue = $derived(
-    filters.labels.length ? `${filters.labels.length > 1 ? "Labels" : "Label"}: ${summary(filters.labels)}` : null,
+    trigger(filters.labels.length > 1 ? "Labels" : "Label", filters.labels.map(plain((k) => k))),
   );
   const priorityValue = $derived(
-    filters.priorities.length
-      ? [...filters.priorities]
-          .sort()
-          .map((p) => `P${p}`)
-          .join(", ")
-      : null,
+    trigger(
+      null,
+      [...filters.priorities].sort().map((p) => ({ key: String(p), label: `P${p}`, dot: p })),
+      true,
+    ),
   );
-  const assigneeValue = $derived(
-    filters.assignees.length ? `Assignee: ${summary(filters.assignees.map(assigneeLabel))}` : null,
-  );
+  const assigneeValue = $derived(trigger("Assignee", filters.assignees.map(plain(assigneeLabel))));
 
   function clearAll(): void {
     clearFilters();

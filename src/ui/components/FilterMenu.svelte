@@ -22,6 +22,18 @@
     /** Show this issue type's icon. */
     typeIcon?: string;
   }
+
+  /** One selected value on the trigger, drawn like its menu row (tag, dot or icon). */
+  export type TriggerItem = Pick<MenuOption, "key" | "label" | "tagStyle" | "dot" | "typeIcon">;
+
+  /** What the trigger shows while the filter is active: "Epic: [abacus] +2". */
+  export interface TriggerValue {
+    /** Text before the values ("Epic"), or null to show the values alone. */
+    prefix: string | null;
+    items: TriggerItem[];
+    /** Selected values not drawn, shown as "+N". */
+    more: number;
+  }
 </script>
 
 <script lang="ts">
@@ -33,8 +45,8 @@
   interface Props {
     name: FilterMenuName;
     title: string;
-    /** Trigger text while the filter is active ("Epic: abacus"), else null. */
-    value: string | null;
+    /** Trigger content while the filter is active, else null. */
+    value: TriggerValue | null;
     /** Only read while open. */
     options: () => MenuOption[];
     multi: boolean;
@@ -163,7 +175,27 @@
       aria-expanded={open}
       onclick={() => (filterUi.open = open ? null : name)}
     >
-      <span class="ctl-text">{value ?? title}</span>
+      {#if value}
+        <span class="ctl-value">
+          {#if value.prefix}<span class="ctl-prefix">{value.prefix}:</span>{/if}
+          {#each value.items as it, i (it.key)}
+            {@const plain = !it.tagStyle && it.dot === undefined && it.typeIcon === undefined}
+            <span class="ctl-item">
+              {#if it.dot !== undefined}<i class="dot" data-p={it.dot} aria-hidden="true"></i>{/if}
+              {#if it.typeIcon !== undefined}<span class="type" aria-hidden="true"><TypeIcon type={it.typeIcon} /></span
+                >{/if}
+              {#if it.tagStyle}
+                <span class="tag" style={it.tagStyle}>{it.label}</span>
+              {:else}
+                <span class="ctl-text">{it.label}{plain && i < value.items.length - 1 ? "," : ""}</span>
+              {/if}
+            </span>
+          {/each}
+          {#if value.more > 0}<span class="ctl-more">+{value.more}</span>{/if}
+        </span>
+      {:else}
+        <span class="ctl-text">{title}</span>
+      {/if}
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
         <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
       </svg>
@@ -299,6 +331,27 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .ctl-value {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .ctl-prefix,
+  .ctl-more {
+    flex: none;
+    white-space: nowrap;
+  }
+  .ctl-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .ctl-item .tag {
+    height: 18px;
+    line-height: 18px;
   }
   .ctl svg {
     width: 12px;
