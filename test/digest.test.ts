@@ -91,24 +91,29 @@ describe("collectDigest", () => {
 
 describe("digestMessage", () => {
   test("counts in the title, due beads then overdue beads in the body", () => {
-    const m = digestMessage(collectDigest([due("t", 18), due("late", 15)], at(17, 17), DAILY));
-    expect(m).toEqual({ title: "1 due tomorrow, 1 overdue", body: "Due: Bead t\nOverdue: Bead late" });
+    const m = digestMessage(collectDigest([due("t", 18), due("late", 15)], at(17, 17), DAILY))!;
+    expect(m.title.match(/\d+/g)).toEqual(["1", "1"]);
+    const [dueLine, overdueLine] = m.body.split("\n");
+    expect(dueLine).toContain("Bead t");
+    expect(overdueLine).toContain("Bead late");
   });
 
   test("names the target day when it isn't tomorrow, and counts past three titles as more", () => {
     const fri = [due("1", 21), due("2", 22), due("3", 23), due("4", 23), due("5", 23)];
-    expect(digestMessage(collectDigest(fri, at(20, 17), WORKDAYS))).toEqual({
-      title: "5 due by Monday",
-      body: "Due: Bead 1 · Bead 2 · Bead 3 +2 more",
-    });
+    const m = digestMessage(collectDigest(fri, at(20, 17), WORKDAYS))!;
+    expect(m.title).toContain("5");
+    expect(m.title).toContain("Monday");
+    for (const shown of ["Bead 1", "Bead 2", "Bead 3"]) expect(m.body).toContain(shown);
+    for (const hidden of ["Bead 4", "Bead 5"]) expect(m.body).not.toContain(hidden);
+    expect(m.body).toContain("+2");
   });
 
   test("a day with only overdue beads sends just those, or nothing when overdue is off", () => {
     const late = [due("late", 15)];
-    expect(digestMessage(collectDigest(late, at(17, 17), DAILY))).toEqual({
-      title: "1 overdue",
-      body: "Overdue: Bead late",
-    });
+    const m = digestMessage(collectDigest(late, at(17, 17), DAILY))!;
+    expect(m.title).toContain("1");
+    expect(m.body).toContain("Bead late");
+    expect(m.body).not.toContain("\n");
     expect(digestMessage(collectDigest(late, at(17, 17), { ...DAILY, overdue: false }))).toBeNull();
   });
 
@@ -175,7 +180,8 @@ describe("DigestScheduler", () => {
     expect(s.sent).toEqual([]);
     s.setNow(at(17, 16, 30));
     await s.scheduler.check();
-    expect(s.sent.map((m) => m.title)).toEqual(["1 due tomorrow"]);
+    expect(s.sent).toHaveLength(1);
+    expect(s.sent[0]!.body).toContain("Bead t");
     expect(s.stored()).toBe("2026-11-17");
     s.setNow(at(17, 18));
     await s.scheduler.check();

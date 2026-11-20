@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_HOOK_TIMEOUT_MS, laneFor, resolveHook } from "../src/shared/hooks.ts";
-import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import { HookRunner, MAX_RUNS, summaryLine, tail } from "../src/server/hooks.ts";
-import type { Hook, Mutation, ServerEvent } from "../src/shared/types.ts";
+import type { Config, Hook, Mutation, ServerEvent } from "../src/shared/types.ts";
 import { bead, deferred, OK, recordingSpawn, fakeRuntime } from "./support/fakes.ts";
 
-const lanes = DEFAULT_CONFIG.board.lanes;
+/** An inline lane set, so these tests don't follow the shipped defaults. */
+const lanes: Config["board"]["lanes"] = [
+  { key: "backlog", name: "Backlog", statuses: ["open", "deferred", "blocked"], write: "open", sort: "priority" },
+  { key: "progress", name: "In Progress", statuses: ["in_progress"], write: "in_progress", sort: "started" },
+  { key: "review", name: "Review", statuses: ["review"], write: "review", sort: "priority" },
+  { key: "done", name: "Done", statuses: ["closed"], write: "closed", sort: "recent" },
+];
 const hook = (over: Partial<Hook> = {}): Hook => ({ event: "status-change", command: ["run"], ...over });
 const move = (h: Hook, from: string, to: string, over: Partial<Parameters<typeof bead>[1]> = {}) =>
   resolveHook(

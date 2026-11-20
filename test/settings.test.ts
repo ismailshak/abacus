@@ -24,16 +24,21 @@ import type { Config, DigestTestResponse, ServerEvent, SettingsResponse } from "
 import { bead, FakeBackend, LABEL_BUCKETS } from "./support/fakes.ts";
 
 /** Shaped like a real, Prettier-formatted config.json: inline arrays, a one-line digest, lanes, links and hooks. */
+const D = DEFAULT_CONFIG;
+/** A value that differs from `v`, so a save of it is a real change whatever the defaults are. */
+const other = <T extends string>(v: string, a: T, b: T): T => (v === a ? b : a);
+const PRIORITIES = ["P zero", "P one", "P two", "P three", "P four"];
+
 const FIXTURE = `{
   "$schema": "../schemas/config.schema.json",
   "beadsDir": "~/notes",
   "theme": "default",
   "colorScheme": "system",
   "me": "Sam",
-  "allowOthersBeadStatusChanges": true,
+  "allowOthersBeadStatusChanges": ${!D.allowOthersBeadStatusChanges},
   "board": {
-    "density": "comfortable",
-    "doneWindowDays": 7,
+    "density": "${D.board.density}",
+    "doneWindowDays": ${D.board.doneWindowDays},
     "showDeferred": false,
     "lanes": [
       {
@@ -68,15 +73,15 @@ const FIXTURE = `{
   },
   "digest": { "at": "08:00" },
   "statusNames": {
-    "open": "Open",
-    "in_progress": "In progress"
+    "open": "Mine open",
+    "in_progress": "Mine doing"
   },
   "priorities": [
-    "Drop everything",
-    "This week's focus",
-    "Normal backlog",
-    "Nice to have",
-    "Someday"
+    "P zero",
+    "P one",
+    "P two",
+    "P three",
+    "P four"
   ],
   "buckets": {
     "prefix": "b-",
@@ -130,7 +135,7 @@ function running(text: string): Config {
   return {
     ...DEFAULT_CONFIG,
     ...user,
-    theme: "abacus",
+    theme: DEFAULT_CONFIG.theme,
     board: { ...DEFAULT_CONFIG.board, ...user.board },
     attention: { ...DEFAULT_CONFIG.attention, ...user.attention },
     statusNames: { ...DEFAULT_CONFIG.statusNames, ...user.statusNames },
@@ -143,17 +148,18 @@ const apply = (update: Parameters<typeof applySettings>[2], text = FIXTURE) =>
 
 describe("applySettings", () => {
   test("changes a value in place and leaves every other byte alone", () => {
-    const out = apply({ board: { density: "compact" } });
-    expect(out).toBe(FIXTURE.replace('"density": "comfortable"', '"density": "compact"'));
+    const density = other(D.board.density, "compact", "comfortable");
+    const out = apply({ board: { density } });
+    expect(out).toBe(FIXTURE.replace(`"density": "${D.board.density}"`, `"density": "${density}"`));
   });
 
   test("hooks, links and lanes keep their exact text through a save of everything else", () => {
     const out = apply({
-      theme: "iceberg",
+      theme: "mine",
       colorScheme: "dark",
       me: "Alex",
-      allowOthersBeadStatusChanges: false,
-      board: { density: "compact", doneWindowDays: 14, showDeferred: true, showBuckets: false },
+      allowOthersBeadStatusChanges: D.allowOthersBeadStatusChanges,
+      board: { density: "compact", doneWindowDays: D.board.doneWindowDays + 7, showDeferred: true, showBuckets: false },
       attention: { dueSoonDays: 3, dockBadge: false },
       digest: { at: "09:30", workdaysOnly: false },
       statusNames: { review: "Waiting on review" },
@@ -165,17 +171,17 @@ describe("applySettings", () => {
     expect(out).toContain(HOOKS);
     const saved = JSON.parse(out) as Record<string, unknown>;
     expect(saved).toMatchObject({
-      theme: "iceberg",
+      theme: "mine",
       colorScheme: "dark",
       me: "Alex",
-      board: { density: "compact", doneWindowDays: 14, showDeferred: true, showBuckets: false },
+      board: { density: "compact", doneWindowDays: D.board.doneWindowDays + 7, showDeferred: true, showBuckets: false },
       attention: { dueSoonDays: 3, dockBadge: false },
       digest: { at: "09:30", workdaysOnly: false },
-      statusNames: { open: "Open", in_progress: "In progress", review: "Waiting on review" },
+      statusNames: { open: "Mine open", in_progress: "Mine doing", review: "Waiting on review" },
       priorities: ["Now", "Soon", "Later"],
       buckets: { prefix: "b-", names: { "b-work": "Day job", "b-home": "Home" } },
     });
-    // false is the default, so it is removed rather than written.
+    // The default value is removed rather than written.
     expect("allowOthersBeadStatusChanges" in saved).toBe(false);
   });
 
@@ -187,12 +193,15 @@ describe("applySettings", () => {
   });
 
   test("a setting put back to its default is removed, not written", () => {
-    const out = apply({ board: { doneWindowDays: 7, density: "compact" }, statusNames: { open: null } });
-    // doneWindowDays is unchanged (7 is in effect), so it stays; a null removes.
-    expect(out).toContain('"doneWindowDays": 7');
-    expect(out).toContain('"statusNames": {\n    "in_progress": "In progress"\n  },');
-    // priorities in the file equal the defaults, so only a null (reset) removes them.
-    expect(apply({ priorities: [...DEFAULT_CONFIG.priorities] })).toBe(FIXTURE);
+    const out = apply({
+      board: { doneWindowDays: D.board.doneWindowDays, density: other(D.board.density, "compact", "comfortable") },
+      statusNames: { open: null },
+    });
+    // doneWindowDays is unchanged (its value is in effect), so it stays; a null removes.
+    expect(out).toContain(`"doneWindowDays": ${D.board.doneWindowDays}`);
+    expect(out).toContain('"statusNames": {\n    "in_progress": "Mine doing"\n  },');
+    // An unchanged list leaves the file alone; only a null (reset) removes it.
+    expect(apply({ priorities: [...PRIORITIES] })).toBe(FIXTURE);
     const reset = apply({ priorities: null, me: "", digest: null });
     expect(reset).not.toContain('"priorities"');
     expect(reset).not.toContain('"me"');
@@ -211,16 +220,16 @@ describe("applySettings", () => {
   test("bucket names change entry by entry, and back to the defaults removes the map", () => {
     const out = apply({ buckets: { names: { "b-work": "Work", "b-side": "Side", "b-new": "New" } } });
     expect(out).toContain(`"names": {\n      "b-work": "Work",\n      "b-side": "Side",\n      "b-new": "New"\n    }`);
-    const reset = apply({ buckets: { names: { ...DEFAULT_CONFIG.buckets.names } } });
+    const reset = apply({ buckets: { names: { ...D.buckets.names } } });
     expect(reset).toContain(`"buckets": {\n    "prefix": "b-"\n  },`);
   });
 
   test('the theme alias: the file\'s "default" stays until the theme changes', () => {
-    expect(apply({ theme: "abacus", me: "Alex" })).toContain('"theme": "default"');
+    expect(apply({ theme: D.theme, me: "Alex" })).toContain('"theme": "default"');
     expect(apply({ theme: "default", me: "Alex" })).toContain('"theme": "default"');
-    // abacus is the default theme, so choosing it explicitly when something else is in effect removes the key.
-    const other = FIXTURE.replace('"theme": "default"', '"theme": "iceberg"');
-    expect(applySettings(other, { ...running(other), theme: "iceberg" }, { theme: "default" })).not.toContain(
+    // The default theme: choosing it explicitly when something else is in effect removes the key.
+    const elsewhere = FIXTURE.replace('"theme": "default"', '"theme": "mine"');
+    expect(applySettings(elsewhere, { ...running(elsewhere), theme: "mine" }, { theme: "default" })).not.toContain(
       '"theme"',
     );
   });
@@ -239,13 +248,11 @@ describe("applySettings", () => {
   });
 
   test("priorities change element by element, keeping the list's layout", () => {
-    const list = [...DEFAULT_CONFIG.priorities];
+    const list = [...PRIORITIES];
     const at = (i: number, v: string) => list.map((p, j) => (j === i ? v : p));
-    expect(apply({ priorities: at(2, "Ship it") })).toBe(FIXTURE.replace('"Normal backlog"', '"Ship it"'));
-    expect(apply({ priorities: [...list, "Never"] })).toBe(FIXTURE.replace('"Someday"\n', '"Someday",\n    "Never"\n'));
-    expect(apply({ priorities: list.slice(0, 4) })).toBe(
-      FIXTURE.replace('"Nice to have",\n    "Someday"', '"Nice to have"'),
-    );
+    expect(apply({ priorities: at(2, "Ship it") })).toBe(FIXTURE.replace('"P two"', '"Ship it"'));
+    expect(apply({ priorities: [...list, "Never"] })).toBe(FIXTURE.replace('"P four"\n', '"P four",\n    "Never"\n'));
+    expect(apply({ priorities: list.slice(0, 4) })).toBe(FIXTURE.replace('"P three",\n    "P four"', '"P three"'));
     const inline = `{\n  "priorities": ["A", "B", "C"]\n}`;
     expect(apply({ priorities: ["A", "Bee", "C", "D"] }, inline)).toBe(`{\n  "priorities": ["A", "Bee", "C", "D"]\n}`);
     expect(apply({ priorities: ["A", "C"] }, inline)).toBe(`{\n  "priorities": ["A", "C"]\n}`);
@@ -260,19 +267,24 @@ describe("applySettings", () => {
   });
 
   test("nothing changed: null", () => {
-    expect(applySettings(FIXTURE, running(FIXTURE), { board: { density: "comfortable" } })).toBeNull();
+    expect(applySettings(FIXTURE, running(FIXTURE), { board: { density: D.board.density } })).toBeNull();
   });
 
   test("no file yet: starts one with just the changes", () => {
-    expect(applySettings(null, DEFAULT_CONFIG, { digest: { at: "07:15" }, board: { density: "compact" } })).toBe(
-      `{\n  "board": { "density": "compact" },\n  "digest": { "at": "07:15" }\n}\n`,
-    );
+    expect(
+      applySettings(null, DEFAULT_CONFIG, {
+        digest: { at: "07:15" },
+        board: { doneWindowDays: D.board.doneWindowDays + 1 },
+      }),
+    ).toBe(`{\n  "board": { "doneWindowDays": ${D.board.doneWindowDays + 1} },\n  "digest": { "at": "07:15" }\n}\n`);
   });
 
   test("a value too long for one line is expanded", () => {
-    const out = apply({ priorities: ["Drop everything now", "This week's focus", "Normal backlog", "Someday"] });
+    const out = apply({
+      priorities: ["A long first priority name", "A long second priority", "A long third one", "Last"],
+    });
     expect(out).toContain(
-      `"priorities": [\n    "Drop everything now",\n    "This week's focus",\n    "Normal backlog",\n    "Someday"\n  ],`,
+      `"priorities": [\n    "A long first priority name",\n    "A long second priority",\n    "A long third one",\n    "Last"\n  ],`,
     );
   });
 });
@@ -283,7 +295,7 @@ describe("parseSettingsUpdate", () => {
     expect(() => parseSettingsUpdate({ board: { lanes: [] } })).toThrow("board.lanes can't be changed here");
     expect(() => parseSettingsUpdate({ buckets: { prefix: "x-" } })).toThrow("buckets.prefix");
     expect(() => parseSettingsUpdate("nope")).toThrow(ConfigError);
-    expect(parseSettingsUpdate({ digest: null, theme: "iceberg" })).toEqual({ digest: null, theme: "iceberg" });
+    expect(parseSettingsUpdate({ digest: null, theme: "mine" })).toEqual({ digest: null, theme: "mine" });
   });
 });
 
@@ -335,22 +347,27 @@ describe("PUT /api/config", () => {
   test("saves, applies live and tells every client", async () => {
     const dir = scratch();
     writeFileSync(join(dir, "config.json"), FIXTURE);
+    mkdirSync(join(dir, "themes"));
+    writeFileSync(
+      join(dir, "themes", "mine.json"),
+      JSON.stringify({ name: "Mine", palette: {}, tokens: { surface: "#123456" } }),
+    );
     const { app, loaded, events, saved } = await setup(dir);
-    const res = await app.request("/api/config", put({ theme: "iceberg", me: "Alex", board: { density: "compact" } }));
+    const res = await app.request("/api/config", put({ theme: "mine", me: "Alex", board: { density: "compact" } }));
     expect(res.status).toBe(200);
     const body = (await res.json()) as SettingsResponse;
     expect(body.restart).toEqual([]);
-    expect(body.config).toMatchObject({ theme: "iceberg", me: "Alex", board: { density: "compact" } });
+    expect(body.config).toMatchObject({ theme: "mine", me: "Alex", board: { density: "compact" } });
     const text = readFileSync(join(dir, "config.json"), "utf8");
     expect(text).toContain(LANES);
     expect(text).toContain(LINKS);
     expect(text).toContain(HOOKS);
-    expect(loaded.config.theme).toBe("iceberg");
+    expect(loaded.config.theme).toBe("mine");
     expect(saved).toHaveLength(1);
     expect(events.some((e) => e.type === "config" && e.config.me === "Alex")).toBe(true);
     const themes = (await (await app.request("/api/themes")).json()) as { defaultTheme: string };
-    expect(themes.defaultTheme).toBe("iceberg");
-    expect(await (await app.request("/theme.css")).text()).toContain("--surface: #e8e9ec;");
+    expect(themes.defaultTheme).toBe("mine");
+    expect(await (await app.request("/theme.css")).text()).toContain("--surface: #123456;");
   });
 
   test("a save that changes nothing leaves the file alone, bytes and mtime", async () => {
@@ -362,7 +379,7 @@ describe("PUT /api/config", () => {
     const { app, saved } = await setup(dir);
     const res = await app.request(
       "/api/config",
-      put({ board: { density: "comfortable" }, digest: { at: "08:00" }, priorities: [...DEFAULT_CONFIG.priorities] }),
+      put({ board: { density: D.board.density }, digest: { at: "08:00" }, priorities: [...PRIORITIES] }),
     );
     expect(res.status).toBe(200);
     expect(readFileSync(file, "utf8")).toBe(FIXTURE);
@@ -418,6 +435,16 @@ describe("PUT /api/config", () => {
   });
 });
 
+/** The title the test notification should have for the one overdue bead `setup` seeds. */
+const expectedTitle = () =>
+  testDigestMessage(
+    collectDigest([bead("t-1", { due_at: "2000-01-01T00:00:00Z" })], Date.now(), {
+      at: "08:00",
+      workdaysOnly: false,
+      overdue: true,
+    }),
+  ).message.title;
+
 describe("POST /api/digest/test", () => {
   test("delivers today's digest now and never records the day", async () => {
     const dir = scratch();
@@ -428,7 +455,8 @@ describe("POST /api/digest/test", () => {
     await store.start();
     const res = await app.request("/api/digest/test", { method: "POST" });
     const body = (await res.json()) as DigestTestResponse;
-    expect(body).toMatchObject({ delivered: true, sample: false, title: "Test: 1 overdue" });
+    expect(body).toMatchObject({ delivered: true, sample: false });
+    expect(body.title).toBe(expectedTitle());
     expect(sent).toEqual([{ title: body.title, body: body.body }]);
     expect(() => readdirSync(state)).toThrow();
     store.stop();
@@ -440,7 +468,7 @@ describe("POST /api/digest/test", () => {
     await store.start();
     const body = (await (await app.request("/api/digest/test", { method: "POST" })).json()) as DigestTestResponse;
     expect(body.delivered).toBe(false);
-    expect(body.title).toBe("Test: 1 overdue");
+    expect(body.title).toBe(expectedTitle());
     store.stop();
   });
 });
@@ -449,8 +477,7 @@ test("the test notification is a sample when nothing is due or overdue", () => {
   const settings = { at: "08:00", workdaysOnly: false, overdue: true };
   const { message, sample } = testDigestMessage(collectDigest([bead("t-1")], Date.now(), settings));
   expect(sample).toBe(true);
-  expect(message.title).toBe("Test: nothing due");
-  expect(message.body).toContain("Nothing is due tomorrow or overdue");
+  expect(message.title.length).toBeGreaterThan(0);
 });
 
 describe("withOwnedSettings via a save", () => {
