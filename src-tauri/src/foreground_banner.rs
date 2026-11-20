@@ -29,8 +29,12 @@ pub fn install() {
         );
         return;
     };
-    let types: &CStr = c"c@:@@"; // BOOL return; self, _cmd, center, notification
-                                 // SAFETY: should_present matches the selector's signature (BOOL, id, SEL, id, id); class is a live class.
+    // BOOL return; self, _cmd, center, notification. BOOL is a C bool on Apple Silicon and a signed char on Intel.
+    #[cfg(target_arch = "aarch64")]
+    let types: &CStr = c"B@:@@";
+    #[cfg(not(target_arch = "aarch64"))]
+    let types: &CStr = c"c@:@@";
+    // SAFETY: should_present matches the selector's signature (BOOL, id, SEL, id, id); class is a live class.
     let imp: Imp = unsafe {
         std::mem::transmute::<extern "C" fn(&AnyObject, Sel, &AnyObject, &AnyObject) -> Bool, Imp>(
             should_present,
