@@ -1,16 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import Ajv from "ajv";
-import defaultTheme from "../themes/abacus.json";
-import icebergTheme from "../themes/iceberg.json";
-import nightOwlTheme from "../themes/night-owl.json";
-import vscodeTheme from "../themes/vscode.json";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import themeSchema from "../schemas/theme.schema.json";
 import { loadConfig } from "../src/server/config.ts";
 import { buildTheme, resolveTokens } from "../src/server/theme.ts";
 import type { Theme } from "../src/shared/types.ts";
 import { fakeRuntime } from "./support/fakes.ts";
 
-const fallback = defaultTheme as Theme;
+/** A small inline stand-in for the built-in default theme: logic tests never read themes/*.json. */
+const fallback: Theme = {
+  name: "Fallback",
+  palette: { ink: "#101010", paper: "#f0f0f0", night: "#0a0a0a", blue: "#0000ee", sky: "#8888ff" },
+  tokens: { surface: "$paper", text: "$ink", accent: "$blue", "priority-0": "#ff0000", "color-scheme": "light" },
+  dark: { surface: "$night", accent: "$sky", "color-scheme": "dark" },
+};
 
 const withoutDark = (t: Theme): Theme => {
   const copy = { ...t };
@@ -30,14 +34,14 @@ describe("resolveTokens", () => {
     const full: Theme = { ...fallback, name: "Full" };
     const r = resolveTokens(full, fallback);
     expect(r.warnings).toEqual([]);
-    expect(r.light["surface"]).toBe("#F6F6F7");
-    expect(r.dark?.["surface"]).toBe("#0F0F12");
+    expect(r.light["surface"]).toBe("#f0f0f0");
+    expect(r.dark?.["surface"]).toBe("#0a0a0a");
   });
 
   test("missing tokens come from the default theme and are named in one warning", () => {
     const r = resolveTokens(mine, fallback);
     expect(r.light["surface"]).toBe("#fafafa");
-    expect(r.light["accent"]).toBe("#141417");
+    expect(r.light["accent"]).toBe("#0000ee");
     const warning = r.warnings.find((w) => w.includes("missing tokens"));
     expect(warning).toContain('theme "Mine"');
     expect(warning).toContain("accent");
@@ -48,7 +52,7 @@ describe("resolveTokens", () => {
   test("filled tokens keep the default theme's dark value; own tokens inherit light", () => {
     const r = resolveTokens(mine, fallback);
     expect(r.dark?.["surface"]).toBe("#000001");
-    expect(r.dark?.["accent"]).toBe("#EEEEF0");
+    expect(r.dark?.["accent"]).toBe("#8888ff");
     expect(r.dark).not.toHaveProperty("text");
     expect(r.dark).not.toHaveProperty("custom-extra");
   });
@@ -61,7 +65,7 @@ describe("resolveTokens", () => {
 
   test("an unknown palette reference falls back to the default and is reported", () => {
     const r = resolveTokens({ ...mine, tokens: { ...mine.tokens, text: "$nope" } }, fallback);
-    expect(r.light["text"]).toBe("#141417");
+    expect(r.light["text"]).toBe("#101010");
     expect(r.warnings.join("\n")).toContain("text ($nope)");
   });
 
@@ -150,42 +154,6 @@ describe("theme schema", () => {
   const validate = new Ajv({ allErrors: true }).compile(themeSchema);
   const ok = (t: unknown) => validate(t) === true;
 
-  test("the built-in themes are valid", () => {
-    expect(ok(defaultTheme)).toBe(true);
-    expect(ok(icebergTheme)).toBe(true);
-    expect(ok(nightOwlTheme)).toBe(true);
-    expect(ok(vscodeTheme)).toBe(true);
-  });
-
-  test.each([
-    ["iceberg", icebergTheme],
-    ["night-owl", nightOwlTheme],
-    ["vscode", vscodeTheme],
-  ])("the built-in %s theme defines every default token, light and dark, with no warnings", (_, theme) => {
-    const { warnings } = resolveTokens(theme as Theme, defaultTheme as Theme);
-    expect(warnings).toEqual([]);
-  });
-
-  test("warning-text reaches WCAG AA (4.5:1) on every built-in surface, light and dark", () => {
-    const lum = (hex: string) => {
-      const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-      const [r, g, b] = c.map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
-      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-    };
-    const ratio = (a: string, b: string) => {
-      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-      return (hi! + 0.05) / (lo! + 0.05);
-    };
-    for (const theme of [defaultTheme, icebergTheme, nightOwlTheme, vscodeTheme] as Theme[]) {
-      const { light, dark } = resolveTokens(theme, fallback);
-      for (const values of [light, dark ?? light]) {
-        for (const surface of ["surface", "surface-raised", "surface-sunken"]) {
-          expect(ratio(values["warning-text"]!, values[surface]!)).toBeGreaterThanOrEqual(4.5);
-        }
-      }
-    }
-  });
-
   test("rejects values and names that could break out of the stylesheet", () => {
     expect(ok({ ...mine, tokens: { surface: "red; } body { display: none" } })).toBe(false);
     expect(ok({ ...mine, tokens: { "a b": "red" } })).toBe(false);
@@ -199,6 +167,53 @@ describe("theme schema", () => {
     expect(
       ok({ ...mine, tokens: { "font-ui": '"Suisse Intl", system-ui, sans-serif', scrim: "rgba(0, 0, 0, 0.3)" } }),
     ).toBe(true);
+  });
+});
+
+// These read the real files in themes/. They fail only when a theme file is wrong, never because a colour changed.
+describe("data lint: themes/*.json", () => {
+  const dir = join(import.meta.dir, "../themes");
+  const load = (file: string) => JSON.parse(readFileSync(join(dir, file), "utf8")) as Theme;
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
+  const themes = files.map((f) => [f, load(f)] as const);
+  const defaultTheme = load("abacus.json");
+  const validate = new Ajv({ allErrors: true }).compile(themeSchema);
+
+  test("themes/ is not empty", () => {
+    expect(files).toContain("abacus.json");
+  });
+
+  test.each(themes)("%s matches the theme schema", (_f, theme) => {
+    expect(validate(theme)).toBe(true);
+  });
+
+  test.each(themes)("%s defines every default token, light and dark, with no warnings", (_f, theme) => {
+    expect(resolveTokens(theme, defaultTheme).warnings).toEqual([]);
+  });
+
+  test("warning-text reaches WCAG AA (4.5:1) on every surface, light and dark", () => {
+    const lum = (hex: string) => {
+      const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const [r, g, b] = c.map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const ratio = (a: string, b: string) => {
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    for (const [, theme] of themes) {
+      const { light, dark } = resolveTokens(theme, defaultTheme);
+      for (const values of [light, dark ?? light]) {
+        for (const surface of ["surface", "surface-raised", "surface-sunken"]) {
+          expect(ratio(values["warning-text"]!, values[surface]!)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  test("the default config loads its theme without warnings", async () => {
+    const { themeBundle } = await loadConfig(fakeRuntime());
+    expect(themeBundle.warnings).toEqual([]);
   });
 });
 
@@ -240,10 +255,5 @@ describe("loadConfig theme bundle", () => {
     const { themeBundle } = await loadConfig(rt);
     expect([...themeBundle.fonts.keys()]).toEqual(["A.woff2"]);
     expect(themeBundle.warnings.join("\n")).toContain("file B.woff2 not found");
-  });
-
-  test("the default theme builds without warnings", async () => {
-    const { themeBundle } = await loadConfig(fakeRuntime());
-    expect(themeBundle.warnings).toEqual([]);
   });
 });
