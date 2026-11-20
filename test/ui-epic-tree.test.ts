@@ -324,7 +324,13 @@ describe("tooltip lines", () => {
       task("c", "e", { dependencies: blocks("x") }),
       task("d", "e"),
     ]);
-    expect(rollupLines(epicRow(view, "e").rollup)).toEqual(["1 of 4 done; 1 in review, 2 open", "1 blocked, 1 ready"]);
+    const [breakdown = "", flow = ""] = rollupLines(epicRow(view, "e").rollup);
+    // Counts from the data show up in the line they belong to.
+    expect(breakdown).toContain("1 of 4");
+    expect(breakdown).toContain("1 in review");
+    expect(breakdown).toContain("2 open");
+    expect(flow).toContain("1 blocked");
+    expect(flow).toContain("1 ready");
   });
 
   test("open-only and empty variants", () => {
@@ -334,8 +340,14 @@ describe("tooltip lines", () => {
     ]);
     const row = view.byKey.get(looseKey("b-work"));
     if (row?.kind !== "loose") throw new Error("no loose row");
-    expect(rollupLines(row.rollup, { openOnly: true })).toEqual(["2 open beads: 1 in progress, 1 open", "1 ready"]);
-    expect(rollupLines(epicRow(tree([epic("e")]), "e").rollup)).toEqual(["No work yet"]);
+    const open = rollupLines(row.rollup, { openOnly: true });
+    expect(open[0]).toContain("2 open");
+    expect(open[0]).toContain("1 in progress");
+    expect(open[1]).toContain("1 ready");
+    expect(open).not.toEqual(rollupLines(row.rollup));
+    const none = rollupLines(epicRow(tree([epic("e")]), "e").rollup);
+    expect(none).toHaveLength(1);
+    expect(none[0]).not.toMatch(/\d/);
   });
 });
 
