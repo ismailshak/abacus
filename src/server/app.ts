@@ -38,6 +38,8 @@ export interface AppDeps {
    * need a restart.
    */
   onSettingsSaved?: (before: Config, after: Config) => string[];
+  /** Opens config.json in the user's app for it (the server runs on the user's machine). Resolves to a problem, or null. */
+  openConfig?: () => Promise<string | null>;
 }
 
 export const HTTP_STATUS: Record<ApiErrorCode, 400 | 404 | 409 | 502 | 503> = {
@@ -50,7 +52,7 @@ export const HTTP_STATUS: Record<ApiErrorCode, 400 | 404 | 409 | 502 | 503> = {
   unavailable: 503,
 };
 
-export function createApp({ runtime, loaded, store, hooks, notify, onSettingsSaved }: AppDeps): Hono {
+export function createApp({ runtime, loaded, store, hooks, notify, onSettingsSaved, openConfig }: AppDeps): Hono {
   const app = new Hono();
   const unavailable = (): { error: ApiError } => ({
     error: { code: "unavailable", message: store.error ?? "beads are loading" },
@@ -84,6 +86,13 @@ export function createApp({ runtime, loaded, store, hooks, notify, onSettingsSav
       const message = `could not save config.json: ${e instanceof Error ? e.message : String(e)}`;
       return c.json({ error: { code: "invalid", message } }, 500);
     }
+  });
+
+  // The settings modal's Open config.json link.
+  app.post("/api/config/open", async (c) => {
+    const problem = openConfig ? await openConfig() : "config.json can't be opened from here";
+    if (problem === null) return c.json({ ok: true });
+    return c.json({ error: { code: "unavailable", message: problem } }, 503);
   });
 
   // Today's digest, shown now: ignores digest.at and never records the day, so the real one still fires. Works with

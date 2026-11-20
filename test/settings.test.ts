@@ -6,7 +6,9 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -223,6 +225,40 @@ describe("applySettings", () => {
     );
   });
 
+  test("a typical save (digest time, one bucket renamed) changes just those two values", () => {
+    const out = apply({
+      digest: { at: "09:00" },
+      buckets: { names: { "b-work": "Work", "b-side": "Side", "b-admin": "Admin" } },
+    });
+    expect(out).toBe(
+      FIXTURE.replace('"digest": { "at": "08:00" }', '"digest": { "at": "09:00" }').replace(
+        '"b-side": "Side projects"',
+        '"b-side": "Side"',
+      ),
+    );
+  });
+
+  test("priorities change element by element, keeping the list's layout", () => {
+    const list = [...DEFAULT_CONFIG.priorities];
+    const at = (i: number, v: string) => list.map((p, j) => (j === i ? v : p));
+    expect(apply({ priorities: at(2, "Ship it") })).toBe(FIXTURE.replace('"Normal backlog"', '"Ship it"'));
+    expect(apply({ priorities: [...list, "Never"] })).toBe(FIXTURE.replace('"Someday"\n', '"Someday",\n    "Never"\n'));
+    expect(apply({ priorities: list.slice(0, 4) })).toBe(
+      FIXTURE.replace('"Nice to have",\n    "Someday"', '"Nice to have"'),
+    );
+    const inline = `{\n  "priorities": ["A", "B", "C"]\n}`;
+    expect(apply({ priorities: ["A", "Bee", "C", "D"] }, inline)).toBe(`{\n  "priorities": ["A", "Bee", "C", "D"]\n}`);
+    expect(apply({ priorities: ["A", "C"] }, inline)).toBe(`{\n  "priorities": ["A", "C"]\n}`);
+  });
+
+  test("a tab-indented file keeps its tabs, and no trailing newline stays none", () => {
+    const text = `{\n\t"board": {\n\t\t"density": "compact"\n\t},\n\t"me": "Sam"\n}`;
+    expect(apply({ board: { doneWindowDays: 3 } }, text)).toBe(
+      `{\n\t"board": {\n\t\t"density": "compact",\n\t\t"doneWindowDays": 3\n\t},\n\t"me": "Sam"\n}`,
+    );
+    expect(apply({ me: "Alex" }, text)).toBe(text.replace('"Sam"', '"Alex"'));
+  });
+
   test("nothing changed: null", () => {
     expect(applySettings(FIXTURE, running(FIXTURE), { board: { density: "comfortable" } })).toBeNull();
   });
@@ -265,7 +301,10 @@ function scratch(): string {
   return dir;
 }
 
-async function setup(configDir: string, opts: { notify?: (m: DigestMessage) => void; state?: string } = {}) {
+async function setup(
+  configDir: string,
+  opts: { notify?: (m: DigestMessage) => void; state?: string; openConfig?: () => Promise<string | null> } = {},
+) {
   const home = scratch();
   const env: Record<string, string> = { ABACUS_CONFIG: configDir, XDG_STATE_HOME: opts.state ?? join(home, "state") };
   const runtime = { ...bunRuntime(), env: (name: string) => env[name], homeDir: () => home };
@@ -280,6 +319,7 @@ async function setup(configDir: string, opts: { notify?: (m: DigestMessage) => v
     loaded,
     store,
     notify: opts.notify,
+    openConfig: opts.openConfig,
     onSettingsSaved: (before, after) => (saved.push([before, after]), []),
   });
   return { app, loaded, events, saved, store };
@@ -311,6 +351,23 @@ describe("PUT /api/config", () => {
     const themes = (await (await app.request("/api/themes")).json()) as { defaultTheme: string };
     expect(themes.defaultTheme).toBe("iceberg");
     expect(await (await app.request("/theme.css")).text()).toContain("--surface: #e8e9ec;");
+  });
+
+  test("a save that changes nothing leaves the file alone, bytes and mtime", async () => {
+    const dir = scratch();
+    const file = join(dir, "config.json");
+    writeFileSync(file, FIXTURE);
+    const old = new Date("2001-01-01T00:00:00Z");
+    utimesSync(file, old, old);
+    const { app, saved } = await setup(dir);
+    const res = await app.request(
+      "/api/config",
+      put({ board: { density: "comfortable" }, digest: { at: "08:00" }, priorities: [...DEFAULT_CONFIG.priorities] }),
+    );
+    expect(res.status).toBe(200);
+    expect(readFileSync(file, "utf8")).toBe(FIXTURE);
+    expect(statSync(file).mtime.getTime()).toBe(old.getTime());
+    expect(saved).toHaveLength(0);
   });
 
   test("an invalid value is refused with a message and nothing is written", async () => {
@@ -406,5 +463,23 @@ describe("withOwnedSettings via a save", () => {
     await app.request("/api/config", put({ me: "Alex" }));
     expect(loaded.config.board.lanes[0]?.name).toBe("Backlog");
     expect(loaded.config.me).toBe("Alex");
+  });
+});
+
+describe("POST /api/config/open", () => {
+  test("opens config.json, or says why it couldn't", async () => {
+    const dir = scratch();
+    let opened = 0;
+    const ok = await setup(dir, { openConfig: async () => (opened++, null) });
+    expect((await ok.app.request("/api/config/open", { method: "POST" })).status).toBe(200);
+    expect(opened).toBe(1);
+
+    const missing = await setup(dir, { openConfig: async () => "~/x/config.json doesn't exist yet" });
+    const res = await missing.app.request("/api/config/open", { method: "POST" });
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { error: { message: string } }).error.message).toContain("doesn't exist yet");
+
+    const none = await setup(dir);
+    expect((await none.app.request("/api/config/open", { method: "POST" })).status).toBe(503);
   });
 });

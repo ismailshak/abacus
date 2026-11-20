@@ -10,7 +10,7 @@ import { createApp } from "./app.ts";
 import { BdCliBackend } from "./beads/bd-cli.ts";
 import { BeadStore } from "./beads/store.ts";
 import { HookRunner } from "./hooks.ts";
-import { ConfigError, loadConfig, tildify } from "./config.ts";
+import { ConfigError, configFileFor, loadConfig, tildify } from "./config.ts";
 import {
   DigestScheduler,
   digestSettings,
@@ -22,6 +22,19 @@ import {
 import type { Config } from "../shared/types.ts";
 import type { Runtime } from "./runtime.ts";
 import { createShutdown } from "./shutdown.ts";
+
+/** Open config.json with the system's opener: `open` on macOS, `xdg-open` elsewhere. Resolves to a problem, or null. */
+async function openConfigFile(runtime: Runtime, file: string): Promise<string | null> {
+  const shown = tildify(file, runtime.homeDir());
+  if ((await runtime.readTextFile(file)) === null) return `${shown} doesn't exist yet; saving settings creates it`;
+  const opener = process.platform === "darwin" ? "open" : "xdg-open";
+  try {
+    const r = await runtime.spawn([opener, file], { cwd: runtime.homeDir(), timeoutMs: 10_000 });
+    return r.code === 0 ? null : `could not open ${shown}: ${r.stderr.trim() || `${opener} exited ${r.code}`}`;
+  } catch {
+    return `could not open ${shown}: ${opener} isn't available`;
+  }
+}
 
 /** Map of URL pathname -> file path of an embedded asset (supplied by the generated compile entry). */
 export type EmbeddedAssets = Record<string, string>;
@@ -171,6 +184,7 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
       }
       return [];
     },
+    openConfig: () => openConfigFile(runtime, configFileFor(runtime)),
   });
   let server: ReturnType<typeof Bun.serve>;
   try {

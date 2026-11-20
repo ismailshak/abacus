@@ -202,7 +202,7 @@ function insertProperty(text: string, obj: Node, objPath: Path, key: string, val
   return splice(text, end, end, `,${sep}${propertyText(text, key, value, after.offset, multiline)}`);
 }
 
-/** Removes the property `prop` and the comma that separated it from a neighbour. */
+/** Removes the property or array element `prop` and the comma that separated it from a neighbour. */
 function removeProperty(text: string, prop: Node): string {
   const obj = prop.parent as Node;
   const props = obj.children ?? [];
@@ -276,6 +276,32 @@ function setNames(text: string, names: Record<string, string>): string {
   return out;
 }
 
+/**
+ * A list (priorities) changes element by element when the file already has one: a changed element has just its
+ * value replaced, extra ones are removed with their comma, and new ones go after the last, laid out like it.
+ */
+function setList(text: string, path: Path, list: readonly unknown[]): string {
+  const existing = findNodeAtLocation(tree(text), path);
+  if (existing?.type !== "array" || (existing.children ?? []).length === 0) return setPath(text, path, list);
+  const items = existing.children ?? [];
+  const now = items.map((n) => n.value as unknown);
+  const multiline = text.slice(existing.offset, (items[0] as Node).offset).includes("\n");
+  let out = text;
+  // From the end, so the offsets of earlier elements stay valid.
+  if (list.length > items.length) {
+    const last = items.at(-1) as Node;
+    const sep = multiline ? `\n${indentAt(text, last.offset)}` : " ";
+    const added = list.slice(items.length).map((v) => `,${sep}${inline(v)}`);
+    out = splice(out, last.offset + last.length, last.offset + last.length, added.join(""));
+  }
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    const node = findNodeAtLocation(tree(out), [...path, i]) as Node;
+    if (i >= list.length) out = removeProperty(out, node);
+    else if (!equal(now[i], list[i])) out = splice(out, node.offset, node.offset + node.length, inline(list[i]));
+  }
+  return out;
+}
+
 /** An empty file, as a new config.json starts. */
 const EMPTY = "{}\n";
 
@@ -290,9 +316,11 @@ export function applySettings(text: string | null, current: Config, update: Sett
   for (const { path, value } of changes) {
     if (value === undefined) out = removePath(out, path);
     else if (path.join(".") === "buckets.names") out = setNames(out, value as Record<string, string>);
+    else if (Array.isArray(value)) out = setList(out, path, value);
     else out = setPath(out, path, value);
   }
-  return out;
+  // The update can differ from the config in effect yet match the file (a hand edit not yet loaded): no write.
+  return out === text ? null : out;
 }
 
 /** `running` with the owned settings taken from `saved`. The rest (lanes, hooks, beadsDir, ...) needs a restart. */
