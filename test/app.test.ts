@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { buildLabel } from "../src/server/build-info.ts";
 import { createApp } from "../src/server/app.ts";
 import { loadConfig } from "../src/server/config.ts";
+import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import { BeadStore } from "../src/server/beads/store.ts";
 import { HookRunner } from "../src/server/hooks.ts";
 import type {
@@ -46,7 +47,7 @@ describe("createApp", () => {
 
   test("config names the selected theme", async () => {
     const body = (await (await (await app()).request("/api/config")).json()) as { config: { theme: string } };
-    expect(body.config.theme).toBe("abacus");
+    expect(body.config.theme).toBe(DEFAULT_CONFIG.theme);
   });
 
   test("/theme.css serves the theme as custom properties on :root", async () => {
@@ -54,7 +55,7 @@ describe("createApp", () => {
     expect(res.headers.get("content-type")).toContain("text/css");
     const css = await res.text();
     expect(css).toContain(":root {");
-    expect(css).toContain("--surface: #F6F6F7;");
+    expect(css).toMatch(/--surface: #[0-9a-fA-F]{3,8};/);
     expect(css).toContain("@media (prefers-color-scheme: dark)");
   });
 
@@ -277,31 +278,33 @@ describe("themes", () => {
   const css = async (a: Awaited<ReturnType<typeof themedApp>>["app"], url: string, cookie?: string) =>
     (await a.request(url, cookie ? { headers: { cookie } } : undefined)).text();
 
+  /** The stylesheet the built-in default theme produces, whatever its colours are. */
+  const builtinCss = async () => (await loadConfig(fakeRuntime())).themeBundle.css;
+  const BUILTIN = DEFAULT_CONFIG.theme;
+
   test("discovery: built-ins and local themes, sorted; broken local theme skipped with a warning", async () => {
     const { loaded } = await themedApp();
-    expect(loaded.themes.list()).toEqual([
+    const list = loaded.themes.list();
+    const names = list.map((t) => t.name);
+    expect(names).toEqual([...names].sort());
+    expect(list.filter((t) => t.source === "local")).toEqual([
       { name: "a", label: "A", source: "local" },
-      { name: "abacus", label: "Abacus", source: "builtin" },
       { name: "b", label: "B", source: "local" },
-      { name: "iceberg", label: "Iceberg", source: "builtin" },
-      { name: "night-owl", label: "Night Owl", source: "builtin" },
-      { name: "vscode", label: "VS Code", source: "builtin" },
     ]);
+    expect(list.find((t) => t.name === BUILTIN)?.source).toBe("builtin");
+    expect(names).not.toContain("broken");
     expect(loaded.themes.warnings.join("\n")).toContain('skipping theme "broken"');
   });
 
   test("a local theme overrides a built-in of the same name", async () => {
-    const files: Record<string, string> = { [`${DIR}/abacus.json`]: theme("Mine", "#123456") };
+    const files: Record<string, string> = { [`${DIR}/${BUILTIN}.json`]: theme("Mine", "#123456") };
     const rt = fakeRuntime({
       readTextFile: async (p) => files[p] ?? null,
-      listDir: async (p) => (p === DIR ? ["abacus.json"] : []),
+      listDir: async (p) => (p === DIR ? [`${BUILTIN}.json`] : []),
     });
     const loaded = await loadConfig(rt);
-    expect(loaded.themes.list()).toEqual([
-      { name: "abacus", label: "Mine", source: "local" },
-      { name: "iceberg", label: "Iceberg", source: "builtin" },
-      { name: "night-owl", label: "Night Owl", source: "builtin" },
-      { name: "vscode", label: "VS Code", source: "builtin" },
+    expect(loaded.themes.list().filter((t) => t.name === BUILTIN)).toEqual([
+      { name: BUILTIN, label: "Mine", source: "local" },
     ]);
     expect(loaded.themeBundle.css).toContain("--surface: #123456;");
   });
@@ -320,31 +323,29 @@ describe("themes", () => {
 
   test("GET /api/themes", async () => {
     const { app: a } = await themedApp({ theme: "b", colorScheme: "dark" });
-    expect(await (await a.request("/api/themes")).json()).toEqual({
-      themes: [
-        { name: "a", label: "A", source: "local" },
-        { name: "abacus", label: "Abacus", source: "builtin" },
-        { name: "b", label: "B", source: "local" },
-        { name: "iceberg", label: "Iceberg", source: "builtin" },
-        { name: "night-owl", label: "Night Owl", source: "builtin" },
-        { name: "vscode", label: "VS Code", source: "builtin" },
-      ],
-      defaultTheme: "b",
-      defaultScheme: "dark",
-    });
+    const body = (await (await a.request("/api/themes")).json()) as {
+      themes: { name: string; source: string }[];
+      defaultTheme: string;
+      defaultScheme: string;
+    };
+    expect(body.themes.filter((t) => t.source === "local").map((t) => t.name)).toEqual(["a", "b"]);
+    expect(body.themes.some((t) => t.source === "builtin")).toBe(true);
+    expect(body.defaultTheme).toBe("b");
+    expect(body.defaultScheme).toBe("dark");
   });
 
   test("/theme.css: config default, then cookie, then query", async () => {
     const { app: a } = await themedApp({ theme: "b" });
     expect(await css(a, "/theme.css")).toContain("--surface: #bbbbbb;");
     expect(await css(a, "/theme.css", "abacus-theme=a")).toContain("--surface: #aaaaaa;");
-    expect(await css(a, "/theme.css?theme=abacus", "abacus-theme=a")).toContain("--surface: #F6F6F7;");
+    const builtin = await builtinCss();
+    expect(await css(a, `/theme.css?theme=${BUILTIN}`, "abacus-theme=a")).toBe(builtin);
     // The old name still resolves, as the built-in.
-    expect(await css(a, "/theme.css", "abacus-theme=default")).toContain("--surface: #F6F6F7;");
+    expect(await css(a, "/theme.css", "abacus-theme=default")).toBe(builtin);
   });
 
   test("/theme.css: scheme resolves query > cookie > config", async () => {
-    const { app: a } = await themedApp({ theme: "abacus", colorScheme: "light" });
+    const { app: a } = await themedApp({ theme: BUILTIN, colorScheme: "light" });
     expect(await css(a, "/theme.css")).not.toContain("prefers-color-scheme");
     expect(await css(a, "/theme.css", "abacus-scheme=system")).toContain("prefers-color-scheme");
     expect(await css(a, "/theme.css?scheme=light", "abacus-scheme=system")).not.toContain("prefers-color-scheme");

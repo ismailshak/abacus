@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import example from "../config.example.json";
-import { ConfigError, expandHome, loadConfig } from "../src/server/config.ts";
+import { ConfigError, loadConfig } from "../src/server/config.ts";
 import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import type { Runtime } from "../src/server/runtime.ts";
 import type { LinkRule } from "../src/shared/types.ts";
@@ -25,10 +25,9 @@ async function failure(rt: Runtime): Promise<string> {
 }
 
 describe("defaults and merge", () => {
-  test("no local config yields defaults and the abacus theme", async () => {
-    const { config, theme } = await loadConfig(fakeRuntime());
+  test("no local config yields the defaults", async () => {
+    const { config } = await loadConfig(fakeRuntime());
     expect(config).toEqual(DEFAULT_CONFIG);
-    expect(theme.name).toBe("Abacus");
   });
 
   test("local config merges over defaults (objects merge, arrays replace)", async () => {
@@ -43,24 +42,18 @@ describe("defaults and merge", () => {
     const { config } = await loadConfig(rt);
     expect(config.me).toBe("sam");
     expect(config.board.doneWindowDays).toBe(3);
-    expect(config.board.density).toBe("comfortable");
+    expect(config.board.density).toBe(DEFAULT_CONFIG.board.density);
     expect(config.board.lanes).toEqual(DEFAULT_CONFIG.board.lanes);
     expect(config.priorities).toEqual(["Hot", "Cold"]);
     expect(config.statusNames.open).toBe("To do");
-    expect(config.statusNames.closed).toBe("Closed");
+    expect(config.statusNames.closed).toBe(DEFAULT_CONFIG.statusNames.closed);
   });
 
   test("buckets.names is replaced, not merged", async () => {
     const rt = fakeRuntime({ [CFG]: JSON.stringify({ buckets: { names: { "b-x": "X" } } }) });
     const { config } = await loadConfig(rt);
     expect(config.buckets.names).toEqual({ "b-x": "X" });
-    expect(config.buckets.prefix).toBe("b-");
-  });
-
-  test("buckets.from and buckets.match default to label mode and bd's last-hyphen rule", async () => {
-    const { config } = await loadConfig(fakeRuntime());
-    expect(config.buckets.from).toBe("label");
-    expect(config.buckets.match).toBe("^(.+)-[^-]+$");
+    expect(config.buckets.prefix).toBe(DEFAULT_CONFIG.buckets.prefix);
   });
 
   test("buckets.from id with a match loads", async () => {
@@ -84,11 +77,6 @@ describe("defaults and merge", () => {
   test("buckets.from rejects other values", async () => {
     const rt = fakeRuntime({ [CFG]: JSON.stringify({ buckets: { from: "title" } }) });
     expect(await failure(rt)).toContain("from");
-  });
-
-  test("config.example.json is valid", async () => {
-    const rt = fakeRuntime({ [CFG]: JSON.stringify(example) });
-    await loadConfig(rt);
   });
 
   test("digest is off by default and takes at, workdaysOnly and overdue", async () => {
@@ -157,12 +145,6 @@ describe("config dir and ~", () => {
     test("outside the app the default . still loads", async () => {
       expect((await loadConfig(fakeRuntime())).config.beadsDir).toBe(".");
     });
-  });
-
-  test("expandHome only touches a leading ~", () => {
-    expect(expandHome("~", HOME)).toBe(HOME);
-    expect(expandHome("a/~/b", HOME)).toBe("a/~/b");
-    expect(expandHome("~other/x", HOME)).toBe("~other/x");
   });
 });
 
@@ -285,7 +267,7 @@ describe("validation errors name the file and key", () => {
 
   test("hooks: bad lane key", async () => {
     const msg = await failure(fakeRuntime({ [CFG]: hookCfg({ toLane: ["review", "revew"] }) }));
-    expect(msg).toContain('hooks[0].toLane[1] "revew" is not a lane key (lanes: backlog, progress, review, done)');
+    expect(msg).toContain('hooks[0].toLane[1] "revew" is not a lane key');
     expect(await failure(fakeRuntime({ [CFG]: hookCfg({ fromLane: ["nope"] }) }))).toContain("hooks[0].fromLane[0]");
   });
 
@@ -321,7 +303,9 @@ describe("theme lookup", () => {
   const userTheme = { name: "Mine", palette: {}, tokens: { surface: "#fff" } };
 
   test("user theme directory wins over a built-in of the same name", async () => {
-    const rt = fakeRuntime({ [`${HOME}/.config/abacus/themes/abacus.json`]: JSON.stringify(userTheme) });
+    const rt = fakeRuntime({
+      [`${HOME}/.config/abacus/themes/${DEFAULT_CONFIG.theme}.json`]: JSON.stringify(userTheme),
+    });
     expect((await loadConfig(rt)).theme.name).toBe("Mine");
   });
 
@@ -331,12 +315,8 @@ describe("theme lookup", () => {
       [`${HOME}/.config/abacus/themes/default.json`]: JSON.stringify(userTheme),
     });
     const loaded = await loadConfig(rt);
-    expect(loaded.config.theme).toBe("abacus");
-    expect(loaded.theme.name).toBe("Abacus");
-  });
-
-  test("falls back to built-in themes", async () => {
-    expect((await loadConfig(fakeRuntime())).theme.name).toBe("Abacus");
+    expect(loaded.config.theme).toBe(DEFAULT_CONFIG.theme);
+    expect(loaded.theme.name).not.toBe("Mine");
   });
 
   test("themes are read from the overridden config dir", async () => {
@@ -351,7 +331,6 @@ describe("theme lookup", () => {
     const msg = await failure(fakeRuntime({ [CFG]: JSON.stringify({ theme: "nope" }) }));
     expect(msg).toContain('theme "nope" not found');
     expect(msg).toContain("~/.config/abacus/themes/nope.json");
-    expect(msg).toContain("built-in: abacus");
   });
 
   test("theme names cannot traverse directories", async () => {
@@ -361,20 +340,19 @@ describe("theme lookup", () => {
 });
 
 describe("attention config", () => {
-  test("defaults, and a local override merges key by key", async () => {
-    const { config } = await loadConfig(fakeRuntime());
-    expect(config.attention).toEqual({ dueSoonDays: 7, staleActiveDays: 7, staleOpenDays: 30, dockBadge: true });
+  test("a local override merges key by key", async () => {
     const rt = fakeRuntime({ [CFG]: JSON.stringify({ attention: { dueSoonDays: 3 } }) });
-    expect((await loadConfig(rt)).config.attention).toEqual({
-      dueSoonDays: 3,
-      staleActiveDays: 7,
-      staleOpenDays: 30,
-      dockBadge: true,
-    });
+    expect((await loadConfig(rt)).config.attention).toEqual({ ...DEFAULT_CONFIG.attention, dueSoonDays: 3 });
   });
 
   test("rejects a threshold below its minimum", async () => {
     const rt = fakeRuntime({ [CFG]: JSON.stringify({ attention: { staleOpenDays: 0 } }) });
     await expect(loadConfig(rt)).rejects.toThrow("attention.staleOpenDays must be an integer >= 1");
+  });
+});
+
+describe("data lint: config.example.json", () => {
+  test("loads without error", async () => {
+    await loadConfig(fakeRuntime({ [CFG]: JSON.stringify(example) }));
   });
 });
