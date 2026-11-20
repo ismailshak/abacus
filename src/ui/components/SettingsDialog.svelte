@@ -388,7 +388,7 @@
     outline: none;
   }
   .settings {
-    width: min(640px, calc(100vw - 64px));
+    width: min(1040px, calc(100vw - 64px));
     max-height: calc(100vh - 64px);
     padding: 0;
     border: 1px solid var(--border);
@@ -420,13 +420,13 @@
     padding: 0 24px 8px;
     scrollbar-width: var(--scrollbar-width);
     scrollbar-color: var(--scrollbar-color);
+    /* Sections flow into as many ~420px columns as fit, and never split across columns, as in the help dialog. */
+    column-width: 420px;
+    column-gap: 40px;
   }
   section {
+    break-inside: avoid;
     padding: 4px 0 14px;
-    border-bottom: 1px solid var(--border);
-  }
-  section:last-child {
-    border-bottom: 0;
   }
   h3 {
     margin: 14px 0 10px;
