@@ -12,7 +12,7 @@
   import { graphHook } from "../../lib/open-graph.ts";
   import { FIELD_LABELS, SECTIONS } from "../../lib/text-edit.ts";
   import { tooltip } from "../../lib/tooltip.svelte.ts";
-  import { backBead, closeBead, ui } from "../../lib/ui.svelte.ts";
+  import { backBead, closeBead, followBead, ui } from "../../lib/ui.svelte.ts";
   import "./bead.css";
   import Comments from "./Comments.svelte";
   import EditableText from "./EditableText.svelte";
@@ -64,7 +64,15 @@
       {/if}
       <CopyId id={bead.id} />
       <span class="type"><TypeIcon type={bead.issue_type} />{bead.issue_type}</span>
-      {#if epic}<span class="epic">in {shortTitle(epic.title)}</span>{/if}
+      {#if epic}
+        {@const e = epic}
+        <button
+          type="button"
+          class="epic"
+          onclick={() => followBead(e.id)}
+          use:tooltip={{ text: `Open ${e.id}`, command: "modal.epic" }}>in {shortTitle(e.title)}</button
+        >
+      {/if}
       <button
         type="button"
         class="graph btn"
@@ -134,6 +142,19 @@
     margin-bottom: 8px;
     font-size: 12px;
     color: var(--text-subtle);
+  }
+  /* The parent epic: reads as a label, acts as a link (followBead, so Back returns here). */
+  .epic {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .epic:hover {
+    color: var(--text);
+    text-decoration: underline;
   }
   /* Centre the type icon on the label's text rather than its baseline. */
   .type {

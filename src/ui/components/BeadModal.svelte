@@ -15,6 +15,7 @@
   import { BeadActions } from "../lib/bead-actions.svelte.ts";
   import { linkToCopy } from "../lib/bead-commands.ts";
   import { copyWithToast, pageBase } from "../lib/copy.ts";
+  import { epicOf } from "../lib/bead-info.ts";
   import { getApp } from "../lib/context.ts";
   import { closeFind, findBar } from "../lib/find.svelte.ts";
   import { registerCommands } from "../lib/keyboard.ts";
@@ -65,6 +66,11 @@
   onMount(() =>
     registerCommands({
       "modal.back": () => backBead((id) => store.beads.has(id)),
+      "modal.epic": () => {
+        const epic = bead ? epicOf(bead, store.beads) : null;
+        if (!epic) return false;
+        followBead(epic.id);
+      },
       "modal.scrollDown": () => scrollMain("modal.scrollDown"),
       "modal.scrollUp": () => scrollMain("modal.scrollUp"),
       "modal.halfDown": () => scrollMain("modal.halfDown"),
