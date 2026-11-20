@@ -5,9 +5,13 @@
   import { BoardStore } from "./lib/store.svelte.ts";
   import { reportHook } from "./lib/hooks.svelte.ts";
   import { showToast } from "./lib/toasts.svelte.ts";
+  import { assignDeep } from "./lib/settings.ts";
+  import { setThemeDefaults } from "./lib/theme-choice.svelte.ts";
 
   type Boot =
-    { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; store: BoardStore; config: Config };
+    | { kind: "loading" }
+    | { kind: "error"; message: string }
+    | { kind: "ready"; store: BoardStore; config: Config; applyConfig: (next: Config) => void };
 
   let boot = $state.raw<Boot>({ kind: "loading" });
 
@@ -28,15 +32,21 @@
     (async () => {
       const res = await fetch("/api/config");
       if (!res.ok) throw new Error(`Could not load the config (HTTP ${res.status})`);
-      const { config } = (await res.json()) as ConfigResponse;
+      // Deeply reactive, so a settings save (applyConfig) updates whatever reads the setting it changed.
+      const config = $state(((await res.json()) as ConfigResponse).config);
+      const applyConfig = (next: Config): void => {
+        assignDeep(config as unknown as Record<string, unknown>, next as unknown as Record<string, unknown>);
+        setThemeDefaults(next.theme, next.colorScheme);
+      };
       const s: BoardStore = new BoardStore({
         config,
         onError: (m, e) => reportError(s, m, e),
         onHook: reportHook,
+        onConfig: applyConfig,
       });
       store = s;
       s.start();
-      boot = { kind: "ready", store: s, config };
+      boot = { kind: "ready", store: s, config, applyConfig };
     })().catch((e: unknown) => {
       boot = { kind: "error", message: e instanceof Error ? e.message : String(e) };
     });
@@ -45,7 +55,7 @@
 </script>
 
 {#if boot.kind === "ready"}
-  <Shell store={boot.store} config={boot.config} />
+  <Shell store={boot.store} config={boot.config} applyConfig={boot.applyConfig} />
 {:else if boot.kind === "error"}
   <p class="boot">{boot.message}</p>
 {/if}

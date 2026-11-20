@@ -31,6 +31,8 @@ export interface StoreOptions {
   onError?: (m: Mutation, error: ApiError) => void;
   /** Called for every hook run the server reports (success or failure, including retries). */
   onHook?: (event: HookEvent) => void;
+  /** Called when the settings are saved, from this window or another. */
+  onConfig?: (config: Config) => void;
 }
 
 export class BoardStore {
@@ -126,6 +128,9 @@ export class BoardStore {
         return;
       case "hook":
         this.#opts.onHook?.(ev);
+        return;
+      case "config":
+        this.#opts.onConfig?.(ev.config);
         return;
     }
   }

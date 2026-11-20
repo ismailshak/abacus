@@ -92,6 +92,17 @@ function apply(): void {
   swapStylesheet(themeHref(effectiveTheme(), effectiveScheme()));
 }
 
+/**
+ * The config's theme or scheme changed (saved in the settings dialog, here or in another window). The page
+ * follows it where this browser has no choice of its own.
+ */
+export function setThemeDefaults(theme: string, scheme: Scheme): void {
+  const before = themeHref(effectiveTheme(), effectiveScheme());
+  themeChoice.defaultTheme = canonicalTheme(theme);
+  themeChoice.defaultScheme = scheme;
+  if (themeHref(effectiveTheme(), effectiveScheme()) !== before) apply();
+}
+
 /** Choose a theme; the config default clears the choice. */
 export function setTheme(name: string): void {
   const choice = name === themeChoice.defaultTheme ? null : name;

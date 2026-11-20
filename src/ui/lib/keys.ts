@@ -12,8 +12,9 @@
 /** Where a binding applies. "board": the board, no dialog open. "tree": the Big Picture's epic tree. "attention": the Big Picture's
  * needs-attention drawer, open and focused (view.ts picks between the two). "modal": the bead modal is open. "help": the help dialog
  * is open. "graph": the dependency graph overlay is open (and no dialog is on top of it). "edit": a text field is being edited; those
- * keys are handled by the field itself (EditableText), not the sequencer, and are listed here for the help dialog. */
-export type KeyScope = "board" | "tree" | "attention" | "modal" | "help" | "graph" | "edit";
+ * keys are handled by the field itself (EditableText), not the sequencer, and are listed here for the help dialog. "settings": the
+ * settings dialog is open; it is a form, so no binding applies there. */
+export type KeyScope = "board" | "tree" | "attention" | "modal" | "help" | "graph" | "edit" | "settings";
 
 export interface Binding {
   seq: string;
@@ -188,6 +189,7 @@ export const COMMAND_HELP: readonly CommandHelp[] = [
   { command: "tooltip.show", group: "Other", label: "Show or hide the tooltip of the hovered or focused element" },
   { command: "theme.menu", group: "Other", label: "Choose theme", menuLabel: "Choose theme…" },
   { command: "theme.scheme", group: "Other", label: "Cycle light, dark, system" },
+  { command: "settings.open", group: "Other", label: "Settings", menuLabel: "Settings…" },
   { command: "help.toggle", group: "Other", label: "Show or hide this help", menuLabel: "Keyboard shortcuts" },
   { command: "help.elsewhere", group: "Other", label: "Show or hide the keys for other places" },
 ];
@@ -346,6 +348,7 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "K", command: "tooltip.show", scopes: [...VIEWS_MODAL, "graph"] },
   { seq: "t", command: "theme.menu", scopes: VIEWS },
   { seq: "T", command: "theme.scheme", scopes: VIEWS },
+  { seq: ",", command: "settings.open", scopes: VIEWS },
   { seq: "?", command: "help.toggle", scopes: ALL },
   { seq: "a", command: "help.elsewhere", scopes: ["help"] },
 ];
@@ -431,8 +434,8 @@ export function helpGroups(bindings: readonly Binding[] = BINDINGS): [group: str
 /** A command working in every view (board, tree, drawer) is a global one; it is listed under "Everywhere" wherever it also works. */
 const EVERYWHERE_SCOPES: readonly KeyScope[] = ["board", "tree", "attention"];
 
-/** Where the help dialog was opened from. "help" and "edit" are not places a user opens it from, so they fall back to the board. */
-export type HelpContext = Exclude<KeyScope, "help" | "edit">;
+/** Where the help dialog was opened from. "help", "edit" and "settings" are not places a user opens it from, so they fall back to the board. */
+export type HelpContext = Exclude<KeyScope, "help" | "edit" | "settings">;
 
 export const HELP_CONTEXT_TITLES: Record<HelpContext, string> = {
   board: "Board",
@@ -460,7 +463,7 @@ export function isEverywhere(row: Pick<HelpRow, "scopes">): boolean {
 
 /** The help dialog's content led by `scope`: its own commands first, then the everywhere ones, then everything else. */
 export function helpSections(scope: KeyScope = "board", bindings: readonly Binding[] = BINDINGS): HelpSections {
-  const context: HelpContext = scope === "help" || scope === "edit" ? "board" : scope;
+  const context: HelpContext = scope === "help" || scope === "edit" || scope === "settings" ? "board" : scope;
   const everywhere: HelpRow[] = [];
   const here: [string, HelpRow[]][] = [];
   const elsewhere: [string, HelpRow[]][] = [];

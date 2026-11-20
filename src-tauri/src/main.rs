@@ -30,8 +30,9 @@ use tauri_plugin_window_state::StateFlags;
 /// browser build's 4747.
 const PORT: u16 = 47318;
 const MAIN: &str = "main";
-/// The Settings… menu item. src/ui/lib/menu-bar.ts rebuilds the menu bar with the same id, label and
-/// accelerator, and relies on on_menu_event below to open it.
+/// The Settings… menu item, which opens config.json until the page loads (and in the error window). Once it
+/// has, src/ui/lib/menu-bar.ts rebuilds the menu bar with a Settings… item of its own that opens the
+/// settings dialog instead.
 const SETTINGS: &str = "settings";
 const ERROR: &str = "error";
 const READY_PREFIX: &str = "abacus ready ";

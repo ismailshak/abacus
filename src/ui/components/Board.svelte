@@ -56,7 +56,8 @@
   const { store, config } = getApp();
 
   let now = $state(Date.now());
-  let showDeferred = $state(untrack(() => config.board.showDeferred));
+  // The lane's own toggle overrides the setting until the setting is saved again.
+  let showDeferred = $derived(config.board.showDeferred);
   const opts = $derived(boardOptions(config, showDeferred, now));
 
   // ── Search and filters (state in lib/filters.svelte.ts, logic in lib/filter.ts) ──

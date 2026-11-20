@@ -5,7 +5,10 @@ import type { BoardStore } from "./store.svelte.ts";
 
 export interface AppContext {
   store: BoardStore;
+  /** Reactive: a settings save updates it in place (App.svelte). */
   config: Config;
+  /** Apply a saved config to `config` and the page's theme. */
+  applyConfig: (next: Config) => void;
 }
 
 const KEY = Symbol("abacus");

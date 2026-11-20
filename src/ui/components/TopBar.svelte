@@ -5,7 +5,7 @@
   import { hintsFor } from "../lib/hints.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { isNative } from "../lib/native.ts";
-  import { ui } from "../lib/ui.svelte.ts";
+  import { openSettings, ui } from "../lib/ui.svelte.ts";
   import { viewScope, type View } from "../lib/view.ts";
   import { bigPicture, route, showView } from "../lib/view.svelte.ts";
   import Shortcut from "./Shortcut.svelte";
@@ -151,6 +151,19 @@
     {/each}
   </div>
   <ThemeMenu />
+  <button
+    class="icon-btn"
+    type="button"
+    aria-label="Settings"
+    use:tooltip={{ text: "Settings", placement: "bottom", command: "settings.open" }}
+    onclick={openSettings}
+  >
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+      <path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" stroke-linecap="round" />
+      <circle cx="10" cy="4.5" r="1.5" />
+      <circle cx="6" cy="11.5" r="1.5" />
+    </svg>
+  </button>
   <button
     class="icon-btn help"
     type="button"
@@ -375,7 +388,7 @@
   .help {
     gap: 6px;
   }
-  .help svg {
+  .icon-btn svg {
     width: 16px;
     height: 16px;
   }

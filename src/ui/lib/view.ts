@@ -25,6 +25,8 @@ export function hashForView(view: View): string {
 }
 
 export interface ScopeState {
+  /** The settings dialog is open; it sits above everything, the help dialog included. */
+  settingsOpen?: boolean;
   helpOpen: boolean;
   modalOpen: boolean;
   view: View;
@@ -42,6 +44,7 @@ export function viewScope(s: Pick<ScopeState, "view" | "drawerOpen" | "pane">): 
 
 /** The scope key presses run in: an open dialog first, then the graph overlay, then the view (see viewScope). */
 export function keyScope(s: ScopeState): KeyScope {
+  if (s.settingsOpen) return "settings";
   if (s.helpOpen) return "help";
   if (s.modalOpen) return "modal";
   if (s.graphOpen) return "graph";

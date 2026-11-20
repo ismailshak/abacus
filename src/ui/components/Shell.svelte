@@ -9,7 +9,7 @@
   import { graph } from "../lib/graph/graph.svelte.ts";
   import { createKeyHandler, registerCommands } from "../lib/keyboard.ts";
   import type { BoardStore } from "../lib/store.svelte.ts";
-  import { openBead, ui } from "../lib/ui.svelte.ts";
+  import { openBead, openSettings, ui } from "../lib/ui.svelte.ts";
   import { isNative } from "../lib/native.ts";
   import { keyScope } from "../lib/view.ts";
   import {
@@ -29,19 +29,28 @@
   import GraphOverlay from "./graph/GraphOverlay.svelte";
   import HelpDialog from "./HelpDialog.svelte";
   import HookToasts from "./HookToasts.svelte";
+  import SettingsDialog from "./SettingsDialog.svelte";
   import LinkMenu from "./LinkMenu.svelte";
   import PopupMenu from "./PopupMenu.svelte";
   import Toasts from "./Toasts.svelte";
   import Tooltip from "./Tooltip.svelte";
   import TopBar from "./TopBar.svelte";
 
-  const { store, config }: { store: BoardStore; config: Config } = $props();
+  const { store, config, applyConfig }: { store: BoardStore; config: Config; applyConfig: (next: Config) => void } =
+    $props();
   // svelte-ignore state_referenced_locally
-  setApp({ store, config });
+  setApp({ store, config, applyConfig });
 
   // Search and filters live in the URL query string: restored here, kept in sync below.
-  // svelte-ignore state_referenced_locally
-  const urlCtx = { me: config.me, buckets: config.buckets };
+  // A getter, so a saved `me` applies (config is reactive and updated in place).
+  const urlCtx = {
+    get me() {
+      return config.me;
+    },
+    get buckets() {
+      return config.buckets;
+    },
+  };
   readUrl(urlCtx);
   $effect(() => writeUrl(urlCtx));
   // Entering the Big Picture opens the drawer only when something is overdue or due soon; before the
@@ -82,6 +91,7 @@
   }
 
   const scopeState = (helpOpen: boolean) => ({
+    settingsOpen: ui.settingsOpen,
     helpOpen,
     modalOpen: ui.openId !== null,
     view: route.view,
@@ -106,6 +116,7 @@
       "help.elsewhere": () => {
         ui.helpElsewhere = !ui.helpElsewhere;
       },
+      "settings.open": openSettings,
       "view.board": () => showView("board"),
       "view.bigPicture": () => showView("big-picture"),
     }),
@@ -125,6 +136,7 @@
 {#if graph.scope}<GraphOverlay />{/if}
 <BeadModal />
 <HelpDialog />
+{#if ui.settingsOpen}<SettingsDialog />{/if}
 <HookToasts />
 <Toasts />
 <LinkMenu />

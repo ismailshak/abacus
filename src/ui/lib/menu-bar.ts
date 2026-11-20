@@ -10,12 +10,14 @@ import { Menu, MenuItem, PredefinedMenuItem, Submenu } from "@tauri-apps/api/men
 import { runCommand } from "./keyboard.ts";
 import type { KeyScope } from "./keys.ts";
 import { barEnabled, menuBar, menuText, type CommandEntry, type MenuEntry } from "./menu-spec.ts";
+import { openSettings } from "./ui.svelte.ts";
 
 /**
- * main.rs's Settings… item (its SETTINGS id and accelerator). It has no action here: main.rs's
- * on_menu_event hears every menu event, ours included, and opens config.json for this id.
+ * Settings… in the app menu, where main.rs puts its own. main.rs's item (id "settings") opens config.json,
+ * for the time before the page loads; this one has another id and opens the settings dialog, from any
+ * view or dialog, as macOS apps do.
  */
-const SETTINGS = { id: "settings", text: "Settings…", accelerator: "CmdOrCtrl+," };
+const SETTINGS = { text: "Settings…", accelerator: "CmdOrCtrl+,", action: openSettings };
 /** Where main.rs puts Settings… in the app menu: after About and its separator. */
 const SETTINGS_AT = 2;
 
