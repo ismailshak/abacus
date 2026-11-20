@@ -41,6 +41,7 @@
   import { measureCards, motionTokens, playFlip, reducedMotion, type Rects } from "../lib/flip.ts";
   import { isFolded, visibleSlot } from "../lib/folds.ts";
   import { foldState, setFolds } from "../lib/folds.svelte.ts";
+  import { GraphTarget, hoveredBead } from "../lib/graph-target.ts";
   import { domFocusTarget, followsAfterFocusOut, modalFocusStep, shouldRestore } from "../lib/modal-focus.ts";
   import { isPlainPress } from "../lib/pointer.ts";
   import { registerCommands } from "../lib/keyboard.ts";
@@ -264,29 +265,21 @@
   let suppressClick = false;
   const dragBead = $derived(drag?.active ? (store.beads.get(drag.id) ?? null) : null);
 
-  // ── The graph around a card: r (lib/graph) ──
-  /** The card under the pointer, and when the pointer or the focus last moved, so r picks whichever moved last. */
-  let hoverId: string | null = null;
-  let hoverAt = 0;
-  let focusAt = 0;
+  // ── The graph around a card: r (lib/graph; which card in lib/graph-target.ts) ──
+  const rTarget = new GraphTarget();
 
   function onHover(e: PointerEvent): void {
     if (!(e.target instanceof Element)) return;
     const el = e.target.closest<HTMLElement>(".lanes [data-id]");
-    // A group header stands for its parent.
-    hoverId = el ? (el.dataset["open"] ?? el.dataset["id"] ?? null) : null;
-    hoverAt = performance.now();
+    rTarget.hover(hoveredBead(el ? { id: el.dataset["id"], open: el.dataset["open"] } : null), performance.now());
   }
 
   function onHoverLeave(): void {
-    hoverId = null;
+    rTarget.leave();
   }
 
-  /** r: the open bead's graph, else the hovered card's when the pointer moved since the focus did, else the focused card's. */
   function graphTarget(): string | null {
-    if (ui.openId !== null) return ui.openId;
-    if (hoverId !== null && hoverAt >= focusAt && store.beads.has(hoverId)) return hoverId;
-    return focusedBeadId();
+    return rTarget.pick({ openId: ui.openId, focused: focusedBeadId(), exists: (id) => store.beads.has(id) });
   }
 
   const dropSlot = $derived.by(() => {
@@ -462,7 +455,7 @@
     const id = e.target instanceof HTMLElement ? e.target.dataset["id"] : undefined;
     if (id) {
       ui.focusId = id;
-      focusAt = performance.now();
+      rTarget.focus(performance.now());
       wantDomFocus = true;
     }
   }
@@ -632,7 +625,7 @@
   function focusForMenu(id: string): boolean {
     if (!findStop(view, id)) return false;
     focusCard(id);
-    focusAt = performance.now();
+    rTarget.focus(performance.now());
     return true;
   }
 
