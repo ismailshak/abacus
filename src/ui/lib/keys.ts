@@ -76,6 +76,9 @@ export const COMMAND_HELP: readonly CommandHelp[] = [
   { command: "modal.pageUp", group: "Bead modal", label: "Scroll up a page" },
   { command: "modal.nextSection", group: "Bead modal", label: "Next section" },
   { command: "modal.prevSection", group: "Bead modal", label: "Previous section, or the start of this one" },
+  { command: "find.open", group: "Bead modal", label: "Find in this bead" },
+  { command: "find.next", group: "Bead modal", label: "Next match (Enter in the find box)" },
+  { command: "find.prev", group: "Bead modal", label: "Previous match (Shift+Enter in the find box)" },
   { command: "text.save", group: "Editing text", label: "Save the open edit" },
   { command: "text.cancel", group: "Editing text", label: "Cancel the open edit" },
   { command: "search.focus", group: "Search and filter", label: "Search beads" },
@@ -194,6 +197,9 @@ export const COMMAND_HELP: readonly CommandHelp[] = [
   { command: "help.elsewhere", group: "Other", label: "Show or hide the keys for other places" },
 ];
 
+/** The modifier of app-wide shortcuts such as find: Cmd ("M-") on Apple platforms, Ctrl ("C-") elsewhere. */
+export const MOD: "M-" | "C-" = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? "") ? "M-" : "C-";
+
 const BOARD: readonly KeyScope[] = ["board"];
 const MODAL: readonly KeyScope[] = ["modal"];
 const BOARD_MODAL: readonly KeyScope[] = ["board", "modal"];
@@ -278,6 +284,10 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "PageUp", command: "modal.pageUp", scopes: MODAL },
   { seq: "]", command: "modal.nextSection", scopes: MODAL },
   { seq: "[", command: "modal.prevSection", scopes: MODAL },
+  { seq: `${MOD}f`, command: "find.open", scopes: MODAL },
+  // Shift with a modifier may report "g" or "G"; the find.next handler steps back when Shift is held.
+  { seq: `${MOD}g`, command: "find.next", scopes: MODAL },
+  { seq: `${MOD}G`, command: "find.prev", scopes: MODAL },
   { seq: "g b", command: "view.board", scopes: VIEWS },
   { seq: "g p", command: "view.bigPicture", scopes: VIEWS },
   { seq: "j", command: "tree.down", scopes: TREE },

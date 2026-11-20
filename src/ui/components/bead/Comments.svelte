@@ -1,12 +1,14 @@
 <!--
   A bead's comments, read-only, oldest first. Fetched from the server (the graph only holds the count) when
   mounted and again whenever the bead or its comment count changes. Renders nothing for a bead with none.
-  Bead references inside a comment are caught by the modal's `data-open` click handler.
+  Bead references inside a comment are caught by the modal's `data-open` click handler. A collapsed comment
+  holding a find match (FindBar.svelte) shows itself while the find bar is open.
 -->
 <script lang="ts">
   import type { Bead, BeadComment } from "../../../shared/types.ts";
   import { commentPreview } from "../../lib/comment-preview.ts";
   import { fetchComments } from "../../lib/comments.ts";
+  import { findHits } from "../../lib/find.svelte.ts";
   import { renderMarkdown } from "../../lib/markdown.ts";
   import { isFolded } from "../../lib/section-folds.svelte.ts";
   import SectionFold from "./SectionFold.svelte";
@@ -90,7 +92,7 @@
     <ol class="comment-list">
       {#each comments as c (c.id)}
         {@const author = c.author || "unknown"}
-        {@const isCollapsed = !!collapsed[c.id]}
+        {@const isCollapsed = !!collapsed[c.id] && !findHits(c.text)}
         <li class="comment">
           <span class="avatar" aria-hidden="true">{initial(author)}</span>
           <div class="bubble" class:collapsed={isCollapsed}>

@@ -400,3 +400,13 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* Find in the bead (FindBar.svelte): every match, and the current one on top. Highlight names are global. */
+::highlight(find-match) {
+  background-color: color-mix(in srgb, var(--accent) 24%, transparent);
+  color: inherit;
+}
+::highlight(find-current) {
+  background-color: var(--accent);
+  color: var(--text-on-accent);
+}

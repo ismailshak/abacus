@@ -5,7 +5,9 @@
   The arrow, PageUp/PageDown and Ctrl-d/u keys scroll the main column instead, and [ and ] jump
   between its sections (bead/SectionIndex.svelte).
 
-  Esc cancels an edit first (EditableText stops it), then a delete confirm, then closes.
+  Cmd+F (Ctrl+F off macOS) opens the find bar (bead/FindBar.svelte) over the main column.
+
+  Esc cancels an edit first (EditableText stops it), then a delete confirm, then closes the find bar, then closes.
   The native <dialog> traps focus and puts it back on the card that opened it.
 -->
 <script lang="ts">
@@ -14,6 +16,7 @@
   import { linkToCopy } from "../lib/bead-commands.ts";
   import { copyWithToast, pageBase } from "../lib/copy.ts";
   import { getApp } from "../lib/context.ts";
+  import { closeFind, findBar } from "../lib/find.svelte.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { scrollDelta } from "../lib/modal-scroll.ts";
   import { requestDelete, requestEdit } from "../lib/modal.svelte.ts";
@@ -21,6 +24,7 @@
   import { clearFolds } from "../lib/section-folds.svelte.ts";
   import { backBead, closeBead, focusedBeadId, followBead, openBead, ui } from "../lib/ui.svelte.ts";
   import BeadDetail from "./bead/BeadDetail.svelte";
+  import FindBar from "./bead/FindBar.svelte";
 
   const { store, config } = getApp();
   const actions = new BeadActions(store);
@@ -37,6 +41,10 @@
   // Folded sections carry over as j/k move between beads, but not to the next time the modal opens.
   $effect(() => {
     if (ui.openId === null) clearFolds();
+  });
+  // The find bar closes with the modal; its query is kept for the next Cmd+F.
+  $effect(() => {
+    if (ui.openId === null) closeFind();
   });
 
   /** The bead the keys act on: the one shown, else the focused card (or a focused group header's parent). */
@@ -128,6 +136,11 @@
   /** Esc inside a field is handled there; this is Esc on the dialog itself. */
   function oncancel(e: Event): void {
     e.preventDefault();
+    if (findBar.open) {
+      closeFind();
+      refocus();
+      return;
+    }
     closeBead();
   }
 </script>
@@ -149,6 +162,7 @@
         <button type="button" onclick={closeBead}>Close <kbd>Esc</kbd></button>
       </div>
     {/if}
+    <FindBar {dialog} onclose={refocus} />
   {/if}
 </dialog>
 
