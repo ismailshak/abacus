@@ -132,7 +132,8 @@ export interface ConfigResponse {
 
 /** Payload of GET /api/themes. */
 export interface ThemesResponse {
-  themes: { name: string; source: "builtin" | "local" }[];
+  /** `label` is the theme's display name (its `name` field), `name` the file it is chosen by. */
+  themes: { name: string; label: string; source: "builtin" | "local" }[];
   /** The config's theme and colorScheme: what applies when the browser has no choice of its own. */
   defaultTheme: string;
   defaultScheme: Config["colorScheme"];

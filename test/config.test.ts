@@ -25,10 +25,10 @@ async function failure(rt: Runtime): Promise<string> {
 }
 
 describe("defaults and merge", () => {
-  test("no local config yields defaults and the default theme", async () => {
+  test("no local config yields defaults and the abacus theme", async () => {
     const { config, theme } = await loadConfig(fakeRuntime());
     expect(config).toEqual(DEFAULT_CONFIG);
-    expect(theme.name).toBe("Default");
+    expect(theme.name).toBe("Abacus");
   });
 
   test("local config merges over defaults (objects merge, arrays replace)", async () => {
@@ -321,12 +321,22 @@ describe("theme lookup", () => {
   const userTheme = { name: "Mine", palette: {}, tokens: { surface: "#fff" } };
 
   test("user theme directory wins over a built-in of the same name", async () => {
-    const rt = fakeRuntime({ [`${HOME}/.config/abacus/themes/default.json`]: JSON.stringify(userTheme) });
+    const rt = fakeRuntime({ [`${HOME}/.config/abacus/themes/abacus.json`]: JSON.stringify(userTheme) });
     expect((await loadConfig(rt)).theme.name).toBe("Mine");
   });
 
+  test('"theme": "default" is an alias for abacus, even with a local default.json', async () => {
+    const rt = fakeRuntime({
+      [`${HOME}/.config/abacus/config.json`]: JSON.stringify({ theme: "default" }),
+      [`${HOME}/.config/abacus/themes/default.json`]: JSON.stringify(userTheme),
+    });
+    const loaded = await loadConfig(rt);
+    expect(loaded.config.theme).toBe("abacus");
+    expect(loaded.theme.name).toBe("Abacus");
+  });
+
   test("falls back to built-in themes", async () => {
-    expect((await loadConfig(fakeRuntime())).theme.name).toBe("Default");
+    expect((await loadConfig(fakeRuntime())).theme.name).toBe("Abacus");
   });
 
   test("themes are read from the overridden config dir", async () => {
@@ -341,7 +351,7 @@ describe("theme lookup", () => {
     const msg = await failure(fakeRuntime({ [CFG]: JSON.stringify({ theme: "nope" }) }));
     expect(msg).toContain('theme "nope" not found');
     expect(msg).toContain("~/.config/abacus/themes/nope.json");
-    expect(msg).toContain("built-in: default");
+    expect(msg).toContain("built-in: abacus");
   });
 
   test("theme names cannot traverse directories", async () => {

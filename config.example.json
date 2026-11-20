@@ -1,6 +1,6 @@
 {
   "$schema": "./schemas/config.schema.json",
-  "theme": "default",
+  "theme": "abacus",
   "colorScheme": "system",
   "me": "your-name",
   "allowOthersBeadStatusChanges": false,

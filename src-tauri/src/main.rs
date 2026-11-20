@@ -41,7 +41,7 @@ const NOTIFY_PREFIX: &str = "abacus notify ";
 const QUIT_GRACE: Duration = Duration::from_secs(3);
 /// Lines of server output kept for the error window.
 const OUTPUT_LINES: usize = 40;
-/// The default theme's `surface`, light and dark, so a resize or a slow first paint shows no white flash.
+/// The abacus theme's `surface`, light and dark, so a resize or a slow first paint shows no white flash.
 const LIGHT_BG: tauri::window::Color = tauri::window::Color(0xF6, 0xF6, 0xF7, 0xFF);
 const DARK_BG: tauri::window::Color = tauri::window::Color(0x0F, 0x0F, 0x12, 0xFF);
 /// Where the board window's traffic lights sit, so they're centred on the 52px top bar and line up with its
@@ -297,7 +297,7 @@ fn spawn_sidecar(app: &AppHandle, env: SidecarEnv) -> Result<(), tauri_plugin_sh
     Ok(())
 }
 
-/// A window that stays hidden until its page has loaded (no blank flash), on the default theme's background.
+/// A window that stays hidden until its page has loaded (no blank flash), on the abacus theme's background.
 fn open_window(
     app: &AppHandle,
     label: &str,

@@ -6,6 +6,7 @@
  * stylesheet link is swapped without a flash.
  */
 import {
+  canonicalTheme,
   describeScheme,
   isScheme,
   nextScheme,
@@ -28,7 +29,7 @@ export const themeChoice = $state<{
   defaultScheme: Scheme;
   /** The theme popover is open. */
   menuOpen: boolean;
-}>({ theme: null, scheme: null, themes: [], defaultTheme: "default", defaultScheme: "system", menuOpen: false });
+}>({ theme: null, scheme: null, themes: [], defaultTheme: "abacus", defaultScheme: "system", menuOpen: false });
 
 const LINK_ID = "theme-css";
 
@@ -47,7 +48,8 @@ export const effectiveScheme = (): Scheme => themeChoice.scheme ?? themeChoice.d
 /** Read the cookies, then the available themes. Safe to call more than once. */
 export async function initThemeChoice(): Promise<void> {
   const cookies = parseCookies(document.cookie);
-  themeChoice.theme = cookies[THEME_COOKIE] ?? null;
+  const cookieTheme = cookies[THEME_COOKIE];
+  themeChoice.theme = cookieTheme === undefined ? null : canonicalTheme(cookieTheme);
   const scheme = cookies[SCHEME_COOKIE];
   themeChoice.scheme = isScheme(scheme) ? scheme : null;
   try {
@@ -98,6 +100,24 @@ export function setTheme(name: string): void {
   document.cookie = serializeCookie(THEME_COOKIE, choice);
   apply();
 }
+
+/** Drop this browser's own choice (the theme, the scheme, or both) so the page follows the config's. A no-op when nothing is set. */
+export function clearBrowserChoice(part: "theme" | "scheme" | "all" = "all"): void {
+  const theme = part !== "scheme" && themeChoice.theme !== null;
+  const scheme = part !== "theme" && themeChoice.scheme !== null;
+  if (theme) {
+    themeChoice.theme = null;
+    document.cookie = serializeCookie(THEME_COOKIE, null);
+  }
+  if (scheme) {
+    themeChoice.scheme = null;
+    document.cookie = serializeCookie(SCHEME_COOKIE, null);
+  }
+  if (theme || scheme) apply();
+}
+
+/** The display name of a theme (its `label`), falling back to the file name. */
+export const themeLabel = (name: string): string => themeChoice.themes.find((t) => t.name === name)?.label ?? name;
 
 /** Choose a colour scheme; the config default clears the choice. */
 export function setScheme(scheme: Scheme): void {

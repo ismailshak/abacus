@@ -2,7 +2,7 @@ import type { Config } from "../shared/types.ts";
 
 /** Built-in defaults. Local config is merged over these. Keep generic. */
 export const DEFAULT_CONFIG: Config = {
-  theme: "default",
+  theme: "abacus",
   colorScheme: "system",
   me: "",
   allowOthersBeadStatusChanges: false,

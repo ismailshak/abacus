@@ -3,7 +3,8 @@ import configSchema from "../../schemas/config.schema.json";
 import themeSchema from "../../schemas/theme.schema.json";
 import { HOOK_PLACEHOLDERS } from "../shared/hooks.ts";
 import { expandHome, isMetadataField, regexError, unknownPlaceholders, usesGroups } from "../shared/template.ts";
-import type { Config, Theme } from "../shared/types.ts";
+import { canonicalTheme } from "../shared/theme-choice.ts";
+import type { Config, Theme, ThemesResponse } from "../shared/types.ts";
 import { BUILTIN_THEMES } from "./builtin-themes.ts";
 import { DEFAULT_CONFIG } from "./defaults.ts";
 import type { Runtime } from "./runtime.ts";
@@ -213,7 +214,7 @@ async function loadTheme(runtime: Runtime, configDir: string, name: string): Pro
   );
 }
 
-/** Read the theme's local font files, then build its stylesheet against the default theme. */
+/** Read the theme's local font files, then build its stylesheet against the built-in abacus theme. */
 async function compileTheme(
   runtime: Runtime,
   id: string,
@@ -228,8 +229,8 @@ async function compileTheme(
       if (bytes !== null) fonts.set(name, { bytes, type: fontMime(name) });
     }
   }
-  const fallback = builtinTheme("default");
-  if (fallback === undefined) throw new ConfigError("the built-in default theme is missing");
+  const fallback = builtinTheme("abacus");
+  if (fallback === undefined) throw new ConfigError("the built-in abacus theme is missing");
   const { css, warnings } = buildTheme(theme, fallback, scheme, dir === null ? null : new Set(fonts.keys()), id);
   return { css, warnings, fonts };
 }
@@ -279,9 +280,9 @@ export class ThemeCatalog {
   }
 
   /** Sorted by name. */
-  list(): { name: string; source: "builtin" | "local" }[] {
+  list(): ThemesResponse["themes"] {
     return [...this.#entries]
-      .map(([name, e]) => ({ name, source: e.source }))
+      .map(([name, e]) => ({ name, label: e.loaded.theme.name, source: e.source }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -326,6 +327,7 @@ export async function loadConfig(runtime: Runtime): Promise<Loaded> {
   const user = await loadUserConfig(runtime, file, tildify(file, home));
   const config = merge(DEFAULT_CONFIG, user) as Config;
   config.beadsDir = expandHome(config.beadsDir, home);
+  config.theme = canonicalTheme(config.theme);
   if (runtime.env("ABACUS_SIDECAR") === "1") checkAppBeadsDir(user.beadsDir, config.beadsDir, tildify(file, home));
   checkHooks(config, tildify(file, home));
   const { theme, dir } = await loadTheme(runtime, configDir, config.theme);

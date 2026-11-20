@@ -35,7 +35,7 @@ describe("createApp", () => {
 
   test("config names the selected theme", async () => {
     const body = (await (await (await app()).request("/api/config")).json()) as { config: { theme: string } };
-    expect(body.config.theme).toBe("default");
+    expect(body.config.theme).toBe("abacus");
   });
 
   test("/theme.css serves the theme as custom properties on :root", async () => {
@@ -269,24 +269,24 @@ describe("themes", () => {
   test("discovery: built-ins and local themes, sorted; broken local theme skipped with a warning", async () => {
     const { loaded } = await themedApp();
     expect(loaded.themes.list()).toEqual([
-      { name: "a", source: "local" },
-      { name: "b", source: "local" },
-      { name: "default", source: "builtin" },
-      { name: "iceberg", source: "builtin" },
+      { name: "a", label: "A", source: "local" },
+      { name: "abacus", label: "Abacus", source: "builtin" },
+      { name: "b", label: "B", source: "local" },
+      { name: "iceberg", label: "Iceberg", source: "builtin" },
     ]);
     expect(loaded.themes.warnings.join("\n")).toContain('skipping theme "broken"');
   });
 
   test("a local theme overrides a built-in of the same name", async () => {
-    const files: Record<string, string> = { [`${DIR}/default.json`]: theme("Mine", "#123456") };
+    const files: Record<string, string> = { [`${DIR}/abacus.json`]: theme("Mine", "#123456") };
     const rt = fakeRuntime({
       readTextFile: async (p) => files[p] ?? null,
-      listDir: async (p) => (p === DIR ? ["default.json"] : []),
+      listDir: async (p) => (p === DIR ? ["abacus.json"] : []),
     });
     const loaded = await loadConfig(rt);
     expect(loaded.themes.list()).toEqual([
-      { name: "default", source: "local" },
-      { name: "iceberg", source: "builtin" },
+      { name: "abacus", label: "Mine", source: "local" },
+      { name: "iceberg", label: "Iceberg", source: "builtin" },
     ]);
     expect(loaded.themeBundle.css).toContain("--surface: #123456;");
   });
@@ -307,10 +307,10 @@ describe("themes", () => {
     const { app: a } = await themedApp({ theme: "b", colorScheme: "dark" });
     expect(await (await a.request("/api/themes")).json()).toEqual({
       themes: [
-        { name: "a", source: "local" },
-        { name: "b", source: "local" },
-        { name: "default", source: "builtin" },
-        { name: "iceberg", source: "builtin" },
+        { name: "a", label: "A", source: "local" },
+        { name: "abacus", label: "Abacus", source: "builtin" },
+        { name: "b", label: "B", source: "local" },
+        { name: "iceberg", label: "Iceberg", source: "builtin" },
       ],
       defaultTheme: "b",
       defaultScheme: "dark",
@@ -321,11 +321,13 @@ describe("themes", () => {
     const { app: a } = await themedApp({ theme: "b" });
     expect(await css(a, "/theme.css")).toContain("--surface: #bbbbbb;");
     expect(await css(a, "/theme.css", "abacus-theme=a")).toContain("--surface: #aaaaaa;");
-    expect(await css(a, "/theme.css?theme=default", "abacus-theme=a")).toContain("--surface: #F6F6F7;");
+    expect(await css(a, "/theme.css?theme=abacus", "abacus-theme=a")).toContain("--surface: #F6F6F7;");
+    // The old name still resolves, as the built-in.
+    expect(await css(a, "/theme.css", "abacus-theme=default")).toContain("--surface: #F6F6F7;");
   });
 
   test("/theme.css: scheme resolves query > cookie > config", async () => {
-    const { app: a } = await themedApp({ theme: "default", colorScheme: "light" });
+    const { app: a } = await themedApp({ theme: "abacus", colorScheme: "light" });
     expect(await css(a, "/theme.css")).not.toContain("prefers-color-scheme");
     expect(await css(a, "/theme.css", "abacus-scheme=system")).toContain("prefers-color-scheme");
     expect(await css(a, "/theme.css?scheme=light", "abacus-scheme=system")).not.toContain("prefers-color-scheme");

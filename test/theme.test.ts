@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import Ajv from "ajv";
-import defaultTheme from "../themes/default.json";
+import defaultTheme from "../themes/abacus.json";
 import icebergTheme from "../themes/iceberg.json";
 import themeSchema from "../schemas/theme.schema.json";
 import { loadConfig } from "../src/server/config.ts";

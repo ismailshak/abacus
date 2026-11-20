@@ -1,6 +1,6 @@
 {
   "$schema": "../schemas/theme.schema.json",
-  "name": "Default",
+  "name": "Abacus",
   "fonts": [],
   "palette": {
     "white": "#FFFFFF",
