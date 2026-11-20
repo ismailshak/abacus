@@ -234,7 +234,7 @@
           {@render lab(
             "set-me",
             "Your name",
-            "Your assignee name; bd uses git config user.name when it assigns a bead to you. Your beads show as Me.",
+            "Match your git config user.name, which bd uses when it assigns a bead to you. Your beads show as Me.",
           )}
           <div class="value">
             <input id="set-me" class="control" type="text" spellcheck="false" bind:value={form.me} />
