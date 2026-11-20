@@ -11,9 +11,18 @@
   import { copyText } from "../lib/clipboard.ts";
   import { getApp } from "../lib/context.ts";
   import { isNative } from "../lib/native.ts";
-  import { formProblem, isEmptyUpdate, settingsForm, settingsUpdate } from "../lib/settings.ts";
+  import {
+    addBucketRow,
+    addStatusRow,
+    formProblem,
+    isEmptyUpdate,
+    removeNameRow,
+    settingsForm,
+    settingsUpdate,
+  } from "../lib/settings.ts";
   import { clearBrowserChoice, themeChoice, themeLabel } from "../lib/theme-choice.svelte.ts";
   import { showToast } from "../lib/toasts.svelte.ts";
+  import { tooltip } from "../lib/tooltip.svelte.ts";
   import { ui } from "../lib/ui.svelte.ts";
 
   const { store, config, applyConfig } = getApp();
@@ -62,7 +71,7 @@
     e.preventDefault();
     if (saving) return;
     if (!dirty) return close();
-    error = formProblem(form);
+    error = formProblem(form, config);
     if (error !== null) return;
     saving = true;
     try {
@@ -121,13 +130,53 @@
   }
 </script>
 
-{#snippet toggle(label: string, checked: boolean, set: (v: boolean) => void, hint?: string)}
-  <label class="check">
-    <input type="checkbox" {checked} onchange={(e) => set(e.currentTarget.checked)} />
-    <span
-      >{label}{#if hint}<span class="hint">{hint}</span>{/if}</span
+{#snippet info(label: string, text: string)}
+  <button type="button" class="info" aria-label="About {label}" use:tooltip={{ text, placement: "top" }}>
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.3"
+      stroke-linecap="round"
+      aria-hidden="true"
     >
-  </label>
+      <circle cx="8" cy="8" r="6.2" />
+      <path d="M8 7.2v3.6" />
+      <path d="M8 4.9v.01" />
+    </svg>
+  </button>
+{/snippet}
+
+<!-- The label cell of every row; its help, if any, is an info icon right after the label. -->
+{#snippet lab(id: string, label: string, help?: string)}
+  <div class="lab">
+    <label for={id}>{label}</label>
+    {#if help}{@render info(label, help)}{/if}
+  </div>
+{/snippet}
+
+{#snippet toggle(id: string, label: string, checked: boolean, set: (v: boolean) => void, help?: string)}
+  <div class="field">
+    {@render lab(id, label, help)}
+    <div class="value">
+      <input {id} class="check" type="checkbox" {checked} onchange={(e) => set(e.currentTarget.checked)} />
+    </div>
+  </div>
+{/snippet}
+
+{#snippet remove(what: string, onclick: () => void)}
+  <button type="button" class="x" aria-label={what} use:tooltip={{ text: what, placement: "top" }} {onclick}>
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.4"
+      stroke-linecap="round"
+      aria-hidden="true"
+    >
+      <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+    </svg>
+  </button>
 {/snippet}
 
 <dialog
@@ -142,10 +191,12 @@
 
     <div class="body">
       <section>
-        <h3 class="label">Appearance</h3>
-        <p class="help">Used in any browser that hasn't picked its own in the theme menu.</p>
+        <h3 class="label">
+          Appearance
+          {@render info("Appearance", "Used in any browser that hasn't picked its own in the theme menu.")}
+        </h3>
         <div class="field">
-          <label for="set-theme">Default theme</label>
+          {@render lab("set-theme", "Default theme")}
           <div class="value">
             <select id="set-theme" class="control" bind:value={form.theme}>
               {#each themeChoice.themes as t (t.name)}<option value={t.name}>{t.label}</option>{/each}
@@ -162,7 +213,7 @@
           </div>
         </div>
         <div class="field">
-          <label for="set-scheme">Default colour scheme</label>
+          {@render lab("set-scheme", "Default colour scheme")}
           <div class="value">
             <select id="set-scheme" class="control" bind:value={form.colorScheme}>
               {#each SCHEMES as s (s)}<option value={s}>{schemeLabel[s]}</option>{/each}
@@ -180,14 +231,17 @@
       <section>
         <h3 class="label">Board</h3>
         <div class="field">
-          <label for="set-me">Your name</label>
+          {@render lab(
+            "set-me",
+            "Your name",
+            "Your assignee name; bd uses git config user.name when it assigns a bead to you. Your beads show as Me.",
+          )}
           <div class="value">
             <input id="set-me" class="control" type="text" spellcheck="false" bind:value={form.me} />
-            <p class="help">As bd knows you: your beads show as Me, and claiming one assigns it to you.</p>
           </div>
         </div>
         <div class="field">
-          <label for="set-density">Density</label>
+          {@render lab("set-density", "Density")}
           <div class="value">
             <select id="set-density" class="control" bind:value={form.board.density}>
               <option value="comfortable">Comfortable</option>
@@ -196,7 +250,7 @@
           </div>
         </div>
         <div class="field">
-          <label for="set-done">Done lane shows</label>
+          {@render lab("set-done", "Done lane shows")}
           <div class="value inline">
             <input
               id="set-done"
@@ -209,34 +263,50 @@
             <span>days</span>
           </div>
         </div>
-        <div class="checks">
-          {@render toggle("Epics as cards", form.board.showEpicCards, (v) => (form.board.showEpicCards = v))}
-          {@render toggle("Epic tags on cards", form.board.showEpicTags, (v) => (form.board.showEpicTags = v))}
-          {@render toggle("Bucket tags on cards", form.board.showBuckets, (v) => (form.board.showBuckets = v))}
-          {@render toggle(
-            "External links on cards",
-            form.board.showExternalRefs,
-            (v) => (form.board.showExternalRefs = v),
-          )}
-          {@render toggle(
-            "Deferred beads",
-            form.board.showDeferred,
-            (v) => (form.board.showDeferred = v),
-            "Shown in the backlog without opening them",
-          )}
-          {@render toggle(
-            "Move other people's beads",
-            form.allowOthersBeadStatusChanges,
-            (v) => (form.allowOthersBeadStatusChanges = v),
-            "Into In progress or Closed, keeping their assignee",
-          )}
-        </div>
+        {@render toggle(
+          "set-epic-cards",
+          "Epics as cards",
+          form.board.showEpicCards,
+          (v) => (form.board.showEpicCards = v),
+        )}
+        {@render toggle(
+          "set-epic-tags",
+          "Epic tags on cards",
+          form.board.showEpicTags,
+          (v) => (form.board.showEpicTags = v),
+        )}
+        {@render toggle(
+          "set-bucket-tags",
+          "Bucket tags on cards",
+          form.board.showBuckets,
+          (v) => (form.board.showBuckets = v),
+        )}
+        {@render toggle(
+          "set-refs",
+          "External links on cards",
+          form.board.showExternalRefs,
+          (v) => (form.board.showExternalRefs = v),
+        )}
+        {@render toggle(
+          "set-deferred",
+          "Deferred beads",
+          form.board.showDeferred,
+          (v) => (form.board.showDeferred = v),
+          "Show deferred beads in the backlog without toggling them on.",
+        )}
+        {@render toggle(
+          "set-others",
+          "Move other people's beads",
+          form.allowOthersBeadStatusChanges,
+          (v) => (form.allowOthersBeadStatusChanges = v),
+          "Into In progress or Closed, keeping their assignee.",
+        )}
       </section>
 
       <section>
         <h3 class="label">Big Picture</h3>
         <div class="field">
-          <label for="set-soon">Due soon</label>
+          {@render lab("set-soon", "Due soon")}
           <div class="value inline">
             <span>up to</span>
             <input
@@ -251,7 +321,7 @@
           </div>
         </div>
         <div class="field">
-          <label for="set-stale-active">Stale in progress</label>
+          {@render lab("set-stale-active", "Stale in progress", "Counts beads in progress or review.")}
           <div class="value inline">
             <span>after</span>
             <input
@@ -262,11 +332,11 @@
               step="1"
               bind:value={form.attention.staleActiveDays}
             />
-            <span>idle days (in progress or review)</span>
+            <span>idle days</span>
           </div>
         </div>
         <div class="field">
-          <label for="set-stale-open">Stale open</label>
+          {@render lab("set-stale-open", "Stale open", "Counts beads that are open or blocked.")}
           <div class="value inline">
             <span>after</span>
             <input
@@ -277,80 +347,120 @@
               step="1"
               bind:value={form.attention.staleOpenDays}
             />
-            <span>idle days (open or blocked)</span>
+            <span>idle days</span>
           </div>
         </div>
-        <div class="checks">
-          {@render toggle(
-            "Overdue count on the Dock icon",
-            form.attention.dockBadge,
-            (v) => (form.attention.dockBadge = v),
-            "Desktop app",
-          )}
-        </div>
+        {@render toggle(
+          "set-dock",
+          "Overdue count on the Dock icon",
+          form.attention.dockBadge,
+          (v) => (form.attention.dockBadge = v),
+          "Desktop app only.",
+        )}
       </section>
 
       <section>
         <h3 class="label">Notifications</h3>
-        <div class="checks">
-          {@render toggle(
-            "Daily digest",
-            form.digest.on,
-            (v) => (form.digest.on = v),
-            "A notification of what's due, once a day (desktop app)",
-          )}
-        </div>
+        {@render toggle(
+          "set-digest",
+          "Daily digest",
+          form.digest.on,
+          (v) => (form.digest.on = v),
+          "A desktop notification of what's due, once a day.",
+        )}
         {#if form.digest.on}
           <div class="field">
-            <label for="set-at">Time</label>
+            {@render lab("set-at", "Time")}
             <div class="value">
               <input id="set-at" class="control time" type="time" bind:value={form.digest.at} />
             </div>
           </div>
-          <div class="checks">
-            {@render toggle(
-              "Workdays only",
-              form.digest.workdaysOnly,
-              (v) => (form.digest.workdaysOnly = v),
-              "Skips weekends; Friday's covers through Monday",
-            )}
-            {@render toggle("List overdue beads too", form.digest.overdue, (v) => (form.digest.overdue = v))}
-          </div>
+          {@render toggle(
+            "set-workdays",
+            "Workdays only",
+            form.digest.workdaysOnly,
+            (v) => (form.digest.workdaysOnly = v),
+            "Skips weekends; Friday's covers through Monday.",
+          )}
+          {@render toggle(
+            "set-overdue",
+            "List overdue beads too",
+            form.digest.overdue,
+            (v) => (form.digest.overdue = v),
+          )}
         {/if}
-        <div class="test">
-          <button type="button" class="btn" disabled={!isNative || testing} onclick={sendTest}>
-            Send test notification
-          </button>
-          {#if !isNative}
-            <span class="help">The test only works in the desktop app.</span>
-          {:else if testResult}
-            <span class:help={testResult.ok} class:error={!testResult.ok} role="status">{testResult.text}</span>
-          {:else}
-            <span class="help">Uses the saved settings.</span>
-          {/if}
+        <div class="field">
+          <div class="lab">
+            <span class="plain">Test</span>
+            {@render info("the test notification", "Sends the digest now, using the saved settings.")}
+          </div>
+          <div class="value test">
+            <button type="button" class="btn" disabled={!isNative || testing} onclick={sendTest}>
+              Send test notification
+            </button>
+            {#if !isNative}
+              <span class="help">The test only works in the desktop app.</span>
+            {:else if testResult}
+              <span class:help={testResult.ok} class:error={!testResult.ok} role="status">{testResult.text}</span>
+            {/if}
+          </div>
         </div>
       </section>
 
       <section>
-        <h3 class="label">Names</h3>
+        <h3 class="label">
+          Names
+          {@render info("Names", "Leave a name empty to use the built-in one, or show the status or bucket as it is.")}
+        </h3>
         <h4 class="label">Priorities</h4>
         <div class="names">
           {#each form.priorities.keys() as p (p)}
             <label for="set-p{p}" class="key">P{p}</label>
             <input id="set-p{p}" class="control" type="text" bind:value={form.priorities[p]} />
+            <span></span>
           {/each}
         </div>
         <h4 class="label">Statuses</h4>
         <div class="names">
-          {#each form.statusNames as row (row.status)}
-            <label for="set-s-{row.status}" class="key">{row.status}</label>
-            <input id="set-s-{row.status}" class="control" type="text" placeholder={row.status} bind:value={row.name} />
+          {#each form.statusNames as row (row)}
+            {#if row.added}
+              <input
+                class="control key-input"
+                type="text"
+                aria-label="Status key"
+                placeholder="status"
+                spellcheck="false"
+                bind:value={row.status}
+              />
+              <input class="control" type="text" aria-label="Name for {row.status}" bind:value={row.name} />
+            {:else}
+              <label for="set-s-{row.status}" class="key">{row.status}</label>
+              <input
+                id="set-s-{row.status}"
+                class="control"
+                type="text"
+                placeholder={row.status}
+                bind:value={row.name}
+              />
+            {/if}
+            {@render remove(row.known ? "Clear name" : "Remove", () => removeNameRow(form.statusNames, row))}
           {/each}
         </div>
-        {#if form.bucketNames.length > 0}
-          <h4 class="label">Buckets</h4>
-          <div class="names">
-            {#each form.bucketNames as row (row.bucket)}
+        <button type="button" class="linkish add" onclick={() => addStatusRow(form)}>Add a status</button>
+        <h4 class="label">Buckets</h4>
+        <div class="names">
+          {#each form.bucketNames as row (row)}
+            {#if row.added}
+              <input
+                class="control key-input"
+                type="text"
+                aria-label="Bucket key"
+                placeholder="bucket"
+                spellcheck="false"
+                bind:value={row.bucket}
+              />
+              <input class="control" type="text" aria-label="Name for {row.bucket}" bind:value={row.name} />
+            {:else}
               <label for="set-b-{row.bucket}" class="key">{row.bucket}</label>
               <input
                 id="set-b-{row.bucket}"
@@ -359,10 +469,11 @@
                 placeholder={row.bucket}
                 bind:value={row.name}
               />
-            {/each}
-          </div>
-        {/if}
-        <p class="help">An empty name goes back to the built-in one, or shows the status or bucket as it is.</p>
+            {/if}
+            {@render remove(row.known ? "Clear name" : "Remove", () => removeNameRow(form.bucketNames, row))}
+          {/each}
+        </div>
+        <button type="button" class="linkish add" onclick={() => addBucketRow(form, config)}>Add a bucket</button>
       </section>
     </div>
 
@@ -429,6 +540,9 @@
     padding: 4px 0 14px;
   }
   h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     margin: 14px 0 10px;
     color: var(--text-subtle);
   }
@@ -441,29 +555,41 @@
     display: grid;
     grid-template-columns: 170px 1fr;
     gap: 12px;
-    align-items: baseline;
+    align-items: start;
     margin: 8px 0;
     font-size: 13px;
   }
-  .field > label {
+  /* Every row is a 30px label cell and a control cell, so rows keep one height whatever the control. */
+  .lab {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 30px;
     color: var(--text-muted);
   }
+  .lab label,
+  .plain {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .value {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     min-width: 0;
+    min-height: 30px;
   }
   .inline {
-    display: flex;
+    flex-direction: row;
     align-items: center;
     gap: 8px;
     color: var(--text-muted);
   }
   .help {
-    margin: 4px 0 0;
     color: var(--text-subtle);
     font-size: 12px;
-  }
-  section > .help {
-    margin: -4px 0 8px;
   }
   .own {
     margin: 6px 0 0;
@@ -497,44 +623,71 @@
   .time {
     width: 120px;
   }
-  .checks {
-    display: grid;
-    gap: 8px;
-    margin: 10px 0 4px;
-  }
   .check {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    font-size: 13px;
+    align-self: flex-start;
+    width: 16px;
+    height: 16px;
+    margin: 7px 0;
+    accent-color: var(--accent);
     cursor: var(--pointer);
   }
-  .check input {
-    margin: 0;
-    accent-color: var(--accent);
-    transform: translateY(2px);
-  }
-  .check .hint {
-    margin-left: 8px;
-    color: var(--text-subtle);
-    font-size: 12px;
-  }
   .test {
-    display: flex;
+    flex-direction: row;
     align-items: center;
     gap: 12px;
-    margin-top: 12px;
     font-size: 12px;
   }
-  .test .help {
-    margin: 0;
+  .info,
+  .x {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--text-subtle);
+    cursor: var(--pointer);
+  }
+  .info {
+    width: 16px;
+    height: 16px;
+  }
+  .x {
+    width: 24px;
+    height: 24px;
+  }
+  .info svg {
+    width: 14px;
+    height: 14px;
+  }
+  .x svg {
+    width: 12px;
+    height: 12px;
+  }
+  .info:hover,
+  .x:hover {
+    color: var(--text);
+  }
+  .info:focus-visible,
+  .x:focus-visible {
+    outline: 2px solid var(--focus);
+  }
+  .add {
+    display: block;
+    margin: 8px 0 0;
   }
   .names {
     display: grid;
-    grid-template-columns: 170px 1fr;
+    grid-template-columns: 170px 1fr 24px;
     gap: 6px 12px;
     align-items: center;
     font-size: 13px;
+  }
+  .key-input {
+    font-family: var(--font-mono);
+    font-size: 12px;
   }
   .key {
     overflow: hidden;
