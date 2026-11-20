@@ -1,13 +1,9 @@
-<!-- Source for `bun run app:icon`. The favicon.svg glyph on the macOS app icon grid: an 824px tile inset 100px on a 1024 canvas (tauri icon doesn't pad), corner radius ~22%. -->
+<!-- Source for `bun run app:icon`. The top-bar abacus glyph (TopBar.svelte) on the macOS app icon grid: an 824px tile inset 100px on a 1024 canvas (tauri icon doesn't pad), corner radius ~22%. The tile's edge is the abacus frame. All beads are off-white: the dock icon can't follow the theme, so the theme-coloured bead stays in the top bar only. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="#17171a"/>
-  <g transform="translate(100 100) scale(51.5)">
-    <path d="M2.5 3V13M13.5 3V13" stroke="#888" stroke-width="1" stroke-linecap="round"/>
-    <path d="M3 5.5h10M3 10.5h10" stroke="#888" stroke-width="1"/>
-    <circle cx="4.4" cy="5.5" r="1.4" fill="#fff"/>
-    <circle cx="7.2" cy="5.5" r="1.4" fill="#fff"/>
-    <circle cx="4.4" cy="10.5" r="1.4" fill="#fff"/>
-    <circle cx="8.8" cy="10.5" r="1.4" fill="#fff"/>
-    <circle cx="11.6" cy="10.5" r="1.4" fill="#fff"/>
-  </g>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#141417"/>
+  <rect x="120" y="120" width="784" height="784" rx="165" fill="none" stroke="#EEEEF0" stroke-width="40"/>
+  <path d="M120 376H904M120 648H904" stroke="#EEEEF0" stroke-width="45" opacity=".45"/>
+  <circle cx="309" cy="376" r="90" fill="#EEEEF0"/>
+  <circle cx="489" cy="376" r="90" fill="#EEEEF0"/>
+  <circle cx="715" cy="648" r="90" fill="#EEEEF0"/>
 </svg>
