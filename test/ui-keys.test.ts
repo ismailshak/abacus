@@ -219,4 +219,12 @@ describe("showsLogicalRing", () => {
     expect(showsLogicalRing("c", { openId: "a", focusId: "c" })).toBe(true);
     expect(showsLogicalRing("c", { openId: null, focusId: "c" })).toBe(false);
   });
+
+  test("rings a group header the modal reached with j/k, keyed by its header key", async () => {
+    const { showsLogicalRing } = await import("../src/ui/lib/focus-ring.ts");
+    const { headerKey } = await import("../src/ui/lib/nesting.ts");
+    const header = headerKey("p", "backlog");
+    expect(showsLogicalRing(header, { openId: "p", focusId: header })).toBe(true);
+    expect(showsLogicalRing("p", { openId: "p", focusId: header })).toBe(false);
+  });
 });

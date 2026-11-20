@@ -2,14 +2,17 @@
   Stands in for a subtask group's parent in a lane the parent is not in (it sits in another lane,
   is closed outside the Done window, deferred and hidden, or filtered out). Clicking it opens the
   parent (the board handles the click by `data-open`), and it is a keyboard focus stop: its `data-id`
-  is the header key, and Enter opens the parent. Not draggable. The chevron folds the group
+  is the header key, and Enter opens the parent. While the modal is open it rings from the logical focus,
+  as a card does (lib/focus-ring.ts). Not draggable. The chevron folds the group
   (the board handles the click by `data-fold`).
 -->
 <script lang="ts">
+  import { showsLogicalRing } from "../lib/focus-ring.ts";
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import { shortTitle } from "../lib/bead-info.ts";
   import { getApp } from "../lib/context.ts";
   import type { GroupInfo } from "../lib/folds.ts";
+  import { ui } from "../lib/ui.svelte.ts";
 
   interface Props {
     parentId: string;
@@ -27,10 +30,13 @@
   const title = $derived(parent ? shortTitle(parent.title) : parentId);
   const kids = $derived(store.index.children.get(parentId) ?? []);
   const done = $derived(kids.filter((id) => store.index.byId.get(id)?.status === "closed").length);
+  /** The modal is open: DOM focus is in it, so the ring follows the logical focus instead. */
+  const ringed = $derived(showsLogicalRing(flipKey, ui));
 </script>
 
 <div
   class="group-header"
+  class:is-focused={ringed}
   data-id={flipKey}
   data-open={parentId}
   data-flip={flipKey}
@@ -89,7 +95,8 @@
   .group-header:focus {
     outline: none;
   }
-  .group-header:focus-visible {
+  .group-header:focus-visible,
+  .group-header.is-focused {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
   }
