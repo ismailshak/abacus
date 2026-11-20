@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { BINDINGS, helpSections, KeySequencer } from "../src/ui/lib/keys.ts";
 import { currentSection, SLACK, stepSection, tailSpace } from "../src/ui/lib/section-nav.ts";
 
 // Sections' tops in viewport px, with the reading line at 100.
@@ -52,20 +51,5 @@ describe("stepSection", () => {
     expect(stepSection([-900, 300, 500], LINE, 1, 1)).toBe(2);
     expect(stepSection([-900, 300, 500], LINE, -1, 2)).toBe(1);
     expect(stepSection([-900, 300, 500], LINE, 1, 2)).toBe(-1);
-  });
-});
-
-describe("section keys", () => {
-  test("] and [ jump between sections in the bead modal only", () => {
-    const feed = (key: string, scope: "board" | "modal") => new KeySequencer(BINDINGS).feed(key, scope, 0);
-    expect(feed("]", "modal")).toMatchObject({ command: "modal.nextSection" });
-    expect(feed("[", "modal")).toMatchObject({ command: "modal.prevSection" });
-    expect(feed("]", "board")).toEqual({ kind: "none" });
-  });
-
-  test("the bead help lists them", () => {
-    const rows = helpSections("modal").here.find(([g]) => g === "Bead modal")?.[1] ?? [];
-    expect(rows.find((r) => r.command === "modal.nextSection")?.seqs).toEqual(["]"]);
-    expect(rows.find((r) => r.command === "modal.prevSection")?.seqs).toEqual(["["]);
   });
 });

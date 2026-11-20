@@ -420,9 +420,12 @@ export interface HelpRow {
 const RANGE_COMMANDS: ReadonlySet<string> = new Set(["card.priority", "card.moveTo"]);
 
 /** The help dialog's sections, in COMMAND_HELP order. */
-export function helpGroups(bindings: readonly Binding[] = BINDINGS): [group: string, rows: HelpRow[]][] {
+export function helpGroups(
+  bindings: readonly Binding[] = BINDINGS,
+  help: readonly CommandHelp[] = COMMAND_HELP,
+): [group: string, rows: HelpRow[]][] {
   const out: [string, HelpRow[]][] = [];
-  for (const h of COMMAND_HELP) {
+  for (const h of help) {
     const all = sequencesFor(h.command, bindings);
     if (all.length === 0) continue;
     const range = RANGE_COMMANDS.has(h.command);
@@ -472,7 +475,11 @@ export function isEverywhere(row: Pick<HelpRow, "scopes">): boolean {
 }
 
 /** The help dialog's content led by `scope`: its own commands first, then the everywhere ones, then everything else. */
-export function helpSections(scope: KeyScope = "board", bindings: readonly Binding[] = BINDINGS): HelpSections {
+export function helpSections(
+  scope: KeyScope = "board",
+  bindings: readonly Binding[] = BINDINGS,
+  help: readonly CommandHelp[] = COMMAND_HELP,
+): HelpSections {
   const context: HelpContext = scope === "help" || scope === "edit" || scope === "settings" ? "board" : scope;
   const everywhere: HelpRow[] = [];
   const here: [string, HelpRow[]][] = [];
@@ -482,7 +489,7 @@ export function helpSections(scope: KeyScope = "board", bindings: readonly Bindi
     if (g) g[1].push(row);
     else list.push([group, [row]]);
   };
-  for (const [group, rows] of helpGroups(bindings)) {
+  for (const [group, rows] of helpGroups(bindings, help)) {
     for (const row of rows) {
       // Keys that only work inside the help dialog are shown where they act (the Elsewhere toggle), not as a row.
       if (row.scopes.every((s) => s === "help")) continue;

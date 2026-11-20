@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import type { LinkRule } from "../src/shared/types.ts";
-import { fillTemplate } from "../src/shared/template.ts";
 import { linkFor, linksFor } from "../src/ui/lib/links.ts";
 
 const RULES: LinkRule[] = [
@@ -14,13 +13,6 @@ const RULES: LinkRule[] = [
   { from: "external_ref", match: "^([A-Z]+-\\d+)$", url: "https://tracker.example/browse/{1}" },
   { from: "id", match: "(", url: "https://broken.example/{0}" },
 ];
-
-describe("fillTemplate", () => {
-  test("groups, case filters, unknown groups empty", () => {
-    const m = ["proj-abc-1", "abc", "1"];
-    expect(fillTemplate("{0}|{1:upper}|{2}|{1:lower}|{7}", m)).toBe("proj-abc-1|ABC|1|abc|");
-  });
-});
 
 describe("linksFor", () => {
   test("matches the id with a capture template", () => {

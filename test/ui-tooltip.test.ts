@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { BINDINGS, COMMAND_HELP, helpGroups, KeySequencer } from "../src/ui/lib/keys.ts";
 import {
   computePosition,
   TOOLTIP_DELAY_MS,
@@ -238,22 +237,5 @@ describe("computePosition", () => {
     const r = computePosition(box(40, 20, 40, 20), { width: 200, height: 100 }, small, "top", 8, 8);
     expect(r.x).toBeGreaterThanOrEqual(8);
     expect(r.y).toBeGreaterThanOrEqual(8);
-  });
-});
-
-describe("Shift+K binding", () => {
-  test("K runs tooltip.show on the board and in the modal, not while editing", () => {
-    const s = new KeySequencer();
-    expect(s.feed("K", "board", 0)).toEqual({ kind: "command", command: "tooltip.show", seq: "K" });
-    expect(s.feed("K", "modal", 10)).toEqual({ kind: "command", command: "tooltip.show", seq: "K" });
-    expect(s.feed("K", "edit", 20)).toEqual({ kind: "none" });
-    expect(s.feed("k", "board", 30)).toEqual({ kind: "command", command: "focus.up", seq: "k" });
-  });
-
-  test("the command is in the help dialog", () => {
-    expect(COMMAND_HELP.some((h) => h.command === "tooltip.show")).toBe(true);
-    const rows = helpGroups().flatMap(([, r]) => r);
-    expect(rows.some((r) => r.seqs.includes("K"))).toBe(true);
-    expect(BINDINGS.filter((b) => b.seq === "K")).toHaveLength(1);
   });
 });

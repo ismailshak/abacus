@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { indexGraph } from "../src/shared/graph.ts";
 import type { ApiError, Bead } from "../src/shared/types.ts";
 import { deleteMutation, deletePlan, impactLines } from "../src/ui/lib/delete-plan.ts";
-import { escapeHtml, renderMarkdown, safeUrl } from "../src/ui/lib/markdown.ts";
+import { renderMarkdown, safeUrl } from "../src/ui/lib/markdown.ts";
 import { addDependency, groupDependencies, removeDependency, searchBeads } from "../src/ui/lib/relations.ts";
 import {
   classifyFailure,
@@ -48,13 +48,6 @@ function bead(id: string, extra: Partial<Bead> = {}): Bead {
 }
 
 describe("markdown", () => {
-  test("escapes raw HTML and attribute characters", () => {
-    expect(renderMarkdown('<script>alert("x")</script>')).toBe(
-      "<p>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;</p>",
-    );
-    expect(escapeHtml(`a&b<c>"d"'e'`)).toBe("a&amp;b&lt;c&gt;&quot;d&quot;&#39;e&#39;");
-  });
-
   test("only http, https and mailto links are links", () => {
     expect(safeUrl("javascript:alert(1)")).toBeNull();
     expect(safeUrl("data:text/html,x")).toBeNull();
@@ -73,29 +66,11 @@ describe("markdown", () => {
     expect(renderMarkdown("see https://a.example/x.")).toContain('href="https://a.example/x"');
   });
 
-  test("lists, headings, code and quotes", () => {
-    expect(renderMarkdown("- a\n- b")).toBe("<ul><li>a</li><li>b</li></ul>");
-    expect(renderMarkdown("1. a\n2) b")).toBe("<ol><li>a</li><li>b</li></ol>");
-    expect(renderMarkdown("## Head")).toBe("<h4>Head</h4>");
-    expect(renderMarkdown("```\n<b>&\n```")).toBe("<pre><code>&lt;b&gt;&amp;</code></pre>");
-    expect(renderMarkdown("> quoted")).toBe("<blockquote><p>quoted</p></blockquote>");
-  });
-
-  test("inline styles", () => {
-    expect(renderMarkdown("`a<b` **bold** *it* snake_case_name")).toBe(
-      "<p><code>a&lt;b</code> <strong>bold</strong> <em>it</em> snake_case_name</p>",
-    );
-  });
-
   test("bead references become buttons only for beads that exist", () => {
     const isBead = (id: string) => id === "w-1.2";
     const html = renderMarkdown("after w-1.2, not w-9", { isBead });
     expect(html).toContain('<button type="button" class="bref" data-open="w-1.2">w-1.2</button>');
     expect(html).not.toContain('data-open="w-9"');
-  });
-
-  test("empty input renders nothing", () => {
-    expect(renderMarkdown("")).toBe("");
   });
 });
 

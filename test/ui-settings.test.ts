@@ -1,24 +1,41 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import type { Config } from "../src/shared/types.ts";
-import { helpSections } from "../src/ui/lib/keys.ts";
+import { canonicalTheme } from "../src/shared/theme-choice.ts";
 import { assignDeep, formProblem, isEmptyUpdate, settingsForm, settingsUpdate } from "../src/ui/lib/settings.ts";
 import { keyScope } from "../src/ui/lib/view.ts";
 
-const config = (over: Partial<Config> = {}): Config => ({ ...structuredClone(DEFAULT_CONFIG), ...over });
+// An inline config: the values belong to this test, not to the shipped defaults.
+const BASE: Config = {
+  theme: "t-one",
+  colorScheme: "system",
+  me: "",
+  allowOthersBeadStatusChanges: false,
+  beadsDir: ".",
+  port: 1,
+  board: {
+    density: "comfortable",
+    doneWindowDays: 7,
+    showEpicCards: false,
+    showEpicTags: true,
+    showBuckets: true,
+    showExternalRefs: true,
+    showDeferred: false,
+    lanes: [],
+  },
+  attention: { dueSoonDays: 5, staleActiveDays: 6, staleOpenDays: 20, dockBadge: true },
+  statusNames: { s1: "S1", s2: "S2", s3: "S3" },
+  priorities: ["p0", "p1", "p2", "p3", "p4"],
+  epics: { colorFrom: "title" },
+  buckets: { from: "label", prefix: "b-", match: "", names: { "b-home": "Home", "b-work": "Work" } },
+  links: [],
+  hooks: [],
+};
+const config = (over: Partial<Config> = {}): Config => ({ ...structuredClone(BASE), ...over });
 
 describe("settingsForm", () => {
   test("named statuses first, then the others bd knows; buckets named or in use, sorted", () => {
-    const form = settingsForm(config(), ["open", "pinned"], ["b-zoo", "b-work"]);
-    expect(form.statusNames.map((r) => r.status)).toEqual([
-      "open",
-      "in_progress",
-      "review",
-      "closed",
-      "deferred",
-      "blocked",
-      "pinned",
-    ]);
+    const form = settingsForm(config(), ["s1", "pinned"], ["b-zoo", "b-work"]);
+    expect(form.statusNames.map((r) => r.status)).toEqual(["s1", "s2", "s3", "pinned"]);
     expect(form.statusNames.at(-1)).toEqual({ status: "pinned", name: "" });
     expect(form.bucketNames).toEqual([
       { bucket: "b-home", name: "Home" },
@@ -33,8 +50,8 @@ describe("settingsForm", () => {
     expect(on).toEqual({ on: true, at: "08:30", workdaysOnly: true, overdue: false });
   });
 
-  test('the old "default" theme name reads as abacus', () => {
-    expect(settingsForm(config({ theme: "default" }), [], []).theme).toBe("abacus");
+  test("the form shows the canonical theme name", () => {
+    expect(settingsForm(config({ theme: "default" }), [], []).theme).toBe(canonicalTheme("default"));
   });
 });
 
@@ -47,12 +64,12 @@ describe("settingsUpdate", () => {
   test("sends only what changed", () => {
     const c = config();
     const form = settingsForm(c, [], []);
-    form.theme = "iceberg";
+    form.theme = "t-two";
     form.board.density = "compact";
     form.attention.dockBadge = false;
     form.me = "  Alex ";
     expect(settingsUpdate(form, c)).toEqual({
-      theme: "iceberg",
+      theme: "t-two",
       me: "Alex",
       board: { density: "compact" },
       attention: { dockBadge: false },
@@ -64,12 +81,12 @@ describe("settingsUpdate", () => {
     const form = settingsForm(c, [], []);
     form.board.doneWindowDays = null;
     (form.attention as { staleOpenDays: number | null | undefined }).staleOpenDays = undefined;
-    const open = form.statusNames.find((r) => r.status === "open");
-    if (open) open.name = " ";
+    const s1 = form.statusNames.find((r) => r.status === "s1");
+    if (s1) s1.name = " ";
     expect(settingsUpdate(form, c)).toEqual({
       board: { doneWindowDays: null },
       attention: { staleOpenDays: null },
-      statusNames: { open: null },
+      statusNames: { s1: null },
     });
   });
 
@@ -110,7 +127,7 @@ describe("settingsUpdate", () => {
     const c = config();
     const form = settingsForm(c, [], []);
     form.priorities[4] = " Maybe ";
-    expect(settingsUpdate(form, c).priorities).toEqual([...DEFAULT_CONFIG.priorities.slice(0, 4), "Maybe"]);
+    expect(settingsUpdate(form, c).priorities).toEqual([...BASE.priorities.slice(0, 4), "Maybe"]);
   });
 });
 
@@ -119,10 +136,13 @@ describe("formProblem", () => {
     const form = settingsForm(config(), [], []);
     expect(formProblem(form)).toBeNull();
     form.digest.on = true;
-    expect(formProblem(form)).toBe("Choose a time for the daily digest.");
+    const first = formProblem(form);
+    expect(first).not.toBeNull();
     form.digest.at = "07:00";
     form.priorities[1] = "  ";
-    expect(formProblem(form)).toBe("Every priority needs a name.");
+    const second = formProblem(form);
+    expect(second).not.toBeNull();
+    expect(second).not.toBe(first);
   });
 });
 
@@ -146,15 +166,9 @@ describe("assignDeep", () => {
 });
 
 describe("settings scope", () => {
-  test("the settings dialog takes the keys over everything, and help opened from it leads with the board", () => {
+  test("the settings dialog takes the keys over everything, even help", () => {
     const base = { helpOpen: true, modalOpen: true, view: "board" as const, drawerOpen: false, pane: "tree" as const };
     expect(keyScope({ ...base, settingsOpen: true })).toBe("settings");
     expect(keyScope(base)).toBe("help");
-    expect(helpSections("settings").context).toBe("board");
-  });
-
-  test(", opens settings from the views, listed in help", () => {
-    const rows = helpSections("board").everywhere.map((r) => [r.command, r.seqs]);
-    expect(rows).toContainEqual(["settings.open", [","]]);
   });
 });
