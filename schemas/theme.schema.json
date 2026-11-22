@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "abacus theme",
-  "description": "A theme has a palette (raw values) and semantic tokens. A token value is a literal CSS value or \"$name\", a reference to a palette entry. `dark` overrides tokens when the dark scheme applies. Tokens a theme omits come from the built-in abacus theme (with a startup warning).",
+  "description": "A theme has a palette (raw values) and semantic tokens. A token value is a literal CSS value or \"$name\", a reference to a palette entry. `dark` overrides tokens when the dark scheme applies. A token a theme omits gets its value from src/server/token-defaults.ts, or from the built-in abacus theme if it has no default there. This schema describes a complete theme. A local file with a built-in's name can omit any key, because it is merged over that built-in before validation.",
   "type": "object",
   "additionalProperties": false,
   "required": ["name", "palette", "tokens"],

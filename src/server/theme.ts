@@ -4,10 +4,12 @@
  * feeds the results in.
  *
  * A theme is a palette (raw values) plus semantic tokens whose values are
- * literals or "$name" palette references. Tokens the theme leaves out are
- * filled from the built-in default theme, with a warning that names them.
+ * literals or "$name" palette references. A token the theme leaves out gets
+ * its value from TOKEN_DEFAULTS. A token with no entry there gets the built-in
+ * default theme's value, with a warning that names it.
  */
 import type { Config, Theme, ThemeFont } from "../shared/types.ts";
+import { TOKEN_DEFAULTS } from "./token-defaults.ts";
 
 /** URL prefix under which local theme font files are served, as FONT_PREFIX + <theme>/<file>. */
 export const FONT_PREFIX = "/theme-fonts/";
@@ -77,7 +79,7 @@ function resolveAll(
 }
 
 /**
- * Light and dark token values for a theme, with gaps filled from `fallback`.
+ * Light and dark token values for a theme, with gaps filled from TOKEN_DEFAULTS and then from `fallback`.
  * Exported for tests; most callers want buildTheme.
  */
 export function resolveTokens(theme: Theme, fallback: Theme): Resolved & { warnings: string[] } {
@@ -86,16 +88,14 @@ export function resolveTokens(theme: Theme, fallback: Theme): Resolved & { warni
   const mine = resolveAll(theme.tokens, theme.palette);
   const base = resolveAll(fallback.tokens, fallback.palette);
   if (mine.unknown.length > 0) {
-    warnings.push(
-      `${label}: unknown palette references, using the default theme's values for: ${mine.unknown.join(", ")}`,
-    );
+    warnings.push(`${label}: unknown palette references, using default values for: ${mine.unknown.join(", ")}`);
   }
 
-  const missing = Object.keys(base.values).filter((k) => !(k in mine.values));
+  const missing = Object.keys(base.values).filter((k) => !(k in mine.values) && !(k in TOKEN_DEFAULTS));
   if (missing.length > 0) {
     warnings.push(`${label}: missing tokens filled from the default theme: ${missing.join(", ")}`);
   }
-  const light = { ...base.values, ...mine.values };
+  const light = { ...base.values, ...TOKEN_DEFAULTS, ...mine.values };
 
   if (theme.dark === undefined) {
     warnings.push(`${label}: no "dark" values, so dark mode uses the light tokens`);
@@ -105,9 +105,12 @@ export function resolveTokens(theme: Theme, fallback: Theme): Resolved & { warni
   if (darkMine.unknown.length > 0) {
     warnings.push(`${label}: unknown palette references in "dark", ignored: ${darkMine.unknown.join(", ")}`);
   }
-  // Filled-in tokens bring the default theme's dark values with them, so they stay legible in dark mode.
+  // Tokens filled from the default theme bring its dark values with them, so they stay legible in dark mode.
+  // TOKEN_DEFAULTS needs no dark values, because var() picks up the dark values of the tokens it refers to.
   const darkBase = fallback.dark ? resolveAll(fallback.dark, fallback.palette).values : {};
-  const filledDark = Object.fromEntries(Object.entries(darkBase).filter(([k]) => !(k in mine.values)));
+  const filledDark = Object.fromEntries(
+    Object.entries(darkBase).filter(([k]) => !(k in mine.values) && !(k in TOKEN_DEFAULTS)),
+  );
   const merged = { ...light, ...filledDark, ...darkMine.values };
   const dark = Object.fromEntries(Object.entries(merged).filter(([k, v]) => light[k] !== v));
   return { light, dark, warnings };

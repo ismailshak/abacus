@@ -5,6 +5,7 @@ import { join } from "node:path";
 import themeSchema from "../schemas/theme.schema.json";
 import { loadConfig } from "../src/server/config.ts";
 import { buildTheme, resolveTokens } from "../src/server/theme.ts";
+import { TOKEN_DEFAULTS } from "../src/server/token-defaults.ts";
 import type { Theme } from "../src/shared/types.ts";
 import { fakeRuntime } from "./support/fakes.ts";
 
@@ -61,6 +62,45 @@ describe("resolveTokens", () => {
     const r = resolveTokens({ ...mine, tokens: { ...mine.tokens, accent: "#ff0000" } }, fallback);
     expect(r.light["accent"]).toBe("#ff0000");
     expect(r.dark).not.toHaveProperty("accent");
+  });
+
+  describe("a token that has a default", () => {
+    const names = Object.keys(TOKEN_DEFAULTS);
+    const set = Object.fromEntries(names.map((name) => [name, "$blue"]));
+    const setInDark = Object.fromEntries(names.map((name) => [name, "$sky"]));
+    const withValues: Theme = {
+      ...fallback,
+      tokens: { ...fallback.tokens, ...set },
+      dark: { ...fallback.dark, ...setInDark },
+    };
+
+    test("a theme that omits it gets the default in light and dark, with no warning", () => {
+      const r = resolveTokens({ ...fallback, name: "Older" }, withValues);
+      expect(r.light).toMatchObject(TOKEN_DEFAULTS);
+      for (const name of names) expect(r.dark).not.toHaveProperty(name);
+      expect(r.warnings).toEqual([]);
+    });
+
+    test("a theme's own light and dark values replace the default", () => {
+      const r = resolveTokens(withValues, fallback);
+      for (const name of names) {
+        expect(r.light[name]).toBe("#0000ee");
+        expect(r.dark?.[name]).toBe("#8888ff");
+      }
+    });
+
+    test("a theme that sets it only in dark gets the default in light", () => {
+      const r = resolveTokens({ ...fallback, dark: { ...fallback.dark, ...setInDark } }, fallback);
+      expect(r.light).toMatchObject(TOKEN_DEFAULTS);
+      for (const name of names) expect(r.dark?.[name]).toBe("#8888ff");
+    });
+
+    test("an unknown palette reference gets the default", () => {
+      const name = names[0]!;
+      const r = resolveTokens({ ...fallback, tokens: { ...fallback.tokens, [name]: "$nope" } }, withValues);
+      expect(r.light[name]).toBe(TOKEN_DEFAULTS[name]!);
+      expect(r.warnings.join("\n")).toContain(`${name} ($nope)`);
+    });
   });
 
   test("an unknown palette reference falls back to the default and is reported", () => {
@@ -170,6 +210,95 @@ describe("theme schema", () => {
   });
 });
 
+// The tokens from before src/server/token-defaults.ts existed. A theme without one gets Abacus's value.
+// Don't add to this list: a new token needs an entry in TOKEN_DEFAULTS, so that older themes keep their look.
+const TOKENS_WITHOUT_DEFAULT = [
+  "color-scheme",
+  "surface",
+  "surface-sunken",
+  "surface-raised",
+  "surface-overlay",
+  "surface-side",
+  "surface-selected",
+  "chrome-bg",
+  "chrome-text",
+  "chrome-muted",
+  "chrome-border",
+  "text",
+  "text-muted",
+  "text-subtle",
+  "text-on-accent",
+  "border",
+  "border-strong",
+  "card-hover-border",
+  "accent",
+  "accent-hover",
+  "accent-line",
+  "accent-subtle",
+  "focus",
+  "danger-text",
+  "warning-text",
+  "type-feature",
+  "type-spike",
+  "text-on-danger",
+  "toast-bg",
+  "toast-text",
+  "scrim",
+  "shadow-raised",
+  "shadow-drag",
+  "shadow-overlay",
+  "priority-0",
+  "priority-1",
+  "priority-2",
+  "priority-3",
+  "priority-4",
+  "rel-blocker",
+  "rel-blocked",
+  "rel-related",
+  "external-ref-text",
+  "lane-backlog",
+  "lane-progress",
+  "lane-review",
+  "lane-done",
+  "lane-rule-width",
+  "epic-saturation",
+  "epic-lightness",
+  "epic-text-dark",
+  "epic-text-light",
+  "font-ui",
+  "font-mono",
+  "font-label",
+  "label-transform",
+  "label-tracking",
+  "label-size",
+  "tip-size",
+  "label-weight",
+  "title-weight",
+  "strong-weight",
+  "radius",
+  "radius-card",
+  "radius-control",
+  "radius-pill",
+  "radius-tag",
+  "radius-dot",
+  "dur-fast",
+  "dur-med",
+  "ease-out",
+];
+
+describe("TOKEN_DEFAULTS", () => {
+  test("every default refers only to tokens that have no default", () => {
+    for (const value of Object.values(TOKEN_DEFAULTS)) {
+      expect(value).not.toStartWith("$");
+      for (const [, name] of value.matchAll(/var\(\s*--([\w-]+)/g)) expect(TOKENS_WITHOUT_DEFAULT).toContain(name!);
+    }
+  });
+
+  test("no default is given to a token from the list without defaults", () => {
+    expect(TOKENS_WITHOUT_DEFAULT.filter((name) => Object.hasOwn(TOKEN_DEFAULTS, name))).toEqual([]);
+  });
+});
+
 // These read the real files in themes/. They fail only when a theme file is wrong, never because a colour changed.
 describe("data lint: themes/*.json", () => {
   const dir = join(import.meta.dir, "../themes");
@@ -187,7 +316,18 @@ describe("data lint: themes/*.json", () => {
     expect(validate(theme)).toBe(true);
   });
 
-  test.each(themes)("%s defines every default token, light and dark, with no warnings", (_f, theme) => {
+  test("every token in abacus.json is in TOKENS_WITHOUT_DEFAULT or TOKEN_DEFAULTS", () => {
+    const known = new Set([...TOKENS_WITHOUT_DEFAULT, ...Object.keys(TOKEN_DEFAULTS)]);
+    const used = [...Object.keys(defaultTheme.tokens), ...Object.keys(defaultTheme.dark ?? {})];
+    expect(used.filter((name) => !known.has(name))).toEqual([]);
+  });
+
+  test.each(themes)("%s sets every token itself, including those that have defaults", (_f, theme) => {
+    const all = [...TOKENS_WITHOUT_DEFAULT, ...Object.keys(TOKEN_DEFAULTS)];
+    expect(all.filter((name) => !Object.hasOwn(theme.tokens, name))).toEqual([]);
+  });
+
+  test.each(themes)("%s resolves light and dark with no warnings", (_f, theme) => {
     expect(resolveTokens(theme, defaultTheme).warnings).toEqual([]);
   });
 

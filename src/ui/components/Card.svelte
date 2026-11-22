@@ -498,7 +498,7 @@
     border: 0;
     border-radius: var(--radius-tag);
     background: none;
-    color: var(--external-ref-text, var(--text-subtle));
+    color: var(--external-ref-text);
   }
   button.ext-ref {
     cursor: var(--pointer);

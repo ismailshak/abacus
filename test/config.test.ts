@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import example from "../config.example.json";
+import { BUILTIN_THEMES } from "../src/server/builtin-themes.ts";
 import { ConfigError, loadConfig } from "../src/server/config.ts";
 import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import type { Runtime } from "../src/server/runtime.ts";
-import type { LinkRule } from "../src/shared/types.ts";
+import type { LinkRule, Theme } from "../src/shared/types.ts";
 import { fakeRuntime as baseRuntime } from "./support/fakes.ts";
 
 const HOME = "/home/tester";
@@ -307,6 +308,61 @@ describe("theme lookup", () => {
       [`${HOME}/.config/abacus/themes/${DEFAULT_CONFIG.theme}.json`]: JSON.stringify(userTheme),
     });
     expect((await loadConfig(rt)).theme.name).toBe("Mine");
+  });
+
+  describe("a local theme with a built-in's name", () => {
+    const builtin = BUILTIN_THEMES["iceberg"] as Theme;
+    const override = (local: unknown) =>
+      fakeRuntime({
+        [CFG]: JSON.stringify({ theme: "iceberg" }),
+        [`${HOME}/.config/abacus/themes/iceberg.json`]: JSON.stringify(local),
+      });
+
+    test("keeps the built-in's values for everything it does not set", async () => {
+      const { theme, themeBundle } = await loadConfig(override({ tokens: { accent: "#ff0000" } }));
+      expect(theme).toEqual({ ...builtin, tokens: { ...builtin.tokens, accent: "#ff0000" } });
+      expect(themeBundle.warnings).toEqual([]);
+    });
+
+    test("can reference the built-in's palette", async () => {
+      const entry = Object.keys(builtin.palette)[0]!;
+      const { themeBundle } = await loadConfig(override({ tokens: { accent: `$${entry}` } }));
+      expect(themeBundle.css).toContain(`--accent: ${builtin.palette[entry]};`);
+      expect(themeBundle.warnings).toEqual([]);
+    });
+
+    test("merges palette and dark entries over the built-in's", async () => {
+      const { theme } = await loadConfig(override({ palette: { mine: "#123456" }, dark: { accent: "$mine" } }));
+      expect(theme.palette).toEqual({ ...builtin.palette, mine: "#123456" });
+      expect(theme.dark).toEqual({ ...builtin.dark, accent: "$mine" });
+    });
+
+    test("replaces the built-in's fonts", async () => {
+      const fonts = ["https://example.com/fonts.css"];
+      expect((await loadConfig(override({ fonts }))).theme.fonts).toEqual(fonts);
+    });
+
+    test("is validated after the merge", async () => {
+      expect(await failure(override({ tokens: { surface: 1 } }))).toContain("tokens.surface must be a string");
+      expect(await failure(override([]))).toContain("must be an object");
+    });
+  });
+
+  test("a local theme with a new name needs a name, palette and tokens", async () => {
+    const rt = fakeRuntime({
+      [CFG]: JSON.stringify({ theme: "mine" }),
+      [`${HOME}/.config/abacus/themes/mine.json`]: "{}",
+    });
+    const msg = await failure(rt);
+    for (const key of ["name", "palette", "tokens"]) expect(msg).toContain(`${key} is required`);
+  });
+
+  test("a local theme named after an Object property loads as a new theme", async () => {
+    const rt = fakeRuntime({
+      [CFG]: JSON.stringify({ theme: "constructor" }),
+      [`${HOME}/.config/abacus/themes/constructor.json`]: JSON.stringify(userTheme),
+    });
+    expect((await loadConfig(rt)).theme).toEqual(userTheme);
   });
 
   test('"theme": "default" is an alias for abacus, even with a local default.json', async () => {

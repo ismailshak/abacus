@@ -308,6 +308,17 @@ describe("themes", () => {
     expect(loaded.themeBundle.css).toContain("--surface: #123456;");
   });
 
+  test("a partial override of a built-in that is not the configured theme loads", async () => {
+    const files: Record<string, string> = { [`${DIR}/iceberg.json`]: '{"tokens":{"accent":"#ff0000"}}' };
+    const rt = fakeRuntime({
+      readTextFile: async (p) => files[p] ?? null,
+      listDir: async (p) => (p === DIR ? ["iceberg.json"] : []),
+    });
+    const { themes } = await loadConfig(rt);
+    expect(themes.warnings).toEqual([]);
+    expect(themes.list()).toContainEqual({ name: "iceberg", label: "Iceberg", source: "local" });
+  });
+
   test("a broken configured theme still fails startup", async () => {
     const files: Record<string, string> = {
       [CFG]: JSON.stringify({ theme: "broken" }),

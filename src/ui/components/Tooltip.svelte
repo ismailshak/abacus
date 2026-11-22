@@ -136,7 +136,7 @@
     margin: 0;
   }
   .tip :global(.tip-grid dt) {
-    color: var(--tip-label-text, color-mix(in srgb, var(--toast-text) 70%, transparent));
+    color: var(--tip-label-text);
     white-space: nowrap;
   }
   /* A key cap in a label is dimmed as a whole: its border and fill as well as its text. */
@@ -161,7 +161,7 @@
     font-size: 0.85em;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--tip-label-text, color-mix(in srgb, var(--toast-text) 70%, transparent));
+    color: var(--tip-label-text);
   }
   .tip :global(.tip-eyebrow kbd:first-of-type) {
     margin-left: auto;
@@ -180,10 +180,10 @@
   .tip :global(.tip-id) {
     font-family: var(--font-mono);
     font-size: 0.92em;
-    color: var(--tip-id-text, color-mix(in srgb, var(--toast-text) 70%, transparent));
+    color: var(--tip-id-text);
   }
   .tip :global(.tip-title) {
-    color: var(--tip-title-text, inherit);
+    color: var(--tip-title-text);
     font-weight: 600;
   }
   .tip :global(.tip-sub) {

@@ -927,7 +927,7 @@
   .swatch.closed {
     border: 1px solid var(--border);
     background: var(--surface-sunken);
-    color: var(--lane-done, var(--text-subtle));
+    color: var(--lane-done);
     font-weight: var(--strong-weight);
   }
   .legend.is-closed {

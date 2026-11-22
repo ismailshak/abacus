@@ -180,7 +180,7 @@
     padding: 4px 14px 12px;
     background: var(--surface-sunken);
     border: 1px solid var(--border);
-    border-radius: var(--radius-card, 8px);
+    border-radius: var(--radius-card);
   }
   .bubble.collapsed {
     padding-bottom: 4px;

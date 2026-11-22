@@ -963,7 +963,7 @@
   .blocked svg {
     width: 12px;
     height: 12px;
-    color: var(--rel-blocked, var(--danger-text));
+    color: var(--rel-blocked);
   }
 
   .all-closed {

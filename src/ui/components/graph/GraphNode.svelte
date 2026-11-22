@@ -195,7 +195,7 @@
     background: var(--status);
   }
   .closed {
-    color: var(--lane-done, var(--text-subtle));
+    color: var(--lane-done);
     font-weight: var(--strong-weight);
   }
   .closed svg {

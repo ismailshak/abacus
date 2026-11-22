@@ -216,7 +216,7 @@
    follows the modal's size; tables and code blocks scroll sideways when wider. Headings in the text start
    at h4 and stay visibly below the section heading. */
 .detail .prose {
-  font-family: var(--font-prose, var(--font-ui));
+  font-family: var(--font-prose);
   font-size: 14px;
   line-height: 1.7;
   color: var(--text);

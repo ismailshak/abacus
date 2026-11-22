@@ -191,22 +191,25 @@ interface LoadedTheme {
 }
 
 function builtinTheme(name: string): Theme | undefined {
-  const builtin = BUILTIN_THEMES[name];
-  return builtin === undefined ? undefined : validate<Theme>(validateThemeSchema, builtin, `built-in theme "${name}"`);
+  if (!Object.hasOwn(BUILTIN_THEMES, name)) return undefined;
+  return validate<Theme>(validateThemeSchema, BUILTIN_THEMES[name], `built-in theme "${name}"`);
 }
 
 const THEME_NAME = /^[A-Za-z0-9_-]+$/;
 
+/** The named theme: the local file merged over the built-in of that name, or whichever of the two exists. */
 async function loadTheme(runtime: Runtime, configDir: string, name: string): Promise<LoadedTheme> {
   const home = runtime.homeDir();
   const dir = `${configDir}/themes`;
   const file = `${dir}/${name}.json`;
   const text = await runtime.readTextFile(file);
+  const builtin = builtinTheme(name);
   if (text !== null) {
     const label = tildify(file, home);
-    return { theme: validate<Theme>(validateThemeSchema, parseJson(text, label), label), dir };
+    const local = parseJson(text, label);
+    const data = builtin === undefined ? local : merge(builtin, local);
+    return { theme: validate<Theme>(validateThemeSchema, data, label), dir };
   }
-  const builtin = builtinTheme(name);
   if (builtin !== undefined) return { theme: builtin, dir: null };
   throw new ConfigError(
     `theme "${name}" not found: no ${tildify(file, home)} and no built-in theme (built-in: ${Object.keys(BUILTIN_THEMES).join(", ")})`,
@@ -235,8 +238,8 @@ async function compileTheme(
 }
 
 /**
- * Every theme that can be served: the built-ins and the `*.json` files in the themes directory (a local theme
- * replaces a built-in of the same name). Loaded and validated up front; stylesheets are compiled on first use and
+ * Every theme that can be served: the built-ins and the `*.json` files in the themes directory (a local file with a
+ * built-in's name overrides that built-in). Loaded and validated up front; stylesheets are compiled on first use and
  * cached per (theme, scheme).
  */
 export class ThemeCatalog {
@@ -264,7 +267,7 @@ export class ThemeCatalog {
     for (const file of files) {
       const name = file.slice(0, -".json".length);
       if (name === configured.name || !THEME_NAME.test(name)) continue;
-      // A local theme replaces a built-in of the same name, even when it is broken (then the name is left out).
+      // A broken override leaves its name out instead of showing the built-in without the changes.
       catalog.#entries.delete(name);
       try {
         catalog.#entries.set(name, { loaded: await loadTheme(runtime, configDir, name), source: "local" });
