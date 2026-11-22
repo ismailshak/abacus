@@ -76,6 +76,8 @@ Token groups (every one is optional; see `themes/abacus.json` for the full list 
 
 `font-prose` is optional and not in `abacus`: the font of a bead's text in the modal, falling back to `font-ui`. Set it to keep that text in a proportional face when the UI font is monospaced.
 
+`tip-title-text`, `tip-label-text` and `tip-id-text` are optional colours for a tooltip's title, labels and bead ids. They fall back to `toast-text`, dimmed for labels and ids.
+
 Custom tokens are allowed. Token and palette names must match `[A-Za-z][A-Za-z0-9-]*`, and values may not contain `; { } < >` or newlines.
 
 Fonts go in the theme's `fonts` array. A string is an `@import` stylesheet URL. An object declares an `@font-face` with `family`, optional `weight`, `style` and `display`, and either `src` (an https URL) or `file` (a font file next to a theme in `~/.config/abacus/themes/`, served at `/theme-fonts/<theme>/<file>`). `file` is for local themes only; a missing file logs a warning and the font stack falls back.

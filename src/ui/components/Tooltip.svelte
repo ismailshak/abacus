@@ -9,7 +9,7 @@
   the command's key caps (Shortcut.svelte) when the element has a command. A snippet places the caps
   itself, where its layout wants them. The snippet is visual only: the accessible label is the spec's
   text plus the command's key (see tooltip.svelte.ts). The layer also owns the shared building
-  blocks a snippet composes from, so rich tooltips look alike: `.tip-id` (an id, mono and dimmed),
+  blocks a snippet composes from, so rich tooltips look alike: `.tip-id` (an id, in mono),
   `.tip-title` (the main line), `.tip-sub` (a muted secondary line) and `.tip-line` (one block line).
 -->
 <script lang="ts">
@@ -128,7 +128,7 @@
     margin: 0.35rem 0;
     border-top: 1px solid color-mix(in srgb, var(--toast-text) 20%, transparent);
   }
-  /* Label/value rows: a muted label column, values beside it. Use a <dl> of <dt>/<dd> pairs. */
+  /* Label/value rows: a label column, values beside it. Use a <dl> of <dt>/<dd> pairs. */
   .tip :global(.tip-grid) {
     display: grid;
     grid-template-columns: auto 1fr;
@@ -136,8 +136,12 @@
     margin: 0;
   }
   .tip :global(.tip-grid dt) {
-    opacity: 0.7;
+    color: var(--tip-label-text, color-mix(in srgb, var(--toast-text) 70%, transparent));
     white-space: nowrap;
+  }
+  /* A key cap in a label is dimmed as a whole: its border and fill as well as its text. */
+  .tip :global(.tip-grid dt kbd) {
+    opacity: 0.7;
   }
   .tip :global(.tip-grid dd) {
     margin: 0;
@@ -157,7 +161,7 @@
     font-size: 0.85em;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    opacity: 0.7;
+    color: var(--tip-label-text, color-mix(in srgb, var(--toast-text) 70%, transparent));
   }
   .tip :global(.tip-eyebrow kbd:first-of-type) {
     margin-left: auto;
@@ -176,9 +180,10 @@
   .tip :global(.tip-id) {
     font-family: var(--font-mono);
     font-size: 0.92em;
-    opacity: 0.7;
+    color: var(--tip-id-text, color-mix(in srgb, var(--toast-text) 70%, transparent));
   }
   .tip :global(.tip-title) {
+    color: var(--tip-title-text, inherit);
     font-weight: 600;
   }
   .tip :global(.tip-sub) {
