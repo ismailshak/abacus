@@ -3,7 +3,6 @@ import configSchema from "../../schemas/config.schema.json";
 import themeSchema from "../../schemas/theme.schema.json";
 import { HOOK_PLACEHOLDERS } from "../shared/hooks.ts";
 import { expandHome, isMetadataField, regexError, unknownPlaceholders, usesGroups } from "../shared/template.ts";
-import { canonicalTheme } from "../shared/theme-choice.ts";
 import type { Config, Theme, ThemesResponse } from "../shared/types.ts";
 import { BUILTIN_THEMES } from "./builtin-themes.ts";
 import { DEFAULT_CONFIG } from "./defaults.ts";
@@ -342,7 +341,6 @@ export async function configFromText(runtime: Runtime, text: string | null): Pro
   const user = parseUserConfig(text, tildify(file, home));
   const config = merge(DEFAULT_CONFIG, user) as Config;
   config.beadsDir = expandHome(config.beadsDir, home);
-  config.theme = canonicalTheme(config.theme);
   if (runtime.env("ABACUS_SIDECAR") === "1") checkAppBeadsDir(user.beadsDir, config.beadsDir, tildify(file, home));
   checkHooks(config, tildify(file, home));
   const { theme, dir } = await loadTheme(runtime, configDir, config.theme);

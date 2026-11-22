@@ -6,7 +6,6 @@
 import { findNodeAtLocation, parseTree, type Node } from "jsonc-parser";
 import configSchema from "../../schemas/config.schema.json";
 import type { Config, SettingsUpdate } from "../shared/types.ts";
-import { canonicalTheme } from "../shared/theme-choice.ts";
 import { ConfigError, configFileFor, configFromText, type Loaded } from "./config.ts";
 import { DEFAULT_CONFIG } from "./defaults.ts";
 import type { Runtime } from "./runtime.ts";
@@ -85,11 +84,7 @@ function changesFor(update: SettingsUpdate, current: Config): Change[] {
     out.push({ path, value: value === null || equal(value, fallback) ? undefined : value });
   };
   const top = ["theme", "colorScheme", "me", "allowOthersBeadStatusChanges", "priorities"] as const;
-  for (const key of top) {
-    let value = update[key] as unknown;
-    if (key === "theme" && typeof value === "string") value = canonicalTheme(value);
-    leaf([key], value, current[key], DEFAULT_CONFIG[key]);
-  }
+  for (const key of top) leaf([key], update[key], current[key], DEFAULT_CONFIG[key]);
   for (const group of ["board", "attention"] as const) {
     const values = (update[group] ?? {}) as Record<string, unknown>;
     const effective = current[group] as Record<string, unknown>;

@@ -6,7 +6,6 @@
  * stylesheet link is swapped without a flash.
  */
 import {
-  canonicalTheme,
   describeScheme,
   isScheme,
   nextScheme,
@@ -49,7 +48,7 @@ export const effectiveScheme = (): Scheme => themeChoice.scheme ?? themeChoice.d
 export async function initThemeChoice(): Promise<void> {
   const cookies = parseCookies(document.cookie);
   const cookieTheme = cookies[THEME_COOKIE];
-  themeChoice.theme = cookieTheme === undefined ? null : canonicalTheme(cookieTheme);
+  themeChoice.theme = cookieTheme ?? null;
   const scheme = cookies[SCHEME_COOKIE];
   themeChoice.scheme = isScheme(scheme) ? scheme : null;
   try {
@@ -98,7 +97,7 @@ function apply(): void {
  */
 export function setThemeDefaults(theme: string, scheme: Scheme): void {
   const before = themeHref(effectiveTheme(), effectiveScheme());
-  themeChoice.defaultTheme = canonicalTheme(theme);
+  themeChoice.defaultTheme = theme;
   themeChoice.defaultScheme = scheme;
   if (themeHref(effectiveTheme(), effectiveScheme()) !== before) apply();
 }

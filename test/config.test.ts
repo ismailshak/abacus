@@ -365,16 +365,6 @@ describe("theme lookup", () => {
     expect((await loadConfig(rt)).theme).toEqual(userTheme);
   });
 
-  test('"theme": "default" is an alias for abacus, even with a local default.json', async () => {
-    const rt = fakeRuntime({
-      [`${HOME}/.config/abacus/config.json`]: JSON.stringify({ theme: "default" }),
-      [`${HOME}/.config/abacus/themes/default.json`]: JSON.stringify(userTheme),
-    });
-    const loaded = await loadConfig(rt);
-    expect(loaded.config.theme).toBe(DEFAULT_CONFIG.theme);
-    expect(loaded.theme.name).not.toBe("Mine");
-  });
-
   test("themes are read from the overridden config dir", async () => {
     const rt = fakeRuntime(
       { "/x/config.json": JSON.stringify({ theme: "mine" }), "/x/themes/mine.json": JSON.stringify(userTheme) },

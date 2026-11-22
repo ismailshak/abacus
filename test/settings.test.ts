@@ -36,7 +36,7 @@ const PRIORITIES = ["P zero", "P one", "P two", "P three", "P four"];
 const FIXTURE = `{
   "$schema": "../schemas/config.schema.json",
   "beadsDir": "~/notes",
-  "theme": "default",
+  "theme": "${D.theme}",
   "colorScheme": "system",
   "me": "Sam",
   "allowOthersBeadStatusChanges": ${!D.allowOthersBeadStatusChanges},
@@ -240,12 +240,11 @@ describe("applySettings", () => {
     expect(reset).toContain(`"buckets": {\n    "prefix": "b-"\n  },`);
   });
 
-  test('the theme alias: the file\'s "default" stays until the theme changes', () => {
-    expect(apply({ theme: D.theme, me: "Alex" })).toContain('"theme": "default"');
-    expect(apply({ theme: "default", me: "Alex" })).toContain('"theme": "default"');
+  test("a theme written in the file stays until the theme changes, and choosing the default removes it", () => {
+    expect(apply({ theme: D.theme, me: "Alex" })).toContain(`"theme": "${D.theme}"`);
     // The default theme: choosing it explicitly when something else is in effect removes the key.
-    const elsewhere = FIXTURE.replace('"theme": "default"', '"theme": "mine"');
-    expect(applySettings(elsewhere, { ...running(elsewhere), theme: "mine" }, { theme: "default" })).not.toContain(
+    const elsewhere = FIXTURE.replace(`"theme": "${D.theme}"`, '"theme": "mine"');
+    expect(applySettings(elsewhere, { ...running(elsewhere), theme: "mine" }, { theme: D.theme })).not.toContain(
       '"theme"',
     );
   });

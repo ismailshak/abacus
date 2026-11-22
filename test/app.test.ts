@@ -350,8 +350,24 @@ describe("themes", () => {
     expect(await css(a, "/theme.css", "abacus-theme=a")).toContain("--surface: #aaaaaa;");
     const builtin = await builtinCss();
     expect(await css(a, `/theme.css?theme=${BUILTIN}`, "abacus-theme=a")).toBe(builtin);
-    // The old name still resolves, as the built-in.
-    expect(await css(a, "/theme.css", "abacus-theme=default")).toBe(builtin);
+  });
+
+  test('a local theme named "default" can be chosen by config, cookie and query', async () => {
+    const served = async (config: object, url: string, cookie?: string) => {
+      const files: Record<string, string> = {
+        [CFG]: JSON.stringify(config),
+        [`${DIR}/default.json`]: theme("My default", "#abcdef"),
+      };
+      const rt = fakeRuntime({
+        readTextFile: async (p) => files[p] ?? null,
+        listDir: async (p) => (p === DIR ? ["default.json"] : []),
+      });
+      const store = new BeadStore({ backend: new FakeBackend([]), buckets: LABEL_BUCKETS, me: "" });
+      return css(createApp({ runtime: rt, loaded: await loadConfig(rt), store }), url, cookie);
+    };
+    expect(await served({ theme: "default" }, "/theme.css")).toContain("--surface: #abcdef;");
+    expect(await served({}, "/theme.css", "abacus-theme=default")).toContain("--surface: #abcdef;");
+    expect(await served({}, "/theme.css?theme=default")).toContain("--surface: #abcdef;");
   });
 
   test("/theme.css: scheme resolves query > cookie > config", async () => {

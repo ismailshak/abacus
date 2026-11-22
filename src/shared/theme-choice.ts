@@ -11,9 +11,6 @@ export const THEME_COOKIE = "abacus-theme";
 export const SCHEME_COOKIE = "abacus-scheme";
 export const SCHEMES: readonly Scheme[] = ["system", "light", "dark"];
 
-/** Themes were once chosen as "default", the built-in's old name. It is still accepted, as `abacus`. */
-export const canonicalTheme = (name: string): string => (name === "default" ? "abacus" : name);
-
 /** One year, in seconds. */
 export const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 

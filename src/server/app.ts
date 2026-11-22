@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { canonicalTheme, isScheme, parseCookies, SCHEME_COOKIE, THEME_COOKIE } from "../shared/theme-choice.ts";
+import { isScheme, parseCookies, SCHEME_COOKIE, THEME_COOKIE } from "../shared/theme-choice.ts";
 import { parseMutation } from "../shared/mutations.ts";
 import type {
   ApiError,
@@ -119,9 +119,8 @@ export function createApp({ runtime, loaded, store, hooks, notify, onSettingsSav
   app.get("/theme.css", async (c) => {
     const cookies = parseCookies(c.req.header("cookie"));
     const theme =
-      [c.req.query("theme"), cookies[THEME_COOKIE]]
-        .map((n) => (n === undefined ? n : canonicalTheme(n)))
-        .find((n) => n !== undefined && loaded.themes.has(n)) ?? loaded.config.theme;
+      [c.req.query("theme"), cookies[THEME_COOKIE]].find((n) => n !== undefined && loaded.themes.has(n)) ??
+      loaded.config.theme;
     const scheme = [c.req.query("scheme"), cookies[SCHEME_COOKIE]].find(isScheme) ?? loaded.config.colorScheme;
     let bundle = loaded.themeBundle;
     try {

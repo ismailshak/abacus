@@ -4,7 +4,7 @@ The built-in themes are in `themes/`. Your own themes and overrides go in `~/.co
 
 ## Choosing a theme
 
-`theme` in `config.json` sets the default theme. `colorScheme` sets the default colour scheme: `system` (follows `prefers-color-scheme`), `light` or `dark`. The built-in default theme is `abacus`. `default` is an alias for it in `config.json` and in the cookie. To override it, name your file `abacus.json`. A `default.json` can't be used: the switcher lists it, but selecting it applies `abacus`.
+`theme` in `config.json` sets the default theme. `colorScheme` sets the default colour scheme: `system` (follows `prefers-color-scheme`), `light` or `dark`. The built-in default theme is `abacus`.
 
 Each browser can pick its own theme and scheme from the theme switcher (the palette button in the top bar, or `t`), with no restart. `T` cycles light, dark and system and briefly names the result. For System it also shows whether that is light or dark.
 

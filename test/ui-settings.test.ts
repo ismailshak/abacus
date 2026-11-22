@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import type { Config } from "../src/shared/types.ts";
-import { canonicalTheme } from "../src/shared/theme-choice.ts";
 import { assignDeep, formProblem, isEmptyUpdate, settingsForm, settingsUpdate } from "../src/ui/lib/settings.ts";
 import { keyScope } from "../src/ui/lib/view.ts";
 
@@ -49,15 +48,11 @@ describe("settingsForm", () => {
     const on = settingsForm(config({ digest: { at: "08:30", overdue: false } }), [], []).digest;
     expect(on).toEqual({ on: true, at: "08:30", workdaysOnly: true, overdue: false });
   });
-
-  test("the form shows the canonical theme name", () => {
-    expect(settingsForm(config({ theme: "default" }), [], []).theme).toBe(canonicalTheme("default"));
-  });
 });
 
 describe("settingsUpdate", () => {
   test("an untouched form changes nothing", () => {
-    const c = config({ theme: "default", digest: { at: "08:00" } });
+    const c = config({ digest: { at: "08:00" } });
     expect(isEmptyUpdate(settingsUpdate(settingsForm(c, ["pinned"], ["b-zoo"]), c))).toBe(true);
   });
 

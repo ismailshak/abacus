@@ -6,7 +6,7 @@
  * running config; the server writes it to config.json, removing a key put back to its default. A cleared
  * field means "back to the default": an empty number or status name is sent as null.
  */
-import { canonicalTheme, type Scheme } from "../../shared/theme-choice.ts";
+import type { Scheme } from "../../shared/theme-choice.ts";
 import type { Config, SettingsUpdate } from "../../shared/types.ts";
 
 type BoardSettings = Omit<Config["board"], "lanes">;
@@ -55,7 +55,7 @@ const byName = (a: string, b: string) => a.localeCompare(b);
 export function settingsForm(config: Config, statuses: readonly string[], buckets: readonly string[]): SettingsForm {
   const named = Object.keys(config.statusNames);
   return {
-    theme: canonicalTheme(config.theme),
+    theme: config.theme,
     colorScheme: config.colorScheme,
     me: config.me,
     allowOthersBeadStatusChanges: config.allowOthersBeadStatusChanges,
@@ -88,7 +88,7 @@ export function formProblem(form: SettingsForm): string | null {
 /** The changes in `form` against `config`, as a PUT /api/config body. Empty when nothing changed. */
 export function settingsUpdate(form: SettingsForm, config: Config): SettingsUpdate {
   const out: SettingsUpdate = {};
-  if (form.theme !== canonicalTheme(config.theme)) out.theme = form.theme;
+  if (form.theme !== config.theme) out.theme = form.theme;
   if (form.colorScheme !== config.colorScheme) out.colorScheme = form.colorScheme;
   const me = form.me.trim();
   if (me !== config.me) out.me = me;
