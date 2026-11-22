@@ -231,7 +231,7 @@ describe("validation errors name the file and key", () => {
   test("a retired links[].reminders key points at hooks", async () => {
     const link = { from: "id", match: "^x", url: "u", reminders: { done: { status: "Done" } } };
     expect(await failure(fakeRuntime({ [CFG]: JSON.stringify({ links: [{ ...link, url: "u" }, link] }) }))).toContain(
-      "links[1].reminders was replaced by hooks (see README)",
+      "links[1].reminders was replaced by hooks (see docs/config.md)",
     );
   });
 

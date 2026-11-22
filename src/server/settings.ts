@@ -159,7 +159,7 @@ function splice(text: string, start: number, end: number, insert: string): strin
   return text.slice(0, start) + insert + text.slice(end);
 }
 
-/** Where keys go when added: the order the schema lists them in, which is the order the README documents them in. */
+/** Where keys go when added: the order the schema lists them in. */
 function keyOrder(path: Path): string[] {
   let schema = configSchema as { properties?: Record<string, unknown> };
   for (const key of path) schema = (schema.properties?.[key] ?? {}) as typeof schema;

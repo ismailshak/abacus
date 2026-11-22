@@ -28,7 +28,7 @@ export interface LinkRule {
   card?: { icon?: LinkIcon; name?: string };
 }
 
-/** A command run when a bead's status changes through abacus (config `hooks`; see README). */
+/** A command run when a bead's status changes through abacus (config `hooks`; see docs/config.md). */
 export interface Hook {
   /** Shown in toasts; defaults to `hooks[<index>]`. */
   name?: string;

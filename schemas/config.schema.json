@@ -176,7 +176,7 @@
     },
     "hooks": {
       "type": "array",
-      "description": "Local commands run when a bead's status changes through abacus (not for changes made elsewhere, e.g. bd on the CLI). See the README.",
+      "description": "Local commands run when a bead's status changes through abacus (not for changes made elsewhere, e.g. bd on the CLI). See docs/config.md.",
       "items": {
         "type": "object",
         "additionalProperties": false,

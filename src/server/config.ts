@@ -66,7 +66,7 @@ export function merge(base: unknown, over: unknown, path = ""): unknown {
  */
 const RETIRED_KEYS: Record<string, string> = {
   "board.showEpics": "board.showEpicCards (epics as cards) and board.showEpicTags (epic tags on child cards)",
-  "links[].reminders": "hooks (see README)",
+  "links[].reminders": "hooks (see docs/config.md)",
 };
 
 /** "/links/0/match" -> "links[0].match" */

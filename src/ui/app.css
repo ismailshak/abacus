@@ -1,5 +1,5 @@
 /* Global base styles. Colours, fonts, radii, shadows and motion come only from var(--token);
-   the tokens are set by the theme, served as /theme.css (see README, "Theming"). Component
+   the tokens are set by the theme, served as /theme.css (see docs/theme.md). Component
    styles live in each component. */
 
 *,
