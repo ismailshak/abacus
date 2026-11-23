@@ -35,6 +35,7 @@
     facetCounts,
     hasQuery,
     isFilterActive,
+    onlyPicks,
     type FilterContext,
   } from "../lib/filter.ts";
   import { boardFocus, clearFilters, filters, filterUi } from "../lib/filters.svelte.ts";
@@ -567,26 +568,26 @@
         const epic = b ? epicFor(b, store.index.byId) : null;
         if (!b) return false;
         if (epic === null) showToast(`${b.id} has no epic`);
-        else filters.epics = [epic];
+        else filters.epics = onlyPicks(epic);
       },
       "filter.thisBucket": () => {
         const b = focusedBead();
-        if (b) filters.buckets = bucketKeys(b, config.buckets);
+        if (b) filters.buckets = onlyPicks(...bucketKeys(b, config.buckets));
         else return false;
       },
       "filter.thisType": () => {
         const b = focusedBead();
-        if (b) filters.types = [b.issue_type];
+        if (b) filters.types = onlyPicks(b.issue_type);
         else return false;
       },
       "filter.thisPriority": () => {
         const b = focusedBead();
-        if (b) filters.priorities = [b.priority];
+        if (b) filters.priorities = onlyPicks(b.priority);
         else return false;
       },
       "filter.thisAssignee": () => {
         const b = focusedBead();
-        if (b) filters.assignees = [assigneeKey(b)];
+        if (b) filters.assignees = onlyPicks(assigneeKey(b));
         else return false;
       },
       "card.graph": () => {

@@ -5,8 +5,8 @@
   While a search is active the matched terms are marked in the title, and a card that matches
   only in its body gets one more line: the field and an excerpt around the hit.
   The board delegates pointer, click and focus handling by `data-id`; the card handles only
-  clicks on its bucket and epic tags, which add that bucket or epic to the board's filter
-  (the board ignores clicks on buttons, so they never open the card).
+  clicks on its bucket and epic tags, which add that bucket or epic to the board's filter (⌥ excludes
+  it, ⌘ keeps only it; the board ignores clicks on buttons, so they never open the card).
 -->
 <script lang="ts">
   import { tooltip } from "../lib/tooltip.svelte.ts";
@@ -25,10 +25,11 @@
   import { externalRefMarker } from "../lib/external-ref.ts";
   import { cardLinkMarkers, cardLinkTip } from "../lib/card-links.ts";
   import { toggleLinkMenu } from "../lib/link-menu.svelte.ts";
-  import { highlight, parseTerms, snippetFor } from "../lib/filter.ts";
+  import { highlight, parseTerms, pick, pickFromModifiers, snippetFor } from "../lib/filter.ts";
   import type { GroupInfo } from "../lib/folds.ts";
-  import { addValue, filters } from "../lib/filters.svelte.ts";
+  import { filters } from "../lib/filters.svelte.ts";
   import { showTypeOnCard } from "../lib/type-icons.ts";
+  import Shortcut from "./Shortcut.svelte";
   import TypeIcon from "./TypeIcon.svelte";
 
   interface Props {
@@ -49,6 +50,8 @@
 
   const { bead, now, tabindex = -1, dragging = false, ghost = false, sub = false, fold = null }: Props = $props();
   const { store, config } = getApp();
+  /** The tag tooltips' modifier clicks (pickFromModifiers), for screen readers; tagTip draws them as caps. */
+  const TAG_HINT = ". Option-click to exclude, Command-click for only.";
 
   /** The modal is open: DOM focus is in it, so the ring follows the logical focus instead. */
   const ringed = $derived(!ghost && showsLogicalRing(bead.id, ui));
@@ -59,6 +62,11 @@
   const deferred = $derived(isDeferred(bead, now));
   const done = $derived(bead.status === "closed");
   const bucket = $derived(config.board.showBuckets ? bucketTag(bead, config) : null);
+  const bucketTipText = $derived(
+    bucket
+      ? `Filter by bucket: ${bucket.name}${bucket.extra > 0 ? ` (also ${bucket.all.slice(1).join(", ")})` : ""}`
+      : "",
+  );
   /** The raw label of the bucket the tag shows (the first one). */
   const bucketKey = $derived(bucket ? (bucketsOf(bead, config.buckets)[0] ?? null) : null);
   /** Set when the bead is tied to an outside system; the config's links only word it and give it a URL. */
@@ -199,9 +207,9 @@
         <button
           type="button"
           class="bucket"
-          use:tooltip={`Filter by bucket: ${bucket.name}${bucket.extra > 0 ? ` (also ${bucket.all.slice(1).join(", ")})` : ""}`}
+          use:tooltip={{ text: `${bucketTipText}${TAG_HINT}`, content: bucketTip }}
           tabindex="-1"
-          onclick={() => bucketKey !== null && addValue(filters.buckets, bucketKey)}
+          onclick={(e) => bucketKey !== null && pick(filters.buckets, bucketKey, pickFromModifiers(e, "add"))}
           ><span class="bucket-name">{bucket.name}</span>{#if bucket.extra > 0}<b>+{bucket.extra}</b>{/if}</button
         >
       {:else if tag === "epic" && epic}
@@ -210,9 +218,9 @@
           type="button"
           class="epic-tag"
           style={epicStyle(epicName)}
-          use:tooltip={`Filter by epic: ${epic.title}`}
+          use:tooltip={{ text: `Filter by epic: ${epic.title}${TAG_HINT}`, content: epicTip }}
           tabindex="-1"
-          onclick={() => addValue(filters.epics, epic.id)}>{epicName}</button
+          onclick={(e) => pick(filters.epics, epic.id, pickFromModifiers(e, "add"))}>{epicName}</button
         >
       {:else if tag === "waiting"}
         <span class="waiting" use:tooltip={`Waiting on ${waitingNames.join(", ")}`}>
@@ -239,6 +247,18 @@
   </div>
 </div>
 
+{#snippet tagKeys()}
+  <span class="tip-sub tag-keys"><Shortcut keys={["⌥"]} /> exclude · <Shortcut keys={["⌘"]} /> only</span>
+{/snippet}
+
+{#snippet bucketTip()}
+  <span class="tip-line">{bucketTipText}</span>{@render tagKeys()}
+{/snippet}
+
+{#snippet epicTip()}
+  <span class="tip-line">Filter by epic: {epic?.title}</span>{@render tagKeys()}
+{/snippet}
+
 {#snippet prIcon()}
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
     <circle cx="4.5" cy="3.5" r="1.5" /><circle cx="4.5" cy="12.5" r="1.5" /><circle cx="11.5" cy="12.5" r="1.5" />
@@ -259,6 +279,13 @@
 {/snippet}
 
 <style>
+  /* The tag tooltips' modifier line (drawn in the tooltip layer, still scoped here). */
+  .tag-keys {
+    margin-top: 0.2rem;
+  }
+  .tag-keys :global(kbd:first-child) {
+    margin-left: 0;
+  }
   .card {
     position: relative;
     flex: none;

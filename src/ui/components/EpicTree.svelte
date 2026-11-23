@@ -40,6 +40,7 @@
   import { graphHook } from "../lib/open-graph.ts";
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import { ui } from "../lib/ui.svelte.ts";
+  import { onlyPicks } from "../lib/filter.ts";
   import { filters } from "../lib/filters.svelte.ts";
   import { bigPicture, showView, treeFocus } from "../lib/view.svelte.ts";
   import Shortcut from "./Shortcut.svelte";
@@ -217,7 +218,7 @@
       "filter.thisEpic": () => {
         const row = current();
         if (row?.kind !== "epic") return false;
-        filters.epics = [row.bead.id];
+        filters.epics = onlyPicks(row.bead.id);
         showView("board");
       },
       "tree.foldToggle": () => {

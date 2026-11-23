@@ -1,15 +1,25 @@
 <!--
   The filter row under the top bar: Epic, Bucket, Type, Labels, Priority and Assignee popovers,
   the Linked toggle, and on the right the match count and Clear all. Different filters
-  combine with AND, values inside one popover with OR (see lib/filter.ts).
+  combine with AND; inside one popover, included values OR and excluded values always remove
+  (see lib/filter.ts).
 -->
 <script lang="ts">
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import { bucketName, shortTitle } from "../lib/bead-info.ts";
   import { getApp } from "../lib/context.ts";
   import { epicStyle } from "../lib/epic.svelte.ts";
-  import { NO_ASSIGNEE, NO_BUCKET, isFilterActive, type FacetCounts } from "../lib/filter.ts";
-  import { clearFilters, filters, filterUi, toggleValue, type FilterMenuName } from "../lib/filters.svelte.ts";
+  import {
+    NO_ASSIGNEE,
+    NO_BUCKET,
+    isFilterActive,
+    noPicks,
+    pick,
+    pickState,
+    type FacetCounts,
+    type Picks,
+  } from "../lib/filter.ts";
+  import { clearFilters, filters, filterUi, type FilterMenuName } from "../lib/filters.svelte.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import FilterMenu, { type MenuOption, type TriggerItem, type TriggerValue } from "./FilterMenu.svelte";
 
@@ -28,8 +38,9 @@
   const active = $derived(isFilterActive(filters));
 
   const byName = (a: MenuOption, b: MenuOption) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
-  const keysOf = <K,>(map: Map<K, number> | undefined, selected: K[]): K[] => [
-    ...new Set([...(map?.keys() ?? []), ...selected]),
+  /** Every option seen, plus any picked value the population lacks. */
+  const keysOf = <K,>(map: Map<K, number> | undefined, p: Picks<K>): K[] => [
+    ...new Set([...(map?.keys() ?? []), ...p.include, ...p.exclude]),
   ];
 
   // ── Names ────────────────────────────────────────────────────────────────
@@ -55,7 +66,7 @@
         label: name,
         hint: store.beads.has(id) ? undefined : "not found",
         count: facets?.epics.get(id) ?? 0,
-        selected: filters.epics.includes(id),
+        state: pickState(filters.epics, id),
         group: closed ? "Closed" : "Open",
         tagStyle: epicStyle(name),
         closed,
@@ -70,7 +81,7 @@
       key: k,
       label: bucketLabel(k),
       count: facets?.buckets.get(k) ?? 0,
-      selected: filters.buckets.includes(k),
+      state: pickState(filters.buckets, k),
     });
     return [
       ...keys
@@ -87,7 +98,7 @@
         key: k,
         label: k,
         count: facets?.types.get(k) ?? 0,
-        selected: filters.types.includes(k),
+        state: pickState(filters.types, k),
         typeIcon: k,
       }))
       .sort(byName);
@@ -95,7 +106,7 @@
 
   function labelOptions(): MenuOption[] {
     return keysOf(facets?.labels, filters.labels)
-      .map((k) => ({ key: k, label: k, count: facets?.labels.get(k) ?? 0, selected: filters.labels.includes(k) }))
+      .map((k) => ({ key: k, label: k, count: facets?.labels.get(k) ?? 0, state: pickState(filters.labels, k) }))
       .sort(byName);
   }
 
@@ -105,7 +116,7 @@
       label: `P${p}`,
       hint: config.priorities[p],
       count: facets?.priorities.get(p) ?? 0,
-      selected: filters.priorities.includes(p),
+      state: pickState(filters.priorities, p),
       dot: p,
     }));
   }
@@ -116,7 +127,7 @@
       key: k,
       label: assigneeLabel(k),
       count: facets?.assignees.get(k) ?? 0,
-      selected: filters.assignees.includes(k),
+      state: pickState(filters.assignees, k),
     });
     const others = keysOf(facets?.assignees, filters.assignees).filter((k) => !pinned.includes(k));
     return [...pinned.map(row), ...others.map(row).sort(byName)];
@@ -129,6 +140,11 @@
     if (items.length === 0) return null;
     return all ? { prefix, items, more: 0 } : { prefix, items: items.slice(0, 1), more: items.length - 1 };
   }
+  /** Trigger items for picks: the includes, then the excludes. */
+  const itemsOf = <K,>(p: Picks<K>, item: (k: K) => TriggerItem): TriggerItem[] => [
+    ...p.include.map(item),
+    ...p.exclude.map((k) => ({ ...item(k), excluded: true })),
+  ];
   const plain = (label: (k: string) => string) => (k: string) => ({ key: k, label: label(k) });
 
   /** Tone styles for a whole filter control (see TriggerValue.tone). */
@@ -139,36 +155,49 @@
     `--tone-bg:color-mix(in srgb, var(--priority-${p}) 18%, transparent);--tone-fg:var(--chrome-text);` +
     `--tone-line:color-mix(in srgb, var(--priority-${p}) 60%, transparent)`;
 
-  // An epic filter takes the (first) epic's colour.
+  // An epic filter takes the first included epic's colour; excludes alone keep the accent.
   const epicValue = $derived.by(() => {
     const v = trigger(
       "Epic",
-      filters.epics.map((id) => ({ key: id, label: epicName(id) })),
+      itemsOf(filters.epics, (id) => ({ key: id, label: epicName(id) })),
     );
-    return v && { ...v, tone: epicTone(v.items[0]!.label) };
+    return v && !v.items[0]!.excluded ? { ...v, tone: epicTone(v.items[0]!.label) } : v;
   });
-  const bucketValue = $derived(trigger("Bucket", filters.buckets.map(plain(bucketLabel))));
+  const bucketValue = $derived(trigger("Bucket", itemsOf(filters.buckets, plain(bucketLabel))));
   const typeValue = $derived(
     trigger(
       "Type",
-      filters.types.map((k) => ({ key: k, label: k, typeIcon: k })),
+      itemsOf(filters.types, (k) => ({ key: k, label: k, typeIcon: k })),
     ),
   );
+  const labelCount = $derived(filters.labels.include.length + filters.labels.exclude.length);
   const labelValue = $derived(
-    trigger(filters.labels.length > 1 ? "Labels" : "Label", filters.labels.map(plain((k) => k))),
+    trigger(
+      labelCount > 1 ? "Labels" : "Label",
+      itemsOf(
+        filters.labels,
+        plain((k) => k),
+      ),
+    ),
   );
-  // One priority tints the whole control; several keep the accent and show a dot each.
+  // One included priority tints the whole control; anything else keeps the accent and shows a dot each.
   const priorityValue = $derived.by(() => {
-    const ps = [...filters.priorities].sort();
-    if (ps.length === 1)
-      return { prefix: null, items: [{ key: String(ps[0]), label: `P${ps[0]}` }], more: 0, tone: priorityTone(ps[0]!) };
+    const inc = [...filters.priorities.include].sort();
+    const exc = [...filters.priorities.exclude].sort();
+    if (inc.length === 1 && exc.length === 0)
+      return {
+        prefix: null,
+        items: [{ key: String(inc[0]), label: `P${inc[0]}` }],
+        more: 0,
+        tone: priorityTone(inc[0]!),
+      };
     return trigger(
       null,
-      ps.map((p) => ({ key: String(p), label: `P${p}`, dot: p })),
+      itemsOf({ include: inc, exclude: exc }, (p) => ({ key: String(p), label: `P${p}`, dot: p })),
       true,
     );
   });
-  const assigneeValue = $derived(trigger("Assignee", filters.assignees.map(plain(assigneeLabel))));
+  const assigneeValue = $derived(trigger("Assignee", itemsOf(filters.assignees, plain(assigneeLabel))));
 
   function clearAll(): void {
     clearFilters();
@@ -203,8 +232,8 @@
     options={epicOptions}
     multi
     searchable
-    onToggle={(k) => toggleValue(filters.epics, k)}
-    onClear={() => (filters.epics = [])}
+    onPick={(k, how) => pick(filters.epics, k, how)}
+    onClear={() => (filters.epics = noPicks())}
   />
   <FilterMenu
     name="bucket"
@@ -213,8 +242,8 @@
     options={bucketOptions}
     multi
     searchable={(facets?.buckets.size ?? 0) > 8}
-    onToggle={(k) => toggleValue(filters.buckets, k)}
-    onClear={() => (filters.buckets = [])}
+    onPick={(k, how) => pick(filters.buckets, k, how)}
+    onClear={() => (filters.buckets = noPicks())}
   />
   <FilterMenu
     name="type"
@@ -223,8 +252,8 @@
     options={typeOptions}
     multi
     searchable={(facets?.types.size ?? 0) > 8}
-    onToggle={(k) => toggleValue(filters.types, k)}
-    onClear={() => (filters.types = [])}
+    onPick={(k, how) => pick(filters.types, k, how)}
+    onClear={() => (filters.types = noPicks())}
   />
   <FilterMenu
     name="label"
@@ -233,8 +262,8 @@
     options={labelOptions}
     multi
     searchable={(facets?.labels.size ?? 0) > 8}
-    onToggle={(k) => toggleValue(filters.labels, k)}
-    onClear={() => (filters.labels = [])}
+    onPick={(k, how) => pick(filters.labels, k, how)}
+    onClear={() => (filters.labels = noPicks())}
   />
   <FilterMenu
     name="priority"
@@ -243,8 +272,8 @@
     options={priorityOptions}
     multi
     searchable={false}
-    onToggle={(k) => toggleValue(filters.priorities, Number(k))}
-    onClear={() => (filters.priorities = [])}
+    onPick={(k, how) => pick(filters.priorities, Number(k), how)}
+    onClear={() => (filters.priorities = noPicks())}
   />
   <FilterMenu
     name="assignee"
@@ -253,8 +282,8 @@
     options={assigneeOptions}
     multi
     searchable={(facets?.assignees.size ?? 0) > 8}
-    onToggle={(k) => toggleValue(filters.assignees, k)}
-    onClear={() => (filters.assignees = [])}
+    onPick={(k, how) => pick(filters.assignees, k, how)}
+    onClear={() => (filters.assignees = noPicks())}
   />
   <button
     class="chip"

@@ -5,7 +5,8 @@
  *
  * Search: whitespace-separated terms, case-insensitive, all must match (AND),
  * each anywhere across id, title and the four text fields. Filters: different
- * facets combine with AND, values inside one multi-select with OR.
+ * facets combine with AND. Inside one multi-select, included values OR and
+ * excluded values always remove (AND NOT).
  */
 import { bucketsOf, isBucketLabel } from "../../shared/graph.ts";
 import type { Bead, Config, LinkRule, TextField } from "../../shared/types.ts";
@@ -17,31 +18,97 @@ export const NO_BUCKET = "";
 /** The "Unassigned" option of the assignee filter. */
 export const NO_ASSIGNEE = "";
 
+/**
+ * The values picked in one multi-select. A bead passes when `include` is empty or it has one of
+ * those values, and it has none of the `exclude` values. A value is never in both.
+ */
+export interface Picks<T> {
+  include: T[];
+  exclude: T[];
+}
+
+export const noPicks = <T>(): Picks<T> => ({ include: [], exclude: [] });
+
+/** Picks that include just these values. */
+export const onlyPicks = <T>(...include: T[]): Picks<T> => ({ include, exclude: [] });
+
+export const hasPicks = (p: Picks<unknown>): boolean => p.include.length > 0 || p.exclude.length > 0;
+
+export type PickState = "off" | "include" | "exclude";
+
+export function pickState<T>(p: Picks<T>, value: T): PickState {
+  if (p.include.includes(value)) return "include";
+  return p.exclude.includes(value) ? "exclude" : "off";
+}
+
+/**
+ * How a pick changes one multi-select filter:
+ * - toggle: include ↔ off; an excluded value goes off (a plain click in a filter menu)
+ * - add: include it, whatever it was (a plain click on a card tag)
+ * - exclude: exclude ↔ off; an included value flips to excluded (⌥-click)
+ * - only: include just this value; every other include and exclude clears (⌘-click)
+ */
+export type PickHow = "toggle" | "add" | "exclude" | "only";
+
+const drop = <T>(list: T[], value: T): boolean => {
+  const i = list.indexOf(value);
+  if (i >= 0) list.splice(i, 1);
+  return i >= 0;
+};
+
+export function pick<T>(p: Picks<T>, value: T, how: PickHow): void {
+  switch (how) {
+    case "toggle":
+      if (!drop(p.include, value) && !drop(p.exclude, value)) p.include.push(value);
+      return;
+    case "add":
+      drop(p.exclude, value);
+      if (!p.include.includes(value)) p.include.push(value);
+      return;
+    case "exclude":
+      if (!drop(p.exclude, value)) {
+        drop(p.include, value);
+        p.exclude.push(value);
+      }
+      return;
+    case "only":
+      p.include = [value];
+      p.exclude = [];
+      return;
+  }
+}
+
+/** The pick a click or Enter asks for: ⌘ only, ⌥ exclude, else `plain`. */
+export const pickFromModifiers = (
+  e: Pick<MouseEvent | KeyboardEvent, "metaKey" | "altKey">,
+  plain: PickHow,
+): PickHow => (e.metaKey ? "only" : e.altKey ? "exclude" : plain);
+
 export interface FilterState {
   query: string;
-  /** Epic ids: keep only their descendants. */
-  epics: string[];
+  /** Epic ids: their descendants. */
+  epics: Picks<string>;
   /** Bucket labels, or NO_BUCKET. */
-  buckets: string[];
+  buckets: Picks<string>;
   /** Labels that are not buckets. */
-  labels: string[];
+  labels: Picks<string>;
   /** Issue types (bug, feature, task, ...). */
-  types: string[];
-  priorities: number[];
+  types: Picks<string>;
+  priorities: Picks<number>;
   /** Assignee names, or NO_ASSIGNEE. */
-  assignees: string[];
+  assignees: Picks<string>;
   /** Keep only beads with an external link. */
   linked: boolean;
 }
 
 export const emptyFilter = (): FilterState => ({
   query: "",
-  epics: [],
-  buckets: [],
-  labels: [],
-  types: [],
-  priorities: [],
-  assignees: [],
+  epics: noPicks(),
+  buckets: noPicks(),
+  labels: noPicks(),
+  types: noPicks(),
+  priorities: noPicks(),
+  assignees: noPicks(),
   linked: false,
 });
 
@@ -63,12 +130,12 @@ export const hasQuery = (f: Pick<FilterState, "query">): boolean => parseTerms(f
 export function isFilterActive(f: FilterState): boolean {
   return (
     hasQuery(f) ||
-    f.epics.length > 0 ||
-    f.buckets.length > 0 ||
-    f.labels.length > 0 ||
-    f.types.length > 0 ||
-    f.priorities.length > 0 ||
-    f.assignees.length > 0 ||
+    hasPicks(f.epics) ||
+    hasPicks(f.buckets) ||
+    hasPicks(f.labels) ||
+    hasPicks(f.types) ||
+    hasPicks(f.priorities) ||
+    hasPicks(f.assignees) ||
     f.linked
   );
 }
@@ -236,23 +303,34 @@ export const isLinked = (b: Bead, links: readonly LinkRule[]): boolean => linkFo
 
 type Passes = Record<Facet, boolean>;
 
+/** Does a bead with these keys pass the picks? `keys` is only called when something is picked. */
+function picker<T>(p: Picks<T>): (keys: () => readonly T[]) => boolean {
+  if (!hasPicks(p)) return () => true;
+  const include = new Set(p.include);
+  const exclude = new Set(p.exclude);
+  return (keysOf) => {
+    const keys = keysOf();
+    return (include.size === 0 || keys.some((k) => include.has(k))) && !keys.some((k) => exclude.has(k));
+  };
+}
+
 /** A matcher with the terms parsed and the value sets built once. */
 export function compileFilter(f: FilterState, ctx: FilterContext): (b: Bead) => Passes {
   const terms = parseTerms(f.query);
-  const epics = new Set(f.epics);
-  const assignees = new Set(f.assignees);
-  const buckets = new Set(f.buckets);
-  const labels = new Set(f.labels);
-  const types = new Set(f.types);
-  const priorities = new Set(f.priorities);
+  const epic = picker(f.epics);
+  const bucket = picker(f.buckets);
+  const label = picker(f.labels);
+  const type = picker(f.types);
+  const priority = picker(f.priorities);
+  const assignee = picker(f.assignees);
   return (b) => ({
     query: matchesTerms(b, terms),
-    epic: epics.size === 0 || epicAncestors(b, ctx.byId).some((e) => epics.has(e)),
-    bucket: buckets.size === 0 || bucketKeys(b, ctx.buckets).some((k) => buckets.has(k)),
-    label: labels.size === 0 || b.labels.some((l) => labels.has(l)),
-    type: types.size === 0 || types.has(b.issue_type),
-    priority: priorities.size === 0 || priorities.has(b.priority),
-    assignee: assignees.size === 0 || assignees.has(assigneeKey(b)),
+    epic: epic(() => epicAncestors(b, ctx.byId)),
+    bucket: bucket(() => bucketKeys(b, ctx.buckets)),
+    label: label(() => b.labels),
+    type: type(() => [b.issue_type]),
+    priority: priority(() => [b.priority]),
+    assignee: assignee(() => [assigneeKey(b)]),
     linked: !f.linked || isLinked(b, ctx.links),
   });
 }
@@ -271,7 +349,10 @@ export function matchBead(b: Bead, f: FilterState, ctx: FilterContext, except?: 
 }
 
 export interface FacetCounts {
-  /** Per option key: beads that would match with that option chosen, given the other filters. Every option seen in the population has a key, possibly 0. */
+  /**
+   * Per option key: beads that would match with that option included, given the other filters and
+   * the facet's other excludes. Every option seen in the population has a key, possibly 0.
+   */
   epics: Map<string, number>;
   buckets: Map<string, number>;
   labels: Map<string, number>;
@@ -297,15 +378,29 @@ export function facetCounts(population: Iterable<Bead>, f: FilterState, ctx: Fil
     assignees: new Map(),
     linked: 0,
   };
-  const bump = <K>(map: Map<K, number>, key: K, yes: boolean) => map.set(key, (map.get(key) ?? 0) + (yes ? 1 : 0));
+  const excluded = {
+    epics: new Set(f.epics.exclude),
+    buckets: new Set(f.buckets.exclude),
+    labels: new Set(f.labels.exclude),
+    types: new Set(f.types.exclude),
+    priorities: new Set(f.priorities.exclude),
+    assignees: new Set(f.assignees.exclude),
+  };
+  /** Count each key when the bead passes the other facets and no other key of it is excluded. */
+  const bump = <K>(map: Map<K, number>, keys: readonly K[], others: boolean, exclude: ReadonlySet<K>) => {
+    for (const k of keys) {
+      const yes = others && !keys.some((x) => x !== k && exclude.has(x));
+      map.set(k, (map.get(k) ?? 0) + (yes ? 1 : 0));
+    }
+  };
   for (const b of population) {
     const p = passes(b);
-    for (const e of epicAncestors(b, ctx.byId)) bump(out.epics, e, allPass(p, "epic"));
-    for (const k of bucketKeys(b, ctx.buckets)) bump(out.buckets, k, allPass(p, "bucket"));
-    for (const l of plainLabels(b, ctx.buckets)) bump(out.labels, l, allPass(p, "label"));
-    bump(out.types, b.issue_type, allPass(p, "type"));
-    bump(out.priorities, b.priority, allPass(p, "priority"));
-    bump(out.assignees, assigneeKey(b), allPass(p, "assignee"));
+    bump(out.epics, epicAncestors(b, ctx.byId), allPass(p, "epic"), excluded.epics);
+    bump(out.buckets, bucketKeys(b, ctx.buckets), allPass(p, "bucket"), excluded.buckets);
+    bump(out.labels, plainLabels(b, ctx.buckets), allPass(p, "label"), excluded.labels);
+    bump(out.types, [b.issue_type], allPass(p, "type"), excluded.types);
+    bump(out.priorities, [b.priority], allPass(p, "priority"), excluded.priorities);
+    bump(out.assignees, [assigneeKey(b)], allPass(p, "assignee"), excluded.assignees);
     if (allPass(p, "linked") && isLinked(b, ctx.links)) out.linked++;
   }
   return out;
@@ -313,7 +408,8 @@ export function facetCounts(population: Iterable<Bead>, f: FilterState, ctx: Fil
 
 // ── URL query string ────────────────────────────────────────────────────────
 // ?q=text&epic=<id>&bucket=<label>&label=<label>&type=<type>&priority=0&assignee=<name>&linked=1
-// Multi-value keys repeat. "none" is No bucket / Unassigned; assignee "me" is config.me.
+// Multi-value keys repeat; a leading "-" excludes the value (bucket=-b-kb). "none" is No bucket /
+// Unassigned; assignee "me" is config.me.
 
 export interface UrlContext {
   me: string;
@@ -322,29 +418,48 @@ export interface UrlContext {
 
 const URL_KEYS = ["q", "epic", "bucket", "label", "type", "priority", "assignee", "linked"] as const;
 const NONE = "none";
+const EXCLUDE = "-";
 
 const uniq = <T>(xs: T[]): T[] => [...new Set(xs)];
+
+/** One multi-select's picks from its repeated key. `parse` maps a value to its keys ([] drops it). An exclude wins over an include of the same value. */
+function readPicks<T>(params: URLSearchParams, key: string, parse: (v: string) => T[]): Picks<T> {
+  const include: T[] = [];
+  const exclude: T[] = [];
+  for (const raw of params.getAll(key)) {
+    const out = raw.trim().startsWith(EXCLUDE);
+    const v = (out ? raw.trim().slice(EXCLUDE.length) : raw).trim();
+    if (v) (out ? exclude : include).push(...parse(v));
+  }
+  const ex = uniq(exclude);
+  return { include: uniq(include).filter((v) => !ex.includes(v)), exclude: ex };
+}
+
+function writePicks<T>(out: URLSearchParams, key: string, p: Picks<T>, show: (v: T) => string): void {
+  for (const v of p.include) out.append(key, show(v));
+  for (const v of p.exclude) out.append(key, EXCLUDE + show(v));
+}
+
+const sorted = (p: Picks<number>): Picks<number> => ({
+  include: [...p.include].sort(),
+  exclude: [...p.exclude].sort(),
+});
 
 /** Filter state from a query string (e.g. location.search). Unknown keys and invalid values are ignored. */
 export function filterFromParams(search: URLSearchParams | string, ctx: UrlContext): FilterState {
   const params = new URLSearchParams(search);
-  const all = (k: string) =>
-    params
-      .getAll(k)
-      .map((v) => v.trim())
-      .filter(Boolean);
   const isBucket = (v: string) => isBucketLabel(v, ctx.buckets);
   return {
     query: params.get("q") ?? "",
-    epics: uniq(all("epic")),
-    buckets: uniq(
-      all("bucket").flatMap((v) => (v === NONE ? [NO_BUCKET] : ctx.buckets.from === "id" || isBucket(v) ? [v] : [])),
+    epics: readPicks(params, "epic", (v) => [v]),
+    buckets: readPicks(params, "bucket", (v) =>
+      v === NONE ? [NO_BUCKET] : ctx.buckets.from === "id" || isBucket(v) ? [v] : [],
     ),
-    labels: uniq(all("label").filter((v) => !isBucket(v))),
-    types: uniq(all("type")),
-    priorities: uniq(all("priority").flatMap((v) => (/^[0-4]$/.test(v) ? [Number(v)] : []))),
-    assignees: uniq(
-      all("assignee").flatMap((v) => (v === NONE ? [NO_ASSIGNEE] : v === "me" ? (ctx.me ? [ctx.me] : []) : [v])),
+    labels: readPicks(params, "label", (v) => (isBucket(v) ? [] : [v])),
+    types: readPicks(params, "type", (v) => [v]),
+    priorities: readPicks(params, "priority", (v) => (/^[0-4]$/.test(v) ? [Number(v)] : [])),
+    assignees: readPicks(params, "assignee", (v) =>
+      v === NONE ? [NO_ASSIGNEE] : v === "me" ? (ctx.me ? [ctx.me] : []) : [v],
     ),
     linked: params.get("linked") === "1",
   };
@@ -355,12 +470,13 @@ export function filterToParams(f: FilterState, base: URLSearchParams | string, c
   const out = new URLSearchParams(base);
   for (const k of URL_KEYS) out.delete(k);
   if (f.query.trim()) out.set("q", f.query);
-  for (const e of f.epics) out.append("epic", e);
-  for (const b of f.buckets) out.append("bucket", b === NO_BUCKET ? NONE : b);
-  for (const l of f.labels) out.append("label", l);
-  for (const t of f.types) out.append("type", t);
-  for (const p of [...f.priorities].sort()) out.append("priority", String(p));
-  for (const a of f.assignees) out.append("assignee", a === NO_ASSIGNEE ? NONE : ctx.me && a === ctx.me ? "me" : a);
+  const same = (v: string) => v;
+  writePicks(out, "epic", f.epics, same);
+  writePicks(out, "bucket", f.buckets, (b) => (b === NO_BUCKET ? NONE : b));
+  writePicks(out, "label", f.labels, same);
+  writePicks(out, "type", f.types, same);
+  writePicks(out, "priority", sorted(f.priorities), String);
+  writePicks(out, "assignee", f.assignees, (a) => (a === NO_ASSIGNEE ? NONE : ctx.me && a === ctx.me ? "me" : a));
   if (f.linked) out.set("linked", "1");
   return out;
 }

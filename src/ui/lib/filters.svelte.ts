@@ -19,18 +19,6 @@ export function clearFilters(): void {
   Object.assign(filters, emptyFilter());
 }
 
-/** Add or remove one value of a multi-select filter. */
-export function toggleValue<T>(list: T[], value: T): void {
-  const i = list.indexOf(value);
-  if (i >= 0) list.splice(i, 1);
-  else list.push(value);
-}
-
-/** Add a value to a multi-select filter; already there is a no-op. */
-export function addValue<T>(list: T[], value: T): void {
-  if (!list.includes(value)) list.push(value);
-}
-
 /** Replace the filter state with the one in the current URL. */
 export function readUrl(ctx: UrlContext): void {
   Object.assign(filters, filterFromParams(location.search, ctx));

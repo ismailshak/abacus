@@ -12,11 +12,15 @@ import {
   isFilterActive,
   matchBead,
   matchesTerms,
+  onlyPicks,
   parseTerms,
+  pick,
+  pickFromModifiers,
   plainText,
   snippetFor,
   type FilterContext,
   type FilterState,
+  type Picks,
 } from "../src/ui/lib/filter.ts";
 import { bead, ID_BUCKETS, LABEL_BUCKETS } from "./support/fakes.ts";
 
@@ -27,6 +31,10 @@ const ctxFor = (beads: Bead[]): FilterContext => ({
   links: LINKS,
 });
 const filter = (over: Partial<FilterState> = {}): FilterState => ({ ...emptyFilter(), ...over });
+/** Picks that include these values. */
+const inc = onlyPicks;
+/** Picks that exclude these values (and include `include`). */
+const exc = <T>(exclude: T[], include: T[] = []): Picks<T> => ({ include, exclude });
 /** Ids of the beads that pass the filter. */
 const passing = (beads: Bead[], f: Partial<FilterState>) =>
   beads.filter(beadMatcher(filter(f), ctxFor(beads))).map((b) => b.id);
@@ -43,8 +51,8 @@ describe("search terms", () => {
     expect(isFilterActive(filter({ query: "  " }))).toBe(false);
     expect(isFilterActive(filter({ query: "x" }))).toBe(true);
     expect(isFilterActive(filter({ linked: true }))).toBe(true);
-    expect(isFilterActive(filter({ priorities: [0] }))).toBe(true);
-    expect(isFilterActive(filter({ types: ["bug"] }))).toBe(true);
+    expect(isFilterActive(filter({ priorities: inc(0) }))).toBe(true);
+    expect(isFilterActive(filter({ types: inc("bug") }))).toBe(true);
   });
 });
 
@@ -83,19 +91,19 @@ describe("facets", () => {
       bead("sub", { parent: "task" }),
       bead("other"),
     ];
-    expect(passing(beads, { epics: ["epic"] })).toEqual(["task", "sub"]);
+    expect(passing(beads, { epics: inc("epic") })).toEqual(["task", "sub"]);
   });
 
   test("a parent cycle does not loop", () => {
     const beads = [bead("a", { parent: "b" }), bead("b", { parent: "a" })];
-    expect(passing(beads, { epics: ["a"] })).toEqual([]);
+    expect(passing(beads, { epics: inc("a") })).toEqual([]);
   });
 
   test("bucket matches the bucket label, and No bucket matches beads without one", () => {
     const beads = [bead("work"), bead("home", { labels: ["b-home"] }), bead("none", { labels: ["ui"] })];
-    expect(passing(beads, { buckets: ["b-home"] })).toEqual(["home"]);
-    expect(passing(beads, { buckets: [NO_BUCKET] })).toEqual(["none"]);
-    expect(passing(beads, { buckets: ["b-home", NO_BUCKET] })).toEqual(["home", "none"]);
+    expect(passing(beads, { buckets: inc("b-home") })).toEqual(["home"]);
+    expect(passing(beads, { buckets: inc(NO_BUCKET) })).toEqual(["none"]);
+    expect(passing(beads, { buckets: inc("b-home", NO_BUCKET) })).toEqual(["home", "none"]);
   });
 
   test("labels, priority and linked", () => {
@@ -104,22 +112,22 @@ describe("facets", () => {
       bead("b", { labels: ["api"], priority: 1, external_ref: "other" }),
       bead("c", { priority: 3 }),
     ];
-    expect(passing(beads, { labels: ["ui", "api"] })).toEqual(["a", "b"]);
-    expect(passing(beads, { priorities: [1, 3] })).toEqual(["b", "c"]);
+    expect(passing(beads, { labels: inc("ui", "api") })).toEqual(["a", "b"]);
+    expect(passing(beads, { priorities: inc(1, 3) })).toEqual(["b", "c"]);
     expect(passing(beads, { linked: true })).toEqual(["a"]);
   });
 
   test("issue type, OR inside the facet", () => {
     const beads = [bead("a", { issue_type: "bug" }), bead("b", { issue_type: "feature" }), bead("c")];
-    expect(passing(beads, { types: ["bug"] })).toEqual(["a"]);
-    expect(passing(beads, { types: ["bug", "feature"] })).toEqual(["a", "b"]);
+    expect(passing(beads, { types: inc("bug") })).toEqual(["a"]);
+    expect(passing(beads, { types: inc("bug", "feature") })).toEqual(["a", "b"]);
   });
 
   test("assignee by name or Unassigned", () => {
     const beads = [bead("mine", { assignee: "Me Myself" }), bead("theirs", { assignee: "Sam" }), bead("free")];
-    expect(passing(beads, { assignees: ["Me Myself"] })).toEqual(["mine"]);
-    expect(passing(beads, { assignees: [NO_ASSIGNEE] })).toEqual(["free"]);
-    expect(passing(beads, { assignees: ["Sam", NO_ASSIGNEE] })).toEqual(["theirs", "free"]);
+    expect(passing(beads, { assignees: inc("Me Myself") })).toEqual(["mine"]);
+    expect(passing(beads, { assignees: inc(NO_ASSIGNEE) })).toEqual(["free"]);
+    expect(passing(beads, { assignees: inc("Sam", NO_ASSIGNEE) })).toEqual(["theirs", "free"]);
   });
 
   test("different facets AND, values within one OR, and the search applies too", () => {
@@ -129,14 +137,94 @@ describe("facets", () => {
       bead("c", { priority: 0, labels: ["b-work"], title: "deploy" }),
       bead("d", { priority: 0, labels: ["b-home"], title: "review" }),
     ];
-    expect(passing(beads, { priorities: [0, 1], buckets: ["b-home"], query: "deploy" })).toEqual(["a", "b"]);
+    expect(passing(beads, { priorities: inc(0, 1), buckets: inc("b-home"), query: "deploy" })).toEqual(["a", "b"]);
   });
 
   test("matchBead can leave one facet out", () => {
     const b = bead("a", { priority: 4 });
-    const f = filter({ priorities: [0] });
+    const f = filter({ priorities: inc(0) });
     expect(matchBead(b, f, ctxFor([b]))).toBe(false);
     expect(matchBead(b, f, ctxFor([b]), "priority")).toBe(true);
+  });
+});
+
+describe("exclude", () => {
+  test("an excluded value removes beads that have it, in every facet", () => {
+    const beads = [
+      bead("a", { labels: ["b-home", "ui"], priority: 0, issue_type: "bug", assignee: "Sam" }),
+      bead("b", { labels: ["b-work", "chore"], priority: 1, issue_type: "chore" }),
+      bead("c", { labels: [], priority: 4, issue_type: "task", assignee: "Me Myself" }),
+    ];
+    expect(passing(beads, { buckets: exc(["b-home"]) })).toEqual(["b", "c"]);
+    expect(passing(beads, { buckets: exc([NO_BUCKET]) })).toEqual(["a", "b"]);
+    expect(passing(beads, { labels: exc(["chore"]) })).toEqual(["a", "c"]);
+    expect(passing(beads, { types: exc(["chore", "task"]) })).toEqual(["a"]);
+    expect(passing(beads, { priorities: exc([4]) })).toEqual(["a", "b"]);
+    expect(passing(beads, { assignees: exc(["Me Myself"]) })).toEqual(["a", "b"]);
+    expect(passing(beads, { assignees: exc([NO_ASSIGNEE]) })).toEqual(["a", "c"]);
+  });
+
+  test("excluding an epic removes every descendant, including a nested epic's", () => {
+    const beads = [
+      bead("top", { issue_type: "epic" }),
+      bead("sub", { issue_type: "epic", parent: "top" }),
+      bead("t1", { parent: "top" }),
+      bead("t2", { parent: "sub" }),
+      bead("free"),
+    ];
+    expect(passing(beads, { epics: exc(["top"]) })).toEqual(["top", "free"]);
+    expect(passing(beads, { epics: exc(["sub"], ["top"]) })).toEqual(["sub", "t1"]);
+  });
+
+  test("includes OR, excludes always remove, facets still AND", () => {
+    const beads = [
+      bead("a", { labels: ["ui"], priority: 0 }),
+      bead("b", { labels: ["ui", "chore"], priority: 0 }),
+      bead("c", { labels: ["api"], priority: 0 }),
+      bead("d", { labels: ["api"], priority: 2 }),
+    ];
+    expect(passing(beads, { labels: exc(["chore"], ["ui", "api"]) })).toEqual(["a", "c", "d"]);
+    expect(passing(beads, { labels: exc(["chore"], ["ui", "api"]), priorities: inc(0) })).toEqual(["a", "c"]);
+  });
+
+  test("excludes alone make the filter active", () => {
+    expect(isFilterActive(filter({ types: exc(["chore"]) }))).toBe(true);
+  });
+});
+
+describe("pick", () => {
+  const run = (start: Picks<string>, ...steps: [string, Parameters<typeof pick>[2]][]) => {
+    const p = { include: [...start.include], exclude: [...start.exclude] };
+    for (const [v, how] of steps) pick(p, v, how);
+    return p;
+  };
+
+  test("toggle: off → include → off, and an excluded value goes off", () => {
+    expect(run(inc(), ["a", "toggle"])).toEqual(inc("a"));
+    expect(run(inc("a"), ["a", "toggle"])).toEqual(inc());
+    expect(run(exc(["a"]), ["a", "toggle"])).toEqual(inc());
+  });
+
+  test("add includes whatever the value was, and never removes", () => {
+    expect(run(inc("a"), ["a", "add"], ["b", "add"])).toEqual(inc("a", "b"));
+    expect(run(exc(["a"]), ["a", "add"])).toEqual(inc("a"));
+  });
+
+  test("exclude: off → exclude → off, and an included value flips", () => {
+    expect(run(inc(), ["a", "exclude"])).toEqual(exc(["a"]));
+    expect(run(exc(["a"]), ["a", "exclude"])).toEqual(inc());
+    expect(run(inc("a", "b"), ["a", "exclude"])).toEqual(exc(["a"], ["b"]));
+  });
+
+  test("only keeps just that value and clears every exclude", () => {
+    expect(run(exc(["x"], ["a", "b", "c"]), ["b", "only"])).toEqual(inc("b"));
+    expect(run(exc(["b"]), ["b", "only"])).toEqual(inc("b"));
+  });
+
+  test("a click picks ⌘ only, then ⌥ exclude, else the plain pick", () => {
+    expect(pickFromModifiers({ metaKey: true, altKey: true }, "add")).toBe("only");
+    expect(pickFromModifiers({ metaKey: false, altKey: true }, "add")).toBe("exclude");
+    expect(pickFromModifiers({ metaKey: false, altKey: false }, "toggle")).toBe("toggle");
   });
 });
 
@@ -207,7 +295,7 @@ describe("facet counts", () => {
     bead("b", { labels: ["b-home"], priority: 2, issue_type: "bug" }),
     bead("c", { labels: ["b-work", "api"], priority: 1, issue_type: "feature" }),
   ];
-  const counts = facetCounts(beads, filter({ buckets: ["b-home"], priorities: [1] }), ctxFor(beads));
+  const counts = facetCounts(beads, filter({ buckets: inc("b-home"), priorities: inc(1) }), ctxFor(beads));
 
   test("each facet is counted against the other filters only", () => {
     expect(counts.priorities).toEqual(
@@ -247,25 +335,47 @@ describe("facet counts", () => {
   });
 });
 
+describe("facet counts with excludes", () => {
+  test("a row counts what including it would leave, with the facet's other excludes still applied", () => {
+    const beads = [
+      bead("a", { labels: ["ui", "chore"] }),
+      bead("b", { labels: ["ui"] }),
+      bead("c", { labels: ["chore"] }),
+    ];
+    const counts = facetCounts(beads, filter({ labels: exc(["chore"]) }), ctxFor(beads));
+    expect(counts.labels).toEqual(
+      new Map([
+        ["ui", 1],
+        ["chore", 2],
+      ]),
+    );
+  });
+
+  test("other facets' excludes apply as usual", () => {
+    const beads = [bead("a", { priority: 0, issue_type: "bug" }), bead("b", { priority: 0, issue_type: "chore" })];
+    expect(facetCounts(beads, filter({ types: exc(["chore"]) }), ctxFor(beads)).priorities).toEqual(new Map([[0, 1]]));
+  });
+});
+
 describe("URL state", () => {
   const ctx = { me: "Me Myself", buckets: LABEL_BUCKETS };
 
   test("round trip through the query string", () => {
     const f = filter({
       query: "vault token",
-      epics: ["w-1", "w-2"],
-      buckets: ["b-home", NO_BUCKET],
-      labels: ["ui"],
-      types: ["bug", "spike"],
-      priorities: [3, 0],
-      assignees: ["Me Myself", NO_ASSIGNEE, "Sam"],
+      epics: inc("w-1", "w-2"),
+      buckets: inc("b-home", NO_BUCKET),
+      labels: inc("ui"),
+      types: inc("bug", "spike"),
+      priorities: inc(3, 0),
+      assignees: inc("Me Myself", NO_ASSIGNEE, "Sam"),
       linked: true,
     });
     const qs = filterToParams(f, "", ctx).toString();
     expect(qs).toBe(
       "q=vault+token&epic=w-1&epic=w-2&bucket=b-home&bucket=none&label=ui&type=bug&type=spike&priority=0&priority=3&assignee=me&assignee=none&assignee=Sam&linked=1",
     );
-    expect(filterFromParams(qs, ctx)).toEqual({ ...f, priorities: [0, 3] });
+    expect(filterFromParams(qs, ctx)).toEqual({ ...f, priorities: inc(0, 3) });
   });
 
   test("an empty filter writes nothing and keeps other params", () => {
@@ -279,23 +389,41 @@ describe("URL state", () => {
       "?bucket=home&bucket=b-home&bucket=b-home&label=b-home&label=ui&priority=9&priority=x&priority=2&linked=yes&epic=&other=1",
       ctx,
     );
-    expect(f).toEqual(filter({ buckets: ["b-home"], labels: ["ui"], priorities: [2] }));
+    expect(f).toEqual(filter({ buckets: inc("b-home"), labels: inc("ui"), priorities: inc(2) }));
   });
 
   test("from the id, ?bucket= keeps any value and ?label= keeps every value", () => {
     const idCtx = { me: "", buckets: ID_BUCKETS };
     expect(filterFromParams("?bucket=transit&bucket=none&label=b-home&label=ui", idCtx)).toEqual(
-      filter({ buckets: ["transit", NO_BUCKET], labels: ["b-home", "ui"] }),
+      filter({ buckets: inc("transit", NO_BUCKET), labels: inc("b-home", "ui") }),
     );
   });
 
   test("with an empty prefix, ?bucket= keeps nothing and ?label= keeps every value", () => {
     const emptyCtx = { me: "", buckets: { ...LABEL_BUCKETS, prefix: "" } };
-    expect(filterFromParams("?bucket=home&label=home&label=ui", emptyCtx)).toEqual(filter({ labels: ["home", "ui"] }));
+    expect(filterFromParams("?bucket=home&label=home&label=ui", emptyCtx)).toEqual(
+      filter({ labels: inc("home", "ui") }),
+    );
+  });
+
+  test("a leading - excludes; includes come first, then excludes", () => {
+    const f = filter({
+      epics: exc(["w-2"], ["w-1"]),
+      buckets: exc([NO_BUCKET, "b-kb"]),
+      priorities: exc([4, 3]),
+      assignees: exc(["Me Myself"]),
+    });
+    const qs = filterToParams(f, "", ctx).toString();
+    expect(qs).toBe("epic=w-1&epic=-w-2&bucket=-none&bucket=-b-kb&priority=-3&priority=-4&assignee=-me");
+    expect(filterFromParams(qs, ctx)).toEqual({ ...f, priorities: exc([3, 4]) });
+  });
+
+  test("an exclude wins over an include of the same value; a bare - is dropped", () => {
+    expect(filterFromParams("?type=bug&type=-bug&type=-&type=task", ctx).types).toEqual(exc(["bug"], ["task"]));
   });
 
   test("assignee=me needs a configured me", () => {
-    expect(filterFromParams("?assignee=me", { me: "", buckets: LABEL_BUCKETS }).assignees).toEqual([]);
+    expect(filterFromParams("?assignee=me", { me: "", buckets: LABEL_BUCKETS }).assignees).toEqual(inc());
   });
 });
 
@@ -310,9 +438,9 @@ describe("buckets from the id", () => {
   const ids = (over: Partial<FilterState>) => beads.filter((b) => matchBead(b, filter(over), ctx)).map((b) => b.id);
 
   test("the bucket filter and its counts use the id key", () => {
-    expect(ids({ buckets: ["transit"] })).toEqual(["transit-P4_1", "transit-P3a_1"]);
-    expect(ids({ buckets: ["home-lab"] })).toEqual(["home-lab-1"]);
-    expect(ids({ buckets: [NO_BUCKET] })).toEqual(["nohyphen"]);
+    expect(ids({ buckets: inc("transit") })).toEqual(["transit-P4_1", "transit-P3a_1"]);
+    expect(ids({ buckets: inc("home-lab") })).toEqual(["home-lab-1"]);
+    expect(ids({ buckets: inc(NO_BUCKET) })).toEqual(["nohyphen"]);
     const counts = facetCounts(beads, filter(), ctx);
     expect(counts.buckets).toEqual(
       new Map([
