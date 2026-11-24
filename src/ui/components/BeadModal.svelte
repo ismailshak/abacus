@@ -1,8 +1,8 @@
 <!--
   The bead detail modal: shows the bead `ui.openId` names (see bead/BeadDetail.svelte) and
   registers the modal's keyboard commands. While it is open the key scope is "modal"
-  (lib/keys.ts), so j/k/h/l/gg/G still move through cards and the modal follows.
-  The arrow, PageUp/PageDown and Ctrl-d/u keys scroll the main column instead, and [ and ] jump
+  (lib/keys.ts), so j/k/h/l still move through cards and the modal follows.
+  The arrow, PageUp/PageDown, Ctrl-d/u, gg/G and Home/End keys scroll the main column instead, and [ and ] jump
   between its sections (bead/SectionIndex.svelte).
 
   Cmd+F (Ctrl+F off macOS) opens the find bar (bead/FindBar.svelte) over the main column.
@@ -19,7 +19,7 @@
   import { getApp } from "../lib/context.ts";
   import { closeFind, findBar } from "../lib/find.svelte.ts";
   import { registerCommands } from "../lib/keyboard.ts";
-  import { scrollDelta } from "../lib/modal-scroll.ts";
+  import { scrollDelta, scrollJump } from "../lib/modal-scroll.ts";
   import { requestDelete, requestEdit } from "../lib/modal.svelte.ts";
   import { graphHook } from "../lib/open-graph.ts";
   import { clearFolds } from "../lib/section-folds.svelte.ts";
@@ -56,10 +56,16 @@
   /** Scrolls the modal's main column (the description, text sections and relations). False when there is none, so the key keeps its default. */
   function scrollMain(command: string): boolean {
     const main = body?.querySelector<HTMLElement>(".main");
-    const delta = main ? scrollDelta(command, main.clientHeight) : null;
-    if (!main || delta === null) return false;
-    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    main.scrollBy({ top: delta, behavior: smooth ? "smooth" : "instant" });
+    if (!main) return false;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+    const to = scrollJump(command, main.scrollHeight);
+    if (to !== null) {
+      main.scrollTo({ top: to, behavior });
+      return true;
+    }
+    const delta = scrollDelta(command, main.clientHeight);
+    if (delta === null) return false;
+    main.scrollBy({ top: delta, behavior });
     return true;
   }
 
@@ -77,6 +83,8 @@
       "modal.halfUp": () => scrollMain("modal.halfUp"),
       "modal.pageDown": () => scrollMain("modal.pageDown"),
       "modal.pageUp": () => scrollMain("modal.pageUp"),
+      "modal.top": () => scrollMain("modal.top"),
+      "modal.bottom": () => scrollMain("modal.bottom"),
       "card.edit": () => {
         const id = target();
         if (id === null || !store.beads.has(id)) return false;

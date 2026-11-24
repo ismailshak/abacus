@@ -111,7 +111,7 @@
   }
 
   /** The user scrolling by hand (not the jump's own smooth scroll) releases the pinned section. */
-  const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+  const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "g", "G"]);
   function release(e: Event): void {
     if (e instanceof KeyboardEvent && !SCROLL_KEYS.has(e.key)) return;
     if (pinned === null) return;

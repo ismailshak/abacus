@@ -13,7 +13,7 @@ import {
   reapply,
   textMutation,
 } from "../src/ui/lib/text-edit.ts";
-import { LINE_PX, scrollDelta } from "../src/ui/lib/modal-scroll.ts";
+import { LINE_PX, scrollDelta, scrollJump } from "../src/ui/lib/modal-scroll.ts";
 import { UndoWindow, type Clock } from "../src/ui/lib/undo-window.ts";
 
 function bead(id: string, extra: Partial<Bead> = {}): Bead {
@@ -266,6 +266,11 @@ describe("modal scrolling", () => {
   test("a page is at least a line in a tiny column, and other commands do not scroll", () => {
     expect(scrollDelta("modal.pageDown", 10)).toBe(LINE_PX);
     expect(scrollDelta("focus.down", 600)).toBeNull();
+  });
+  test("top and bottom jump to the ends of the content, and other commands do not jump", () => {
+    expect(scrollJump("modal.top", 2000)).toBe(0);
+    expect(scrollJump("modal.bottom", 2000)).toBe(2000);
+    expect(scrollJump("modal.halfDown", 2000)).toBeNull();
   });
 });
 

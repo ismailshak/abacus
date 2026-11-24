@@ -22,3 +22,15 @@ export function scrollDelta(command: string, height: number): number | null {
       return null;
   }
 }
+
+/** The scrollTop a modal jump command goes to in a column whose content is `scrollHeight` px tall, or null if it is not one. */
+export function scrollJump(command: string, scrollHeight: number): number | null {
+  switch (command) {
+    case "modal.top":
+      return 0;
+    case "modal.bottom":
+      return scrollHeight;
+    default:
+      return null;
+  }
+}
