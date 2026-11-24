@@ -13,10 +13,12 @@ import {
   rollupLines,
   segmentOf,
   stepEpic,
+  treeFocusRule,
   visibleRow,
   type EpicTreeView,
   type TreeRow,
 } from "../src/ui/lib/epic-tree.ts";
+import { settle } from "../src/ui/lib/roving-focus.ts";
 import { bead, ID_BUCKETS, LABEL_BUCKETS } from "./support/fakes.ts";
 
 const NOW = Date.parse("2026-11-17T12:00:00Z");
@@ -295,6 +297,14 @@ describe("folding and moving", () => {
     const view = tree(beads, { folds: { [bucketKey("b-work")]: true } });
     expect(visibleRow(view, "s")).toBe(bucketKey("b-work"));
     expect(visibleRow(view, "gone")).toBe(bucketKey("b-kb"));
+  });
+
+  test("the tree's focus stays on a shown row, or goes to its nearest shown ancestor", () => {
+    const folded = treeFocusRule(tree(beads, { folds: { e: true } }));
+    expect(settle("e", null, folded).key).toBe("e");
+    expect(settle("s", null, folded).key).toBe("e");
+    expect(settle(null, null, folded).key).toBe(bucketKey("b-kb"));
+    expect(settle(null, null, treeFocusRule(tree([]))).key).toBeNull();
   });
 
   test("stepEpic walks epic rows only, and stops at the ends", () => {

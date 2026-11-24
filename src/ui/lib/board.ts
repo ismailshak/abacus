@@ -8,6 +8,7 @@ import type { Bead, Config, Lane } from "../../shared/types.ts";
 import { DAY_MS } from "./dates.ts";
 import { foldRows, type FoldOverrides, type GroupInfo } from "./folds.ts";
 import { groupLane, type LaneRow } from "./nesting.ts";
+import type { FocusRule } from "./roving-focus.ts";
 
 export interface BoardOptions {
   lanes: readonly Lane[];
@@ -305,4 +306,21 @@ export function refocusAfter(view: BoardView, was: [number, number] | null): str
     if (pick) return pick;
   }
   return firstStop(view);
+}
+
+/**
+ * How the board keeps its focus on a shown stop (lib/roving-focus.ts). A card that left the board, or a
+ * subtask folded away, hands focus to its group's head, else to the stop now where it was (refocusAfter).
+ * Not until `ready` (the beads loaded, the modal shut: the modal can show a bead the board does not), and
+ * a null focus stays null.
+ */
+export function boardFocusRule(view: BoardView, ready: boolean): FocusRule<[number, number]> {
+  return {
+    locate: (id) => findStop(view, id),
+    fallback: (id, last) => {
+      if (id === null || !ready) return id;
+      const head = groupHead(view, id);
+      return head !== null && findStop(view, head) ? head : refocusAfter(view, last);
+    },
+  };
 }

@@ -14,6 +14,7 @@ import { nearestAncestorWhere } from "./ancestry.ts";
 import { bucketName } from "./bead-info.ts";
 import { blockersOf, isDeferred, isEpic } from "./board.ts";
 import { isFolded, type FoldOverrides } from "./folds.ts";
+import type { FocusRule } from "./roving-focus.ts";
 
 /** The progress bar's segments, in drawing order. */
 export const SEGMENTS = ["closed", "review", "progress", "open", "deferred"] as const;
@@ -290,6 +291,15 @@ export function visibleRow(view: EpicTreeView, key: string | null): string | nul
     k = view.byKey.get(k)?.parent ?? null;
   }
   return view.visible[0]?.key ?? null;
+}
+
+/** How the tree keeps its focus on a shown row (lib/roving-focus.ts): a hidden one hands it on as visibleRow does. */
+export function treeFocusRule(view: EpicTreeView): FocusRule {
+  const shown = new Set(view.visible.map((r) => r.key));
+  return {
+    locate: (key) => (shown.has(key) ? true : null),
+    fallback: (key) => visibleRow(view, key),
+  };
 }
 
 /** The row a fold key acts on: the row when it can fold, else the row holding it. */

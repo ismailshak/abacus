@@ -5,14 +5,13 @@
 
   - It sits in BigPicture's tree pane, which scrolls on its own above the drawer and sets
     bigPicture.pane = "tree" when anything inside it takes focus. Its keys run in the "tree" scope.
-  - Focus is roving, like the board and the drawer: `focusKey` is the logical row, the row with it has
-    tabindex 0, and clicks are delegated. treeFocus.to (lib/view.svelte.ts) lets the drawer hand focus
-    back to that row.
+  - Focus is roving, like the board and the drawer: `rows.key` (lib/roving-focus.svelte.ts) is the
+    logical row, the row with it has tabindex 0, and clicks are delegated. treeFocus.to
+    (lib/view.svelte.ts) lets the drawer hand focus back to that row.
   - Fold state and the "Closed" toggle are kept per browser (lib/folds.svelte.ts).
   - With the bead modal open from the tree, j/k walk its epic rows (focus.* routed by bigPicture.pane).
 -->
 <script lang="ts">
-  import { tick, untrack } from "svelte";
   import { epicColorKey, shortTitle } from "../lib/bead-info.ts";
   import { laneIndexFor } from "../lib/board.ts";
   import { getApp } from "../lib/context.ts";
@@ -28,7 +27,7 @@
     moveInTree,
     rollupLines,
     stepEpic,
-    visibleRow,
+    treeFocusRule,
     type Rollup,
     type Segment,
     type TreeMove,
@@ -37,6 +36,7 @@
   import { setTreeFolds, setTreeShowClosed, treeClosed, treeFoldState } from "../lib/folds.svelte.ts";
   import { registerContextTarget } from "../lib/context-menu.ts";
   import { registerCommands } from "../lib/keyboard.ts";
+  import { RovingFocus } from "../lib/roving-focus.svelte.ts";
   import { graphHook } from "../lib/open-graph.ts";
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import { ui } from "../lib/ui.svelte.ts";
@@ -86,61 +86,33 @@
 
   // ---- Focus ----
 
-  let focusKey = $state<string | null>(null);
-  // Keep focus on a shown row when the data or the folds change: a hidden row hands it to its ancestor.
-  $effect(() => {
-    const next = visibleRow(
-      view,
-      untrack(() => focusKey),
-    );
-    untrack(() => (focusKey = next));
-  });
-
   let rootEl = $state<HTMLElement>();
 
-  function rowEl(key: string): HTMLElement | null {
-    return rootEl?.querySelector<HTMLElement>(`[data-id="${CSS.escape(key)}"]`) ?? null;
-  }
-
-  /**
-   * Put DOM focus on the focused row. Unless `force`, only while the tree is the active pane and focus
-   * is already in it or nowhere, so a refresh never pulls focus out of a menu or the drawer.
-   */
-  function syncDomFocus(force = false): void {
-    if (!rootEl || ui.openId !== null || ui.helpOpen) return;
-    const current = document.activeElement;
-    const idle = current === null || current === document.body;
-    if (!force && (bigPicture.pane !== "tree" || !(idle || rootEl.contains(current)))) return;
-    const el = (focusKey !== null ? rowEl(focusKey) : null) ?? rootEl;
-    if (current !== el) el.focus({ preventScroll: true });
-    if (el !== rootEl) el.scrollIntoView({ block: "nearest" });
-  }
-
-  $effect(() => {
-    void [focusKey, bigPicture.pane, ui.openId, ui.helpOpen];
-    void tick().then(() => syncDomFocus());
+  // A hidden row hands focus to its ancestor (treeFocusRule). DOM focus follows only while the tree is the
+  // active pane and focus is already in it or nowhere, so a refresh never pulls it out of a menu or the drawer.
+  const rows = new RovingFocus({
+    rule: () => treeFocusRule(view),
+    root: () => rootEl,
+    paused: () => ui.openId !== null || ui.helpOpen,
+    follows: ({ idle, inside }) => bigPicture.pane === "tree" && (idle || inside),
+    watch: () => bigPicture.pane,
+    scroll: true,
+    rootWhenEmpty: true,
   });
 
   $effect(() => {
     treeFocus.to = () => {
-      focusKey ??= view.visible[0]?.key ?? null;
-      void tick().then(() => syncDomFocus(true));
+      rows.key ??= view.visible[0]?.key ?? null;
+      rows.refocus();
     };
     return () => {
       treeFocus.to = () => {};
     };
   });
 
-  function focusRow(key: string | null): boolean {
-    if (key === null) return false;
-    focusKey = key;
-    void tick().then(() => syncDomFocus(true));
-    return true;
-  }
-
   // ---- Actions ----
 
-  const current = (): TreeRow | null => (focusKey === null ? null : (view.byKey.get(focusKey) ?? null));
+  const current = (): TreeRow | null => (rows.key === null ? null : (view.byKey.get(rows.key) ?? null));
 
   /** Open a bead in the modal. Not openBead(): that moves the board's focus, which should stay put. */
   function open(id: string): void {
@@ -153,16 +125,16 @@
    * state mid-render).
    */
   function setFolds(keys: readonly string[], folded: boolean): void {
-    if (folded && focusKey !== null) {
+    if (folded && rows.key !== null) {
       const folding = new Set(keys);
       let target: string | null = null;
-      for (let k = view.byKey.get(focusKey)?.parent ?? null; k !== null; k = view.byKey.get(k)?.parent ?? null) {
+      for (let k = view.byKey.get(rows.key)?.parent ?? null; k !== null; k = view.byKey.get(k)?.parent ?? null) {
         if (folding.has(k)) target = k;
       }
       if (target !== null) {
         const hadFocus = rootEl?.contains(document.activeElement) ?? false;
-        focusKey = target;
-        if (hadFocus) rowEl(target)?.focus({ preventScroll: true });
+        rows.key = target;
+        if (hadFocus) rows.el(target)?.focus({ preventScroll: true });
       }
     }
     setTreeFolds(keys, folded);
@@ -180,7 +152,7 @@
     return true;
   }
 
-  const move = (dir: TreeMove) => () => focusRow(moveInTree(view, focusKey, dir));
+  const move = (dir: TreeMove) => () => rows.focus(moveInTree(view, rows.key, dir));
 
   $effect(() =>
     registerCommands({
@@ -192,13 +164,13 @@
         const row = current();
         if (!row) return false;
         if (row.foldable && !row.folded) fold(row, true);
-        else return focusRow(row.parent);
+        else return rows.focus(row.parent);
       },
       "tree.expand": () => {
         const row = current();
         if (!row) return false;
         if (row.foldable && row.folded) fold(row, false);
-        else return focusRow(firstChild(view, row.key));
+        else return rows.focus(firstChild(view, row.key));
       },
       "tree.open": () => {
         const row = current();
@@ -222,17 +194,17 @@
         showView("board");
       },
       "tree.foldToggle": () => {
-        const row = foldTarget(view, focusKey);
+        const row = foldTarget(view, rows.key);
         if (!row) return false;
         fold(row, !row.folded);
       },
       "tree.foldOpen": () => {
-        const row = foldTarget(view, focusKey);
+        const row = foldTarget(view, rows.key);
         if (!row) return false;
         fold(row, false);
       },
       "tree.foldClose": () => {
-        const row = foldTarget(view, focusKey);
+        const row = foldTarget(view, rows.key);
         if (!row) return false;
         fold(row, true);
       },
@@ -259,7 +231,7 @@
         focus: () => {
           if (!view.byKey.has(row.key)) return false;
           bigPicture.pane = "tree";
-          return focusRow(row.key);
+          return rows.focus(row.key);
         },
       };
     }),
@@ -268,10 +240,10 @@
   /** With the bead modal open from the tree, j/k walk its epic rows and the modal follows. */
   function modalStep(dir: 1 | -1): boolean {
     if (ui.openId === null) return false;
-    const key = stepEpic(view, focusKey, dir);
+    const key = stepEpic(view, rows.key, dir);
     const row = key === null ? undefined : view.byKey.get(key);
     if (row?.kind === "epic") {
-      focusKey = row.key;
+      rows.key = row.key;
       ui.openId = row.bead.id;
     }
     return true;
@@ -293,7 +265,7 @@
     const rowNode = target.closest<HTMLElement>("[data-id]");
     const row = rowNode?.dataset["id"] === undefined ? undefined : view.byKey.get(rowNode.dataset["id"]);
     if (!row) return;
-    focusRow(row.key);
+    rows.focus(row.key);
     const next = target.closest<HTMLElement>("[data-next]")?.dataset["next"];
     if (next !== undefined) open(next);
     else if (target.closest("[data-fold]")) fold(row, !row.folded);
@@ -304,11 +276,11 @@
     // A closing dialog puts focus back on the row that opened it; j/k in the bead modal may have moved
     // on since, so the logical focus wins there.
     if ((e.relatedTarget as HTMLElement | null)?.closest("dialog")) {
-      void tick().then(() => syncDomFocus(true));
+      rows.refocus();
       return;
     }
     const key = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-id]")?.dataset["id"];
-    if (key !== undefined && view.byKey.has(key)) focusKey = key;
+    if (key !== undefined && view.byKey.has(key)) rows.key = key;
   }
 
   // ---- Text ----
@@ -559,9 +531,9 @@
                 role="treeitem"
                 aria-level={row.depth + 1}
                 aria-expanded={row.foldable ? !row.folded : undefined}
-                aria-selected={row.key === focusKey}
+                aria-selected={row.key === rows.key}
                 aria-label={ariaLabel(row)}
-                tabindex={row.key === focusKey ? 0 : -1}
+                tabindex={row.key === rows.key ? 0 : -1}
                 style:--depth={row.depth}
                 use:tooltip={{ text: rowTip(row), placement: "top", content: tip }}
               >

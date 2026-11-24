@@ -48,6 +48,7 @@
   import { copyWithToast, pageBase } from "../../lib/copy.ts";
   import { currentScope, registerCommands } from "../../lib/keyboard.ts";
   import { readPref, writePref } from "../../lib/prefs.ts";
+  import { RovingFocus } from "../../lib/roving-focus.svelte.ts";
   import { tooltip } from "../../lib/tooltip.svelte.ts";
   import { openBead, ui } from "../../lib/ui.svelte.ts";
   import TypeIcon from "../TypeIcon.svelte";
@@ -96,9 +97,21 @@
     );
   });
 
-  /** Focus stays on a node of the graph: the root when the focused bead is not in it. */
-  $effect(() => {
-    if (laidOut && (graph.focus === null || !layout?.nodes.has(graph.focus))) graph.focus = laidOut.root;
+  // Focus stays on a node of the graph: the root when the focused bead is not in it. DOM focus follows,
+  // so the ring and screen readers do. A frame late: a closing bead modal (native <dialog>) hands focus
+  // back to its opener first.
+  new RovingFocus({
+    get: () => graph.focus,
+    set: (id) => (graph.focus = id),
+    rule: () => ({
+      locate: (id) => (layout?.nodes.has(id) ? true : null),
+      fallback: (id) => laidOut?.root ?? id,
+    }),
+    root: () => canvas,
+    paused: () => ui.openId !== null,
+    follows: () => layout !== null,
+    watch: () => layout,
+    timing: "frame",
   });
 
   /** A new scope's first layout: fit it, or when that would be too small to read, start at the focused bead. */
@@ -117,17 +130,6 @@
     }
     animate = !first;
     view = next;
-  });
-
-  // Keep DOM focus on the focused node, so the ring and screen readers follow. A frame late:
-  // a closing bead modal (native <dialog>) hands focus back to its opener first.
-  $effect(() => {
-    const id = graph.focus;
-    if (!layout || id === null || ui.openId !== null) return;
-    const frame = requestAnimationFrame(() =>
-      canvas?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }),
-    );
-    return () => cancelAnimationFrame(frame);
   });
 
   function rectOf(id: string | null): Rect | undefined {

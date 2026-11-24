@@ -3,10 +3,11 @@
   Moving a card (drag or keyboard) only changes its status, to the lane's `write`.
 -->
 <script lang="ts">
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import type { Bead } from "../../shared/types.ts";
   import { openExternal } from "../lib/external.ts";
   import {
+    boardFocusRule,
     boardOptions,
     buildBoard,
     dropIndex,
@@ -14,13 +15,11 @@
     findStop,
     firstStop,
     groupAt,
-    groupHead,
     headStop,
     inScope,
     laneIndexFor,
     moveWithinLane,
     neighbourLane,
-    refocusAfter,
     type FocusMove,
   } from "../lib/board.ts";
   import { getApp } from "../lib/context.ts";
@@ -43,13 +42,14 @@
   import { isFolded, visibleSlot } from "../lib/folds.ts";
   import { foldState, setFolds } from "../lib/folds.svelte.ts";
   import { GraphTarget, hoveredBead } from "../lib/graph-target.ts";
-  import { domFocusTarget, followsAfterFocusOut, modalFocusStep, shouldRestore } from "../lib/modal-focus.ts";
+  import { followsAfterFocusOut, modalFocusStep, shouldRestore } from "../lib/modal-focus.ts";
   import { isPlainPress } from "../lib/pointer.ts";
   import { registerCommands } from "../lib/keyboard.ts";
   import { linkFor } from "../lib/links.ts";
   import type { BeadFacts } from "../lib/menu-spec.ts";
   import { groupKey, headerParent, nestParent, slotRowIndex } from "../lib/nesting.ts";
   import { undoDelete } from "../lib/pending-delete.svelte.ts";
+  import { RovingFocus } from "../lib/roving-focus.svelte.ts";
   import { showToast } from "../lib/toasts.svelte.ts";
   import { graphHook } from "../lib/open-graph.ts";
   import { closeBead, focusedBeadId, openBead, ui } from "../lib/ui.svelte.ts";
@@ -104,76 +104,46 @@
   // ── Focus ────────────────────────────────────────────────────────────────
   // ui.focusId is the logical focus: a card's bead id, or a group header's key
   // (hdr:<parentId>:<laneKey>). It always names a stop of a shown row; subtasks
-  // folded away have none. The DOM follows it while the user is working on the
-  // board (wantDomFocus), including after a card re-renders in another lane or a
-  // dialog closes.
+  // folded away have none (boardFocusRule in lib/board.ts). The DOM follows it
+  // while the user is working on the board (wantDomFocus), including after a
+  // card re-renders in another lane or a dialog closes.
 
   const activeId = $derived(findStop(view, ui.focusId) ? ui.focusId : firstStop(view));
-  let lastPos: [number, number] | null = null;
   let wantDomFocus = false;
 
-  $effect(() => {
-    const at = findStop(view, ui.focusId);
-    if (at) {
-      lastPos = at;
-    } else if (ui.focusId !== null && store.loaded && ui.openId === null) {
-      // The focused card left the board (closed out of the window, hidden, deleted), or it
-      // is a subtask that was folded away: then focus goes to its group head.
-      const head = groupHead(view, ui.focusId);
-      const next = head !== null && findStop(view, head) ? head : refocusAfter(view, lastPos);
-      untrack(() => (ui.focusId = next));
-    }
+  const cards = new RovingFocus({
+    get: () => ui.focusId,
+    set: (id) => (ui.focusId = id),
+    rule: () => boardFocusRule(view, store.loaded && ui.openId === null),
+    root: () => boardEl,
+    selector: (id) => `.lanes [data-id="${CSS.escape(id)}"]`,
+    paused: () => drag !== null || ui.openId !== null || ui.helpOpen,
+    follows: () => wantDomFocus,
+    watch: () => view,
+    scroll: true,
   });
-
-  function cardEl(id: string): HTMLElement | null {
-    return boardEl?.querySelector<HTMLElement>(`.lanes [data-id="${CSS.escape(id)}"]`) ?? null;
-  }
-
-  function syncDomFocus(): void {
-    const id = domFocusTarget({
-      want: wantDomFocus,
-      dragging: drag !== null,
-      openId: ui.openId,
-      helpOpen: ui.helpOpen,
-      focusId: ui.focusId,
-    });
-    if (id === null) return;
-    const el = cardEl(id);
-    if (el && document.activeElement !== el) {
-      el.focus({ preventScroll: true });
-      el.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-  }
 
   // The logical focus while the modal is open, handed back once the dialog's own restore on close
   // has run (lib/modal-focus.ts).
   let modalFocus: string | null = null;
   $effect(() => {
-    void [view, ui.focusId, ui.openId, ui.helpOpen];
     const step = modalFocusStep(modalFocus, { openId: ui.openId, focusId: ui.focusId });
     modalFocus = step.remembered;
     const id = step.restore;
-    if (id !== null) {
-      setTimeout(() => {
-        if (!shouldRestore({ modalOpen: ui.openId !== null, onBoard: !!findStop(view, id) })) return;
-        ui.focusId = id;
-        wantDomFocus = true;
-        syncDomFocus();
-      });
-      return;
-    }
-    void tick().then(syncDomFocus);
+    if (id === null) return;
+    setTimeout(() => {
+      if (!shouldRestore({ modalOpen: ui.openId !== null, onBoard: !!findStop(view, id) })) return;
+      ui.focusId = id;
+      wantDomFocus = true;
+      cards.sync();
+    });
   });
 
   function focusCard(id: string | null): void {
     if (id === null) return;
-    ui.focusId = id;
     if (ui.openId !== null) ui.openId = headerParent(id) ?? id; // the modal follows j/k
     wantDomFocus = true;
-    void tick().then(() => {
-      syncDomFocus();
-      if (ui.focusId) cardEl(ui.focusId)?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    });
+    cards.focus(id);
   }
 
   // The search input hands focus back here on Enter (first match) and Esc.
@@ -198,12 +168,12 @@
     const li = neighbourLane(view, at[0], dir);
     const stops = view.lanes[li]?.stops;
     if (!stops?.[0]) return;
-    const cur = ui.focusId ? cardEl(ui.focusId)?.getBoundingClientRect() : undefined;
+    const cur = ui.focusId ? cards.el(ui.focusId)?.getBoundingClientRect() : undefined;
     const y = cur ? cur.top + cur.height / 2 : 0;
     let best = stops[0];
     let bestD = Infinity;
     for (const id of stops) {
-      const r = cardEl(id)?.getBoundingClientRect();
+      const r = cards.el(id)?.getBoundingClientRect();
       if (!r) continue;
       const d = Math.abs(r.top + r.height / 2 - y);
       if (d < bestD) [best, bestD] = [id, d];
@@ -409,10 +379,9 @@
       moveTo(d.id, d.over, ghost);
       return;
     }
-    // Cancelled or dropped back in its own lane: glide home.
+    // Cancelled or dropped back in its own lane: glide home. DOM focus catches up once the drag ends.
     if (!ghostEl || !ghost || reducedMotion()) {
       drag = null;
-      void tick().then(syncDomFocus);
       return;
     }
     const { duration, easing } = motionTokens(ghostEl);
@@ -423,10 +392,7 @@
       ],
       { duration, easing, fill: "forwards" },
     );
-    anim.onfinish = anim.oncancel = () => {
-      drag = null;
-      void tick().then(syncDomFocus);
-    };
+    anim.onfinish = anim.oncancel = () => (drag = null);
   }
 
   // ── Delegated card events ────────────────────────────────────────────────

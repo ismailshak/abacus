@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import {
+  boardFocusRule,
   boardOptions,
   buildBoard,
   findStop,
@@ -8,12 +9,12 @@ import {
   groupHead,
   headStop,
   moveWithinLane,
-  refocusAfter,
   type BoardView,
 } from "../src/ui/lib/board.ts";
 import { foldRows, isFolded, parseFolds, visibleSlot, withFolds } from "../src/ui/lib/folds.ts";
 import { headerParent, slotRowIndex, type LaneRow } from "../src/ui/lib/nesting.ts";
 import { readPref, writePref } from "../src/ui/lib/prefs.ts";
+import { settle } from "../src/ui/lib/roving-focus.ts";
 import { bead } from "./support/fakes.ts";
 
 const NOW = Date.parse("2026-11-17T12:00:00Z");
@@ -193,13 +194,18 @@ describe("focus stops", () => {
   });
 
   test("a focused subtask that gets folded falls back to its head", () => {
-    const view = folded();
-    expect(findStop(view, "s2")).toBeNull();
-    const head = groupHead(view, "s2");
-    expect(head !== null && findStop(view, head)).toBeTruthy();
+    const rule = boardFocusRule(folded(), true);
+    expect(settle("s2", [1, 4], rule)).toEqual({ key: "hdr:p:progress", last: [1, 4] });
     // The position fallback is the second choice: the stop now at the old spot.
-    expect(refocusAfter(view, [1, 3])).toBe("z");
-    expect(refocusAfter(view, null)).toBe("p");
+    expect(settle("gone", [1, 2], rule).key).toBe("z");
+    expect(settle("gone", null, rule).key).toBe("p");
+  });
+
+  test("the board's focus stays put on a shown stop, while nothing is focused, and until it is ready", () => {
+    expect(settle("q1", null, boardFocusRule(open(), true))).toEqual({ key: "q1", last: [1, 1] });
+    expect(settle(null, [1, 1], boardFocusRule(open(), true))).toEqual({ key: null, last: [1, 1] });
+    // Not loaded yet, or the modal is showing a bead the board does not have.
+    expect(settle("gone", [1, 1], boardFocusRule(open(), false)).key).toBe("gone");
   });
 
   test("groupAt finds the group under a parent card, header or subtask, and only those", () => {

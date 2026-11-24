@@ -33,22 +33,6 @@ export function shouldRestore(s: { modalOpen: boolean; onBoard: boolean }): bool
   return !s.modalOpen && s.onBoard;
 }
 
-export interface DomFocusState {
-  /** The user is working on the board, so DOM focus follows the logical focus. */
-  want: boolean;
-  /** A pointer press or drag is in progress. */
-  dragging: boolean;
-  openId: string | null;
-  helpOpen: boolean;
-  focusId: string | null;
-}
-
-/** The stop that should hold DOM focus now, or null to leave DOM focus where it is. */
-export function domFocusTarget(s: DomFocusState): string | null {
-  if (!s.want || s.dragging || s.openId !== null || s.helpOpen) return null;
-  return s.focusId;
-}
-
 /**
  * Whether DOM focus keeps following the board after focus leaves an element in it. `to` is where focus went:
  * elsewhere on purpose (the topbar, a dialog) stops it; within the board, or nowhere (a window blur, a card

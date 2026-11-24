@@ -1,12 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  domFocusTarget,
-  followsAfterFocusOut,
-  modalFocusStep,
-  shouldRestore,
-  type DomFocusState,
-  type ModalState,
-} from "../src/ui/lib/modal-focus.ts";
+import { followsAfterFocusOut, modalFocusStep, shouldRestore, type ModalState } from "../src/ui/lib/modal-focus.ts";
 
 /**
  * Board's wiring, without the DOM: the effect feeds each state change through modalFocusStep and queues
@@ -123,22 +116,6 @@ describe("shouldRestore", () => {
     expect(shouldRestore({ modalOpen: true, onBoard: true })).toBe(false);
     expect(shouldRestore({ modalOpen: false, onBoard: false })).toBe(false);
     expect(shouldRestore({ modalOpen: true, onBoard: false })).toBe(false);
-  });
-});
-
-describe("domFocusTarget", () => {
-  const free: DomFocusState = { want: true, dragging: false, openId: null, helpOpen: false, focusId: "a" };
-
-  test("is the logical focus while the user works on the board", () => {
-    expect(domFocusTarget(free)).toBe("a");
-  });
-
-  test("leaves DOM focus alone when not following, during a drag, under the modal or help, or with no focus", () => {
-    expect(domFocusTarget({ ...free, want: false })).toBeNull();
-    expect(domFocusTarget({ ...free, dragging: true })).toBeNull();
-    expect(domFocusTarget({ ...free, openId: "a" })).toBeNull();
-    expect(domFocusTarget({ ...free, helpOpen: true })).toBeNull();
-    expect(domFocusTarget({ ...free, focusId: null })).toBeNull();
   });
 });
 
