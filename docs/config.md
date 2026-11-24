@@ -35,6 +35,10 @@ Clicking the notification opens the window on the Big Picture with the needs-att
 
 Buckets from the id, or with an empty prefix, are read-only in abacus: the modal shows the bucket as text, and every label counts as an ordinary label. A `match` that doesn't compile or has no capture group is a startup error.
 
+## Epic colours
+
+Each epic's tag gets a colour hashed from `epics.colorFrom`: `"title"` (the default) uses its title without a leading tracker key such as `[SRENG-123] `, so renaming the key keeps the colour; `"id"` uses its bead id, so retitling the epic keeps the colour. The theme sets the saturation and lightness (see [theme.md](theme.md)).
+
 ## Link rules
 
 `links` in `config.json` turn a bead id, `external_ref` or bd metadata into links to items elsewhere (listed in the detail modal; the first opens with `gx` or `o`). Each rule has `from` (`id`, `external_ref` or `metadata.<key>`), `match` (a regex), `url` and optional `label` templates (`{1}`, `{2}` capture groups, `{1:upper}`, `{1:lower}`).

@@ -90,7 +90,8 @@ export interface Config {
   };
   statusNames: Record<string, string>;
   priorities: string[];
-  epics: { colorFrom: string };
+  /** Where an epic's tag colour comes from: a hash of its title (without a tracker key) or of its id. */
+  epics: { colorFrom: "title" | "id" };
   buckets: {
     /** Where a bead's bucket comes from: a label starting with prefix, or its id. */
     from: "label" | "id";

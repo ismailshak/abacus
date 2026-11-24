@@ -13,7 +13,7 @@
 -->
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { shortTitle } from "../lib/bead-info.ts";
+  import { epicColorKey, shortTitle } from "../lib/bead-info.ts";
   import { laneIndexFor } from "../lib/board.ts";
   import { getApp } from "../lib/context.ts";
   import { dueInfo } from "../lib/dates.ts";
@@ -576,7 +576,7 @@
                 {:else if row.kind === "epic"}
                   <span class="name">
                     {@render chevron(row)}
-                    <span class="swatch" style={epicStyle(shortTitle(row.bead.title))}></span>
+                    <span class="swatch" style={epicStyle(epicColorKey(row.bead, config.epics.colorFrom))}></span>
                     <span class="title">{shortTitle(row.bead.title)}</span>
                     <span class="id">{row.bead.id}</span>
                   </span>

@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
   import { tooltip } from "../lib/tooltip.svelte.ts";
-  import { bucketName, shortTitle } from "../lib/bead-info.ts";
+  import { bucketName, epicColorKey, shortTitle } from "../lib/bead-info.ts";
   import { getApp } from "../lib/context.ts";
   import { epicStyle } from "../lib/epic.svelte.ts";
   import {
@@ -49,6 +49,11 @@
     const e = store.beads.get(id);
     return e ? shortTitle(e.title) : id;
   }
+  /** An epic's colour key; an epic that isn't loaded is coloured by its id. */
+  function epicKey(id: string): string {
+    const e = store.beads.get(id);
+    return e ? epicColorKey(e, config.epics.colorFrom) : id;
+  }
   const bucketLabel = (k: string) => (k === NO_BUCKET ? "No bucket" : bucketName(k, config));
   function assigneeLabel(k: string): string {
     if (k === NO_ASSIGNEE) return "Unassigned";
@@ -68,7 +73,7 @@
         count: facets?.epics.get(id) ?? 0,
         state: pickState(filters.epics, id),
         group: closed ? "Closed" : "Open",
-        tagStyle: epicStyle(name),
+        tagStyle: epicStyle(epicKey(id)),
         closed,
       };
     });
@@ -148,8 +153,8 @@
   const plain = (label: (k: string) => string) => (k: string) => ({ key: k, label: label(k) });
 
   /** Tone styles for a whole filter control (see TriggerValue.tone). */
-  const epicTone = (name: string) =>
-    `${epicStyle(name)};--tone-bg:var(--epic-bg);--tone-fg:var(--epic-fg);` +
+  const epicTone = (id: string) =>
+    `${epicStyle(epicKey(id))};--tone-bg:var(--epic-bg);--tone-fg:var(--epic-fg);` +
     `--tone-line:color-mix(in srgb, var(--epic-fg) 30%, var(--epic-bg))`;
   const priorityTone = (p: number) =>
     `--tone-bg:color-mix(in srgb, var(--priority-${p}) 18%, transparent);--tone-fg:var(--chrome-text);` +
@@ -161,7 +166,7 @@
       "Epic",
       itemsOf(filters.epics, (id) => ({ key: id, label: epicName(id) })),
     );
-    return v && !v.items[0]!.excluded ? { ...v, tone: epicTone(v.items[0]!.label) } : v;
+    return v && !v.items[0]!.excluded ? { ...v, tone: epicTone(v.items[0]!.key) } : v;
   });
   const bucketValue = $derived(trigger("Bucket", itemsOf(filters.buckets, plain(bucketLabel))));
   const typeValue = $derived(

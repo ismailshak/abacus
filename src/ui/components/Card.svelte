@@ -13,7 +13,7 @@
   import { bucketsOf } from "../../shared/graph.ts";
   import { waitingPeople } from "../../shared/waiting.ts";
   import type { Bead } from "../../shared/types.ts";
-  import { bucketTag, epicOf, firstName, shortTitle } from "../lib/bead-info.ts";
+  import { bucketTag, epicColorKey, epicOf, firstName, shortTitle } from "../lib/bead-info.ts";
   import { blockersOf, isDeferred } from "../lib/board.ts";
   import { metaTags } from "../lib/card-meta.ts";
   import { getApp } from "../lib/context.ts";
@@ -217,7 +217,7 @@
         <button
           type="button"
           class="epic-tag"
-          style={epicStyle(epicName)}
+          style={epicStyle(epicColorKey(epic, config.epics.colorFrom))}
           use:tooltip={{ text: `Filter by epic: ${epic.title}${TAG_HINT}`, content: epicTip }}
           tabindex="-1"
           onclick={(e) => pick(filters.epics, epic.id, pickFromModifiers(e, "add"))}>{epicName}</button

@@ -48,10 +48,10 @@ if (typeof matchMedia === "function") {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", refreshEpicColors);
 }
 
-/** An epic's name without a leading tracker key ("[ABC-12] ") is what gets hashed, so renaming the key keeps the colour. */
-export function epicStyle(name: string): string {
+/** The tag colours for an epic, from its colour key (epicColorKey in bead-info.ts). */
+export function epicStyle(colorKey: string): string {
   void epoch;
-  const key = name.toLowerCase();
+  const key = colorKey.toLowerCase();
   let c = cache[key];
   if (!c) {
     params ??= readParams();

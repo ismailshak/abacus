@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import type { Bead } from "../src/shared/types.ts";
-import { bucketTag, epicOf, firstName, shortTitle } from "../src/ui/lib/bead-info.ts";
+import { bucketTag, epicColorKey, epicOf, firstName, shortTitle } from "../src/ui/lib/bead-info.ts";
 import {
   blockersOf,
   boardOptions,
@@ -235,6 +235,13 @@ describe("bead info", () => {
     expect(epicOf(leaf, byId)?.id).toBe("e");
     expect(epicOf(loop1, byId)).toBeNull();
     expect(shortTitle(epic.title)).toBe("Ship it");
+  });
+
+  test("epic colour key is the title without its tracker key, or the id", () => {
+    const epic = { id: "abacus-7", title: "[SRENG-12] Ship it" };
+    expect(epicColorKey(epic, "title")).toBe("Ship it");
+    expect(epicColorKey({ ...epic, title: "[SRENG-99] Ship it" }, "title")).toBe("Ship it");
+    expect(epicColorKey(epic, "id")).toBe("abacus-7");
   });
 
   test("bucket tag uses friendly names and counts extras", () => {

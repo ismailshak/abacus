@@ -11,6 +11,14 @@ export function shortTitle(title: string): string {
   return title.replace(/^\[[A-Za-z]+-\d+\]\s*/, "");
 }
 
+/**
+ * What an epic's tag colour is hashed from, per `epics.colorFrom`: its id, or its title without a tracker key
+ * (so renaming the key keeps the colour).
+ */
+export function epicColorKey(epic: { id: string; title: string }, colorFrom: "title" | "id"): string {
+  return colorFrom === "id" ? epic.id : shortTitle(epic.title);
+}
+
 /** The first whitespace-separated token of a person's name ("Ankit Rao" -> "Ankit"). */
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? "";
