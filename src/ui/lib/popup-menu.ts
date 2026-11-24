@@ -1,10 +1,12 @@
 /**
  * The logic of the app's own pop-up menus, with no DOM: the items a menu holds, where it and its
  * submenus go (open at the pointer or beside a row, flip when they would overflow, clamp inside the
- * window), which row the arrow keys land on, and type-ahead. popup-menu.svelte.ts holds the open menu;
- * PopupMenu.svelte draws it and handles the mouse and keys. Unit tested in test/ui-popup-menu.test.ts.
+ * window), which row the arrow keys land on (through list-nav.ts), and type-ahead.
+ * popup-menu.svelte.ts holds the open menu; PopupMenu.svelte draws it and handles the mouse and
+ * keys. Unit tested in test/ui-popup-menu.test.ts.
  */
 import type { CommandEntry, MenuEntry, MenuSpec } from "./menu-spec.ts";
+import { step, type ListNav } from "./list-nav.ts";
 import type { Box, Size } from "./tooltip-core.ts";
 
 export type { Box, Size } from "./tooltip-core.ts";
@@ -82,19 +84,18 @@ export function hasChecks(items: readonly MenuItem[]): boolean {
   return items.some((i) => i.kind === "action" && i.checked !== undefined);
 }
 
+/** How the keys move through a menu's rows (list-nav.ts): wrapping, over the selectable ones only. */
+export function menuNav(items: readonly MenuItem[]): ListNav {
+  return { count: items.length, wrap: true, selectable: (i) => selectable(items[i]) };
+}
+
 /**
  * The next selectable row from `from` in direction `dir`, wrapping at the ends. `from` outside the
  * list (-1: nothing highlighted) starts from the near end, so Down lands on the first row and Up on
  * the last. -1 when nothing is selectable.
  */
 export function nextIndex(items: readonly MenuItem[], from: number, dir: 1 | -1): number {
-  const n = items.length;
-  const start = from >= 0 && from < n ? from : dir > 0 ? -1 : n;
-  for (let step = 1; step <= n; step++) {
-    const i = (((start + dir * step) % n) + n) % n;
-    if (selectable(items[i])) return i;
-  }
-  return -1;
+  return step(menuNav(items), from, dir);
 }
 
 /** The type-ahead word after typing `key` at `now`: appended within TYPE_AHEAD_MS of the last letter, else a new word. */

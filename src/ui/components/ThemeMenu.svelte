@@ -1,14 +1,16 @@
 <!--
-  The theme switcher: a top-bar button and a popover listing the available themes and a
+  The theme switcher: a top-bar button and a Popover listing the available themes and a
   light / dark / system choice. Like the filter menus it is a listbox: focus stays on the
-  list, j/k or the arrow keys move the active row, Enter picks it, Esc, Tab away or a click
-  outside closes it. The scheme row is one segment: h/l or left/right move within it.
+  list, j/k or the arrow keys move the active row, Enter picks it, Esc, t, Tab away or a click
+  outside closes it. The scheme row is one segmented control: h/l or left/right move within it,
+  and up/down step over it as one row.
 -->
 <script lang="ts">
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import { tick } from "svelte";
   import { SCHEMES, type Scheme } from "../../shared/theme-choice.ts";
   import { registerCommands } from "../lib/keyboard.ts";
+  import { listKey } from "../lib/list-nav.ts";
   import {
     cycleScheme,
     effectiveScheme,
@@ -18,6 +20,7 @@
     setTheme,
     themeChoice,
   } from "../lib/theme-choice.svelte.ts";
+  import Popover from "./Popover.svelte";
 
   let wrapEl = $state<HTMLElement>();
   let triggerEl = $state<HTMLButtonElement>();
@@ -51,11 +54,6 @@
       active = sel >= 0 ? sel : 0;
       listEl?.focus();
     });
-    const onDown = (e: PointerEvent) => {
-      if (e.target instanceof Node && !wrapEl?.contains(e.target)) themeChoice.menuOpen = false;
-    };
-    window.addEventListener("pointerdown", onDown, true);
-    return () => window.removeEventListener("pointerdown", onDown, true);
   });
 
   function close(restore: boolean): void {
@@ -78,61 +76,19 @@
     }
   }
 
-  function move(to: number): void {
-    active = Math.max(0, Math.min(total - 1, to));
-  }
-
   function onkeydown(e: KeyboardEvent): void {
-    // Keys inside the popover never reach the board's keymap.
-    e.stopPropagation();
     if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-    const inSchemes = active >= themeCount;
-    switch (e.key) {
-      case "ArrowDown":
-      case "j":
-        e.preventDefault();
-        move(active + 1);
-        return;
-      case "ArrowUp":
-      case "k":
-        e.preventDefault();
-        move(inSchemes && themeCount > 0 ? themeCount - 1 : active - 1);
-        return;
-      case "ArrowLeft":
-      case "h":
-        if (!inSchemes) return;
-        e.preventDefault();
-        move(Math.max(themeCount, active - 1));
-        return;
-      case "ArrowRight":
-      case "l":
-        if (!inSchemes) return;
-        e.preventDefault();
-        move(active + 1);
-        return;
-      case "Home":
-        e.preventDefault();
-        move(0);
-        return;
-      case "End":
-        e.preventDefault();
-        move(total - 1);
-        return;
-      case "Enter":
-      case " ":
-        e.preventDefault();
-        choose(active);
-        return;
-      case "Escape":
-      case "t":
-        e.preventDefault();
-        close(true);
-        return;
+    // t opened the menu, so it closes it too.
+    if (e.key === "t") {
+      e.preventDefault();
+      close(true);
+      return;
     }
-  }
-
-  function onfocusout(e: FocusEvent): void {
-    if (e.relatedTarget instanceof Node && !wrapEl?.contains(e.relatedTarget)) themeChoice.menuOpen = false;
+    const act = listKey(e.key, active, { count: total, vim: true, inline: (i) => i >= themeCount });
+    if (!act) return;
+    e.preventDefault();
+    if (act.kind === "choose") choose(act.index);
+    else active = act.to;
   }
 
   const schemeLabel: Record<Scheme, string> = { light: "Light", dark: "Dark", system: "System" };
@@ -147,6 +103,7 @@
     aria-label="Theme"
     aria-haspopup="listbox"
     aria-expanded={open}
+    aria-controls={open ? "theme-list" : undefined}
     use:tooltip={{ text: "Theme", placement: "bottom", command: "theme.menu" }}
     onclick={() => (themeChoice.menuOpen = !open)}
   >
@@ -159,10 +116,10 @@
     </svg>
   </button>
   {#if open}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="pop" {onkeydown} {onfocusout}>
+    <Popover anchor="end" inside={[wrapEl]} style="width: 240px" onclose={close} {onkeydown}>
       <div
         bind:this={listEl}
+        id="theme-list"
         class="pop-list"
         role="listbox"
         tabindex="0"
@@ -195,8 +152,8 @@
         {:else}
           <div class="pop-none">No themes</div>
         {/each}
-        <div class="pop-divider label" role="presentation">Colour scheme</div>
-        <div class="segments" role="presentation">
+        <div id="theme-scheme-label" class="pop-divider label" role="presentation">Colour scheme</div>
+        <div class="segments" role="group" aria-labelledby="theme-scheme-label">
           {#each SCHEMES as s, j (s)}
             <button
               id="theme-opt-{themeCount + j}"
@@ -216,7 +173,7 @@
           {/each}
         </div>
       </div>
-    </div>
+    </Popover>
   {/if}
 </div>
 
@@ -245,30 +202,6 @@
   .icon-btn svg {
     width: 16px;
     height: 16px;
-  }
-  .pop {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    z-index: 40;
-    width: 240px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface-overlay);
-    color: var(--text);
-    box-shadow: var(--shadow-overlay);
-    animation: pop-in var(--dur-fast) var(--ease-out);
-  }
-  @keyframes pop-in {
-    from {
-      opacity: 0;
-      transform: translateY(-3px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .pop {
-      animation: none;
-    }
   }
   .pop-list {
     max-height: min(420px, 70vh);

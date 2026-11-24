@@ -1,8 +1,8 @@
 <!--
   One filter control in the filter row: a trigger button, a × that clears just this filter
-  while it is active, and a popover listing the options with counts. The popover is a
-  listbox: focus stays on its type-to-filter input (or on the list itself), arrow keys move
-  the active row, Enter (and Space outside the input) toggles it. In a multi-select, ⌥ (click or
+  while it is active, and a Popover listing the options with counts. The popover is a
+  listbox: focus stays on its type-to-filter input (or on the list itself), arrow keys move the
+  active row, Enter (and Space outside the input) toggles it. In a multi-select, ⌥ (click or
   Enter) excludes a value, and ⌘ (click or Enter) or the row's "only" link keeps just that value.
   Esc, Tab away or a click outside closes it.
 -->
@@ -52,6 +52,8 @@
   import { tick } from "svelte";
   import { pickFromModifiers, type PickHow } from "../lib/filter.ts";
   import { boardFocus, filterUi, type FilterMenuName } from "../lib/filters.svelte.ts";
+  import { listKey } from "../lib/list-nav.ts";
+  import Popover from "./Popover.svelte";
   import Shortcut from "./Shortcut.svelte";
   import TypeIcon from "./TypeIcon.svelte";
 
@@ -103,11 +105,6 @@
       (searchable ? inputEl : listEl)?.focus();
       scrollActive();
     });
-    const onDown = (e: PointerEvent) => {
-      if (e.target instanceof Node && !wrapEl?.contains(e.target)) filterUi.open = null;
-    };
-    window.addEventListener("pointerdown", onDown, true);
-    return () => window.removeEventListener("pointerdown", onDown, true);
   });
 
   function close(restore: boolean): void {
@@ -132,53 +129,18 @@
     if (!multi) close(true);
   }
 
-  /** The same modifiers as a click: ⌘ only, ⌥ exclude, else toggle. */
-  const keyPick = (e: KeyboardEvent): PickHow => pickFromModifiers(e, "toggle");
-
-  function move(to: number): void {
-    if (shown.length === 0) return;
-    active = Math.max(0, Math.min(shown.length - 1, to));
-    void tick().then(scrollActive);
-  }
-
   function onkeydown(e: KeyboardEvent): void {
-    // Keys inside the popover never reach the board's keymap.
-    e.stopPropagation();
     if (e.isComposing) return;
-    const inInput = e.target === inputEl;
-    switch (e.key) {
-      case "ArrowDown":
-        e.preventDefault();
-        move(active + 1);
-        return;
-      case "ArrowUp":
-        e.preventDefault();
-        move(active - 1);
-        return;
-      case "Home":
-      case "End":
-        if (inInput) return;
-        e.preventDefault();
-        move(e.key === "Home" ? 0 : shown.length - 1);
-        return;
-      case "Enter":
-        e.preventDefault();
-        choose(active, keyPick(e));
-        return;
-      case " ":
-        if (inInput) return;
-        e.preventDefault();
-        choose(active, keyPick(e));
-        return;
-      case "Escape":
-        e.preventDefault();
-        close(true);
-        return;
+    const act = listKey(e.key, active, { count: shown.length, typing: e.target === inputEl });
+    if (!act) return;
+    e.preventDefault();
+    if (act.kind === "choose") {
+      // The same modifiers as a click: ⌘ only, ⌥ exclude, else toggle.
+      choose(act.index, pickFromModifiers(e, "toggle"));
+    } else if (shown.length > 0) {
+      active = act.to;
+      void tick().then(scrollActive);
     }
-  }
-
-  function onfocusout(e: FocusEvent): void {
-    if (e.relatedTarget instanceof Node && !wrapEl?.contains(e.relatedTarget)) filterUi.open = null;
   }
 
   function oninput(): void {
@@ -200,6 +162,7 @@
       type="button"
       aria-haspopup="listbox"
       aria-expanded={open}
+      aria-controls={open ? `${idBase}-list` : undefined}
       onclick={() => (filterUi.open = open ? null : name)}
     >
       {#if value}
@@ -239,8 +202,7 @@
     {/if}
   </div>
   {#if open}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="pop" {onkeydown} {onfocusout}>
+    <Popover anchor="start" inside={[wrapEl]} style="width: 280px" onclose={close} {onkeydown}>
       {#if searchable}
         <input
           bind:this={inputEl}
@@ -327,7 +289,7 @@
           <Shortcut keys={["⌥"]} /> exclude · <Shortcut keys={["⌘"]} /> only
         </div>
       {/if}
-    </div>
+    </Popover>
   {/if}
 </div>
 
@@ -421,33 +383,6 @@
   .ctl button:focus-visible {
     outline-offset: -2px;
     border-radius: var(--radius-control);
-  }
-  .pop {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    z-index: 40;
-    display: flex;
-    flex-direction: column;
-    width: 280px;
-    max-height: min(420px, 70vh);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface-overlay);
-    color: var(--text);
-    box-shadow: var(--shadow-overlay);
-    animation: pop-in var(--dur-fast) var(--ease-out);
-  }
-  @keyframes pop-in {
-    from {
-      opacity: 0;
-      transform: translateY(-3px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .pop {
-      animation: none;
-    }
   }
   .pop-filter {
     flex: none;

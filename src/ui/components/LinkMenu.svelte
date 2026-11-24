@@ -1,15 +1,17 @@
 <!--
   The popover a card's link marker opens when it holds several links: a heading and one row per
-  link. Like the theme menu it is a listbox: focus stays on the list, j/k or the arrow keys move
-  the active row, Enter opens it, Esc, Tab away, a click outside or a scroll closes the popover.
-  It is position: fixed under the marker, so lane scrolling never clips it.
+  link. Opening a link is an action, so like the pop-up menu it is a menu: focus stays on the
+  list, j/k or the arrow keys move the active row, Enter opens it, Esc, Tab away, a click outside
+  or a scroll closes the Popover. It is position: fixed under the marker, so lane scrolling never
+  clips it.
 -->
 <script lang="ts">
   import { tick } from "svelte";
   import { openExternal } from "../lib/external.ts";
   import { linkMenu } from "../lib/link-menu.svelte.ts";
+  import { listKey } from "../lib/list-nav.ts";
+  import Popover from "./Popover.svelte";
 
-  let wrapEl = $state<HTMLElement>();
   let listEl = $state<HTMLElement>();
   let active = $state(0);
 
@@ -19,20 +21,6 @@
     if (!menu) return;
     active = 0;
     void tick().then(() => listEl?.focus());
-    const onDown = (e: PointerEvent) => {
-      if (e.target instanceof Node && !wrapEl?.contains(e.target) && !menu.returnTo?.contains(e.target)) close(false);
-    };
-    const onScroll = (e: Event) => {
-      if (!(e.target instanceof Node && wrapEl?.contains(e.target))) close(false);
-    };
-    window.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onScroll);
-    return () => {
-      window.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onScroll);
-    };
   });
 
   function close(refocus: boolean): void {
@@ -50,71 +38,39 @@
   }
 
   function onkeydown(e: KeyboardEvent): void {
-    // Keys inside the popover never reach the board's keymap.
-    e.stopPropagation();
     if (!menu || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-    const last = menu.links.length - 1;
-    switch (e.key) {
-      case "ArrowDown":
-      case "j":
-        e.preventDefault();
-        active = Math.min(last, active + 1);
-        return;
-      case "ArrowUp":
-      case "k":
-        e.preventDefault();
-        active = Math.max(0, active - 1);
-        return;
-      case "Home":
-        e.preventDefault();
-        active = 0;
-        return;
-      case "End":
-        e.preventDefault();
-        active = last;
-        return;
-      case "Enter":
-      case " ":
-        e.preventDefault();
-        choose(active);
-        return;
-      case "Escape":
-        e.preventDefault();
-        close(true);
-        return;
-    }
-  }
-
-  function onfocusout(e: FocusEvent): void {
-    if (!(e.relatedTarget instanceof Node && wrapEl?.contains(e.relatedTarget))) close(false);
+    const act = listKey(e.key, active, { count: menu.links.length, vim: true });
+    if (!act) return;
+    e.preventDefault();
+    if (act.kind === "choose") choose(act.index);
+    else active = act.to;
   }
 </script>
 
 {#if menu}
-  <div
-    class="pop"
-    bind:this={wrapEl}
-    style:top="{menu.top}px"
-    style:right="{Math.max(8, window.innerWidth - menu.right)}px"
+  <Popover
+    anchor={{ top: menu.top, right: menu.right }}
+    inside={[menu.returnTo]}
+    closeOnScroll
+    style="min-width: 180px; max-width: 320px"
+    onclose={close}
+    {onkeydown}
   >
-    <div class="pop-title">{menu.title}</div>
+    <div id="link-menu-title" class="pop-title">{menu.title}</div>
     <div
       class="pop-list"
-      role="listbox"
+      role="menu"
       tabindex="0"
-      aria-label={menu.title}
+      aria-labelledby="link-menu-title"
       aria-activedescendant="link-menu-{active}"
       bind:this={listEl}
-      {onkeydown}
-      {onfocusout}
     >
       {#each menu.links as link, i (link.url)}
         <div
           id="link-menu-{i}"
           class="row"
           class:is-active={i === active}
-          role="option"
-          aria-selected={i === active}
+          role="menuitem"
           tabindex="-1"
           title={link.url}
           onpointermove={() => (active = i)}
@@ -128,33 +84,10 @@
         </div>
       {/each}
     </div>
-  </div>
+  </Popover>
 {/if}
 
 <style>
-  .pop {
-    position: fixed;
-    z-index: 40;
-    min-width: 180px;
-    max-width: 320px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface-overlay);
-    color: var(--text);
-    box-shadow: var(--shadow-overlay);
-    animation: pop-in var(--dur-fast) var(--ease-out);
-  }
-  @keyframes pop-in {
-    from {
-      opacity: 0;
-      transform: translateY(-3px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .pop {
-      animation: none;
-    }
-  }
   .pop-title {
     padding: 8px 10px 2px;
     color: var(--text-subtle);

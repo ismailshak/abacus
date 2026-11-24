@@ -15,6 +15,8 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
+  import { listKey } from "../lib/list-nav.ts";
+  import { listenOutside, swallowClick } from "../lib/outside.ts";
   import { isContextPress } from "../lib/pointer.ts";
   import { closePopupMenu, popupMenu, type OpenPopupMenu } from "../lib/popup-menu.svelte.ts";
   import {
@@ -22,6 +24,7 @@
     SUBMENU_DELAY_MS,
     SUBMENU_GRACE_MS,
     hasChecks,
+    menuNav,
     nextIndex,
     placeMenu,
     placeSubmenu,
@@ -83,31 +86,25 @@
     if (!menu || !el) return;
     untrack(() => start(menu, el));
 
-    const onDown = (e: PointerEvent) => {
-      if (inMenu(e.target)) return;
-      // A right-click (or Control-click) elsewhere goes on to open that target's menu in the same gesture.
-      const secondary = isContextPress(e);
-      close(true);
-      if (secondary) return;
-      // Any other press outside only closes the menu, as on macOS: it does not also click, drag or focus.
-      e.preventDefault();
-      e.stopPropagation();
-      swallowClick();
-    };
-    // The wheel rather than scroll events: focusing the target can scroll it into view just after opening.
-    const onWheel = (e: WheelEvent) => {
-      if (!inMenu(e.target)) close(true);
-    };
     const onAway = () => close(true);
-    window.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("wheel", onWheel, { capture: true, passive: true });
-    window.addEventListener("resize", onAway);
-    window.addEventListener("blur", onAway);
+    const stop = listenOutside(inMenu, {
+      press: (e) => {
+        // A right-click (or Control-click) elsewhere goes on to open that target's menu in the same gesture.
+        const secondary = isContextPress(e);
+        close(true);
+        if (secondary) return;
+        // Any other press outside only closes the menu, as on macOS: it does not also click, drag or focus.
+        e.preventDefault();
+        e.stopPropagation();
+        swallowClick();
+      },
+      // The wheel rather than scroll events: focusing the target can scroll it into view just after opening.
+      wheel: onAway,
+      resize: onAway,
+      blur: onAway,
+    });
     return () => {
-      window.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("wheel", onWheel, true);
-      window.removeEventListener("resize", onAway);
-      window.removeEventListener("blur", onAway);
+      stop();
       teardown();
     };
   });
@@ -158,24 +155,6 @@
     closePopupMenu();
     teardown();
     if (restore && back?.isConnected && back !== document.body) back.focus({ preventScroll: true });
-  }
-
-  /** Eat the click that follows a press which only closed the menu (and its mousedown, which would move focus). */
-  function swallowClick(): void {
-    const eat = (e: Event) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.type === "click") done();
-    };
-    const done = () => {
-      window.removeEventListener("mousedown", eat, true);
-      window.removeEventListener("click", eat, true);
-      window.removeEventListener("pointerdown", done, true);
-    };
-    window.addEventListener("mousedown", eat, true);
-    window.addEventListener("click", eat, true);
-    // A press dragged off and released elsewhere never clicks: the next press stops the eating.
-    window.addEventListener("pointerdown", done, true);
   }
 
   function focusLevel(level: number): void {
@@ -309,17 +288,15 @@
     }
     const lv = levels[depth];
     if (!lv || e.metaKey || e.ctrlKey || e.altKey) return;
+    const act = listKey(e.key, lv.active, menuNav(lv.items));
+    if (act) {
+      e.preventDefault();
+      if (act.kind === "move") highlight(lv, act.to);
+      else if (act.index >= 0) choose(depth, act.index, true);
+      return;
+    }
+    // Submenus, closing, and type-ahead: the keys a list alone does not have.
     switch (e.key) {
-      case "ArrowDown":
-      case "ArrowUp":
-        e.preventDefault();
-        highlight(lv, nextIndex(lv.items, lv.active, e.key === "ArrowDown" ? 1 : -1));
-        return;
-      case "Home":
-      case "End":
-        e.preventDefault();
-        highlight(lv, nextIndex(lv.items, -1, e.key === "Home" ? 1 : -1));
-        return;
       case "ArrowRight":
         e.preventDefault();
         if (lv.items[lv.active]?.kind === "submenu") openSub(depth, lv.active, true);
@@ -327,11 +304,6 @@
       case "ArrowLeft":
         e.preventDefault();
         back();
-        return;
-      case "Enter":
-      case " ":
-        e.preventDefault();
-        if (lv.active >= 0) choose(depth, lv.active, true);
         return;
       case "Escape":
         // Prevented, so an open <dialog> around the menu does not take it as its own cancel.

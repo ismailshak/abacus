@@ -153,7 +153,7 @@
         class="ext-ref link-marker"
         tabindex="-1"
         aria-label={tip}
-        aria-haspopup={marker.links.length > 1 ? "listbox" : undefined}
+        aria-haspopup={marker.links.length > 1 ? "menu" : undefined}
         use:tooltip={tip}
         onpointerdown={(e) => e.stopPropagation()}
         onclick={(e) => {
