@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isWebUrl, shouldIntercept, type ClickInfo } from "../src/ui/lib/external.ts";
+import { isWebUrl, linkTipText, shouldIntercept, type ClickInfo } from "../src/ui/lib/external.ts";
 
 const base: ClickInfo = {
   href: "https://example.com/x",
@@ -34,4 +34,16 @@ describe("shouldIntercept", () => {
     expect(shouldIntercept({ ...base, button: 1 })).toBe(false);
     expect(shouldIntercept({ ...base, defaultPrevented: true })).toBe(false);
   });
+});
+
+describe("linkTipText", () => {
+  test("shows the full URL of a link whose text differs", () =>
+    expect(linkTipText("https://a.com/b?c=1#d", "docs")).toBe("https://a.com/b?c=1#d"));
+  test("shows a mailto address without the scheme", () =>
+    expect(linkTipText("mailto:a@b.c", "email me")).toBe("a@b.c"));
+  test("shows nothing when the text already is the URL or the address", () => {
+    expect(linkTipText("https://a.com/b", " https://a.com/b ")).toBeNull();
+    expect(linkTipText("mailto:a@b.c", "a@b.c")).toBeNull();
+  });
+  test("shows nothing without an href", () => expect(linkTipText(null, "x")).toBeNull());
 });

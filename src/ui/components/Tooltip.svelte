@@ -10,7 +10,8 @@
   itself, where its layout wants them. The snippet is visual only: the accessible label is the spec's
   text plus the command's key (see tooltip.svelte.ts). The layer also owns the shared building
   blocks a snippet composes from, so rich tooltips look alike: `.tip-id` (an id, in mono),
-  `.tip-title` (the main line), `.tip-sub` (a muted secondary line) and `.tip-line` (one block line).
+  `.tip-url` (a link's address, in mono), `.tip-title` (the main line), `.tip-sub` (a muted secondary
+  line) and `.tip-line` (one block line).
 -->
 <script lang="ts">
   import { tick } from "svelte";
@@ -181,6 +182,17 @@
     font-family: var(--font-mono);
     font-size: 0.92em;
     color: var(--tip-id-text);
+  }
+  /* A link's address: mono in the tooltip's own text colour, on one line up to about 80 characters
+     (the layer's 22rem cap would wrap most URLs) and only wrapping past that or the viewport. */
+  .tip:has(:global(.tip-url)) {
+    max-width: calc(100vw - 1rem);
+  }
+  .tip :global(.tip-url) {
+    display: block;
+    max-width: 80ch;
+    font-family: var(--font-mono);
+    font-size: 0.92em;
   }
   .tip :global(.tip-title) {
     color: var(--tip-title-text);

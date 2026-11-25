@@ -1,11 +1,12 @@
 /**
- * The shared tooltip, DOM side: the `use:tooltip` action, the window listeners that dismiss it and the
- * Shift+K command. The timing, placement and dismissal rules are in tooltip-core.ts; Tooltip.svelte draws
- * what `tip.current` holds.
+ * The shared tooltip, DOM side: the `use:tooltip` action, the `use:linkTooltips` action for links in
+ * rendered markdown, the window listeners that dismiss it and the Shift+K command. The timing, placement
+ * and dismissal rules are in tooltip-core.ts; Tooltip.svelte draws what `tip.current` holds.
  *
  *   <button use:tooltip={{ text: "Copy", placement: "bottom" }}>   // placement defaults to "top"
  *   <span use:tooltip={maybeText}>                                   // a string, or null/undefined for none
  *   <button use:tooltip={{ text: "Theme", command: "theme.menu" }}> // shows "Theme" then a t key cap
+ *   <div class="prose" use:linkTooltips>                             // each link's URL, on hover and focus
  *
  *   <div use:tooltip={{ text: "w-1 · Title", content: rich }}>      // `rich` is a snippet drawn instead of the text
  *
@@ -19,7 +20,9 @@
  * Screen readers: the action gives the element an aria-label when it has no text of its own, else an
  * aria-description, unless the element already sets that attribute itself.
  */
-import type { Snippet } from "svelte";
+import { createRawSnippet, type Snippet } from "svelte";
+import { linkTipText } from "./external.ts";
+import { escapeHtml } from "./markdown.ts";
 import { shortcutHint } from "./keys.ts";
 import { TooltipController, type Placement, type Shown, type TipSpec } from "./tooltip-core.ts";
 
@@ -161,6 +164,85 @@ export function tooltip(
       if (hovered === node) hovered = null;
       targets.delete(node);
       controller.removed(node);
+    },
+  };
+}
+
+/**
+ * Hover and focus popovers for the links inside rendered markdown, which `use:tooltip` cannot reach
+ * because `{@html}` output has no per-link hook. Put `use:linkTooltips` on the container: one set of
+ * listeners covers every `a[href]` in it, and the layer, timing and dismissal are the shared ones.
+ * Unlike other tooltips this also shows on keyboard focus (`:focus-visible`, so a mouse press does not
+ * bring it back): tabbing to a link is the only way to see where it goes before pressing Enter.
+ */
+export function linkTooltips(node: HTMLElement): { destroy: () => void } {
+  ensureWindowListeners();
+  const linkOf = (e: Event): HTMLAnchorElement | null => {
+    const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    return a instanceof HTMLAnchorElement && node.contains(a) ? a : null;
+  };
+  const specOfLink = (a: HTMLAnchorElement): TipSpec | null => {
+    const url = linkTipText(a.getAttribute("href"), a.textContent ?? "");
+    if (!url) return null;
+    const content = createRawSnippet(() => ({ render: () => `<span class="tip-url">${escapeHtml(url)}</span>` }));
+    return { text: url, placement: "top", content };
+  };
+  // The same link re-entered (moving between its inner elements) must not rebuild the spec: a new
+  // snippet each time would redraw the layer for nothing.
+  const specs = new WeakMap<HTMLAnchorElement, TipSpec | null>();
+  const cached = (a: HTMLAnchorElement): TipSpec | null => {
+    if (!specs.has(a)) specs.set(a, specOfLink(a));
+    return specs.get(a) ?? null;
+  };
+
+  // The last link given to the controller, so teardown can cancel a pending or shown tooltip for it.
+  let last: HTMLAnchorElement | null = null;
+
+  const onOver = (e: PointerEvent): void => {
+    const a = linkOf(e);
+    const spec = a && cached(a);
+    if (a && spec) {
+      last = a;
+      controller.enter(a, spec);
+    }
+  };
+  const onOut = (e: PointerEvent): void => {
+    const a = linkOf(e);
+    if (a && !(e.relatedTarget instanceof Node && a.contains(e.relatedTarget))) controller.leave(a);
+  };
+  const onFocusIn = (e: FocusEvent): void => {
+    const a = linkOf(e);
+    const spec = a && cached(a);
+    // The window's focusin listener has already dropped any other tooltip by now.
+    if (a && spec && a.matches(":focus-visible")) {
+      last = a;
+      controller.show(a, spec);
+    }
+  };
+  const onFocusOut = (e: FocusEvent): void => {
+    const a = linkOf(e);
+    if (a) controller.leave(a);
+  };
+  const onPress = (e: Event): void => {
+    const a = linkOf(e);
+    if (a) controller.leave(a);
+  };
+
+  node.addEventListener("pointerover", onOver);
+  node.addEventListener("pointerout", onOut);
+  node.addEventListener("focusin", onFocusIn);
+  node.addEventListener("focusout", onFocusOut);
+  node.addEventListener("pointerdown", onPress);
+  return {
+    destroy() {
+      node.removeEventListener("pointerover", onOver);
+      node.removeEventListener("pointerout", onOut);
+      node.removeEventListener("focusin", onFocusIn);
+      node.removeEventListener("focusout", onFocusOut);
+      node.removeEventListener("pointerdown", onPress);
+      // The links go with the container (a section switching to its editor, another bead opening): drop a
+      // tooltip for the last one, shown or still waiting on its delay.
+      if (last) controller.removed(last);
     },
   };
 }

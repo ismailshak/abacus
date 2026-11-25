@@ -10,6 +10,7 @@
   import { fetchComments } from "../../lib/comments.ts";
   import { findHits } from "../../lib/find.svelte.ts";
   import { renderMarkdown } from "../../lib/markdown.ts";
+  import { linkTooltips } from "../../lib/tooltip.svelte.ts";
   import { isFolded } from "../../lib/section-folds.svelte.ts";
   import SectionFold from "./SectionFold.svelte";
 
@@ -105,7 +106,7 @@
               {#if isCollapsed}<span class="preview">{commentPreview(c.text)}</span>{/if}
             </button>
             {#if !isCollapsed}
-              <div class="prose">
+              <div class="prose" use:linkTooltips>
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 {@html renderMarkdown(c.text, { isBead })}
               </div>

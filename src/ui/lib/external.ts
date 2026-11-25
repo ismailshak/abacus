@@ -5,6 +5,17 @@ export function isWebUrl(url: string): boolean {
   return /^https?:\/\/[^\s]+$/i.test(url);
 }
 
+/**
+ * What a link's hover popover shows: the full URL, with the scheme dropped from `mailto:` so it reads as
+ * the address. Null when the popover would add nothing: no href, or the link text already is it.
+ */
+export function linkTipText(href: string | null, text: string): string | null {
+  if (!href) return null;
+  const shown = href.replace(/^mailto:/i, "");
+  const label = text.trim();
+  return label === href || label === shown ? null : shown;
+}
+
 /** The click facts `shouldIntercept` needs, so the decision is testable without a DOM. */
 export interface ClickInfo {
   href: string | null;

@@ -5,7 +5,7 @@
   up as a conflict (current value next to yours) instead of being overwritten.
 -->
 <script lang="ts">
-  import { tooltip } from "../../lib/tooltip.svelte.ts";
+  import { linkTooltips, tooltip } from "../../lib/tooltip.svelte.ts";
   import { tick } from "svelte";
   import type { Bead, TextField } from "../../../shared/types.ts";
   import type { BeadActions } from "../../lib/bead-actions.svelte.ts";
@@ -186,6 +186,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions (the Edit button and `e` are the keyboard routes) -->
       <div
         class="prose"
+        use:linkTooltips
         ondblclick={() => void start()}
         use:tooltip={{ text: "Double-click to edit", command: field === "description" ? "card.edit" : undefined }}
       >
