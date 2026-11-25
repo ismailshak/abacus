@@ -17,6 +17,8 @@ export const ui = $state<{
   helpOpen: boolean;
   /** The settings dialog (SettingsDialog.svelte) is open. */
   settingsOpen: boolean;
+  /** The go-to-bead box (GotoDialog.svelte) is open. */
+  gotoOpen: boolean;
   /** The context the help dialog was opened from (set by Shell when helpOpen turns true); the dialog leads with its keys. */
   helpScope: KeyScope;
   /** The help dialog's Elsewhere section is unfolded. Folded again each time the dialog opens. */
@@ -28,6 +30,7 @@ export const ui = $state<{
   focusId: null,
   helpOpen: false,
   settingsOpen: false,
+  gotoOpen: false,
   helpScope: "board",
   helpElsewhere: false,
   history: [],

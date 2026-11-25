@@ -4,6 +4,7 @@ import {
   COMMAND_HELP,
   helpGroups,
   helpSections,
+  isPrintKey,
   keyCaps,
   KeySequencer,
   normalizeKey,
@@ -111,6 +112,51 @@ describe("keymap invariants", () => {
   test("every bound command has a help entry", () => {
     const helped = new Set(COMMAND_HELP.map((h) => h.command));
     for (const b of BINDINGS) expect(helped.has(b.command)).toBe(true);
+  });
+});
+
+describe("isPrintKey", () => {
+  const press = (key: string, mods: Partial<Record<"ctrlKey" | "metaKey" | "altKey" | "shiftKey", boolean>>) => ({
+    key,
+    ctrlKey: false,
+    altKey: false,
+    metaKey: false,
+    shiftKey: false,
+    ...mods,
+  });
+
+  test("is the platform's modifier with p, in either case", () => {
+    expect(isPrintKey(press("p", { metaKey: true }), "M-")).toBe(true);
+    expect(isPrintKey(press("P", { metaKey: true }), "M-")).toBe(true);
+    expect(isPrintKey(press("p", { ctrlKey: true }), "C-")).toBe(true);
+  });
+
+  test("is not the other platform's modifier, a bare p, or p with extra modifiers", () => {
+    expect(isPrintKey(press("p", { ctrlKey: true }), "M-")).toBe(false);
+    expect(isPrintKey(press("p", { metaKey: true }), "C-")).toBe(false);
+    expect(isPrintKey(press("p", {}), "M-")).toBe(false);
+    expect(isPrintKey(press("p", { metaKey: true, shiftKey: true }), "M-")).toBe(false);
+    expect(isPrintKey(press("p", { metaKey: true, altKey: true }), "M-")).toBe(false);
+  });
+});
+
+describe("go to bead", () => {
+  test("Mod+P is bound in every view, the bead modal, the graph and the box itself, but not in help or settings", () => {
+    const scopes = BINDINGS.filter((b) => b.command === "bead.goto").flatMap((b) => b.scopes);
+    expect(new Set(scopes)).toEqual(new Set(["board", "tree", "attention", "modal", "graph", "goto"]));
+  });
+
+  test("while the box is open nothing but its own key is bound, so every other menu bar item is off", () => {
+    const bound = BINDINGS.filter((b) => b.scopes.includes("goto")).map((b) => b.command);
+    expect(new Set(bound)).toEqual(new Set(["bead.goto"]));
+  });
+
+  test("help for the box's scope falls back to the board's keys", () => {
+    expect(helpSections("goto").context).toBe("board");
+  });
+
+  test("the help dialog lists it under Everywhere", () => {
+    expect(helpSections("board").everywhere.map((r) => r.command)).toContain("bead.goto");
   });
 });
 

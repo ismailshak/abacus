@@ -7,7 +7,8 @@
   import { readUrl, writeUrl } from "../lib/filters.svelte.ts";
   import { warmElk } from "../lib/graph/elk.ts";
   import { graph } from "../lib/graph/graph.svelte.ts";
-  import { createKeyHandler, keydownListener, registerCommands } from "../lib/keyboard.ts";
+  import { createKeyHandler, keydownListener, registerCommands, runCommand } from "../lib/keyboard.ts";
+  import { isPrintKey, MOD } from "../lib/keys.ts";
   import type { BoardStore } from "../lib/store.svelte.ts";
   import { openBead, openSettings, ui } from "../lib/ui.svelte.ts";
   import { isNative } from "../lib/native.ts";
@@ -23,6 +24,7 @@
   } from "../lib/view.svelte.ts";
   import BeadModal from "./BeadModal.svelte";
   import DockBadge from "./DockBadge.svelte";
+  import GotoDialog from "./GotoDialog.svelte";
   import MenuBar from "./MenuBar.svelte";
   import BigPicture from "./BigPicture.svelte";
   import Board from "./Board.svelte";
@@ -93,12 +95,21 @@
   const scopeState = (helpOpen: boolean) => ({
     settingsOpen: ui.settingsOpen,
     helpOpen,
+    gotoOpen: ui.gotoOpen,
     modalOpen: ui.openId !== null,
     view: route.view,
     drawerOpen: bigPicture.drawerOpen,
     pane: bigPicture.pane,
     graphOpen: graph.scope !== null,
   });
+  // Cmd+P (Ctrl+P off macOS) is "go to bead", never Print. It is cancelled first, in the capture phase and
+  // whatever has focus or is open, so Print stays away even when the box cannot open (a dialog is up). Then the
+  // command runs as its keys would, which also works from a text field, where the key handler stands aside.
+  function onkeydowncapture(e: KeyboardEvent): void {
+    if (!isPrintKey(e)) return;
+    e.preventDefault();
+    runCommand("bead.goto", `${MOD}p`);
+  }
   const onkeydown = keydownListener(createKeyHandler(() => keyScope(scopeState(ui.helpOpen))));
 
   // Remember where help was opened from (key, menu or button alike), so it can lead with that context's keys.
@@ -123,7 +134,7 @@
   );
 </script>
 
-<svelte:window {onkeydown} {onpopstate} />
+<svelte:window {onkeydowncapture} {onkeydown} {onpopstate} />
 
 <div class="app" data-density={config.board.density}>
   <TopBar />
@@ -136,6 +147,7 @@
 {#if graph.scope}<GraphOverlay />{/if}
 <BeadModal />
 <HelpDialog />
+<GotoDialog />
 {#if ui.settingsOpen}<SettingsDialog />{/if}
 <HookToasts />
 <Toasts />

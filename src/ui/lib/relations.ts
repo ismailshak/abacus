@@ -81,9 +81,11 @@ export function addDependency(kind: DepKind, bead: Pick<Bead, "id">, otherId: st
 }
 
 /**
- * Beads to offer in the add box: matches on id or title words, best first
- * (exact id, id prefix, id contains, title), open before closed, at most
- * `limit`. `exclude` holds ids that must not appear (the bead itself and the
+ * Beads to offer in a find-a-bead box: matches on id or title words, best first
+ * (exact id, the bead's children, other ids starting with the query, id contains,
+ * title), open before closed within each, children in numeric order, at most
+ * `limit`. A bead that only mentions the id in its title ranks with title
+ * matches, below every id match. `exclude` holds ids that must not appear (the bead itself and the
  * ones it is already linked to).
  */
 export function searchBeads(query: string, beads: Iterable<Bead>, exclude: ReadonlySet<string>, limit = 8): Bead[] {
@@ -97,14 +99,15 @@ export function searchBeads(query: string, beads: Iterable<Bead>, exclude: Reado
     const title = b.title.toLowerCase();
     let score: number;
     if (id === q) score = 0;
-    else if (id.startsWith(q)) score = 1;
-    else if (id.includes(q)) score = 2;
-    else if (words.every((w) => title.includes(w) || id.includes(w))) score = 3;
+    else if (id.startsWith(`${q}.`)) score = 1;
+    else if (id.startsWith(q)) score = 2;
+    else if (id.includes(q)) score = 3;
+    else if (words.every((w) => title.includes(w) || id.includes(w))) score = 4;
     else continue;
     scored.push([score * 2 + (b.status === "closed" ? 1 : 0), b]);
   }
   return scored
-    .sort(([a, x], [b, y]) => a - b || x.id.localeCompare(y.id))
+    .sort(([a, x], [b, y]) => a - b || x.id.localeCompare(y.id, "en", { numeric: true }))
     .slice(0, limit)
     .map(([, bead]) => bead);
 }

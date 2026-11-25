@@ -42,6 +42,28 @@ textarea {
   outline-offset: 2px;
 }
 
+/* The text field and select: the bead modal, the settings dialog and the bead pickers share it. */
+.control {
+  height: 30px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 13px;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.control:hover {
+  border-color: var(--border-strong);
+}
+.control:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+  border-color: transparent;
+}
+
 /* Thin themed scrollbars in the browser; the system's own in the app (see html.native below). */
 :root {
   --pointer: pointer;

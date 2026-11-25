@@ -322,4 +322,28 @@ describe("relations", () => {
     expect(searchBeads("words", pool, new Set()).map((x) => x.id)).toEqual(["w-2"]);
     expect(searchBeads("w", pool, new Set(), 2)).toHaveLength(2);
   });
+
+  test("an id prefix lists the exact bead, then its children in numeric order, then the rest", () => {
+    const pool = [
+      bead("w-ao8.10", { title: "ten" }),
+      bead("w-ao81", { title: "not a child" }),
+      bead("w-ao8.2", { title: "two", status: "closed" }),
+      bead("w-zz", { title: "mentions w-ao8 in its title" }),
+      bead("w-ao8.3", { title: "three" }),
+      bead("w-ao8", { title: "the epic" }),
+    ];
+    expect(searchBeads("w-ao8", pool, new Set(), 20).map((x) => x.id)).toEqual([
+      "w-ao8",
+      "w-ao8.3",
+      "w-ao8.10",
+      "w-ao8.2",
+      "w-ao81",
+      "w-zz",
+    ]);
+  });
+
+  test("a full id puts that bead first, closed or not, and ids match in any case", () => {
+    const pool = [bead("w-1.5", { title: "child" }), bead("w-1", { title: "done", status: "closed" })];
+    expect(searchBeads("W-1", pool, new Set()).map((x) => x.id)).toEqual(["w-1", "w-1.5"]);
+  });
 });

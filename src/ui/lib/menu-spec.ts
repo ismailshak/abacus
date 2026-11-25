@@ -290,6 +290,7 @@ export function menuBar(bindings: readonly Binding[] = BINDINGS): BarSection[] {
         item("view.board"),
         item("view.bigPicture"),
         SEPARATOR,
+        item("bead.goto"),
         item("search.focus"),
         item("filter.clear"),
         SEPARATOR,

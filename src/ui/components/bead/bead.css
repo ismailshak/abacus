@@ -65,26 +65,6 @@
   background: none;
   opacity: 0.7;
 }
-.detail .control {
-  height: 30px;
-  width: 100%;
-  min-width: 0;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface-raised);
-  color: var(--text);
-  font-size: 13px;
-  transition: border-color var(--dur-fast) var(--ease-out);
-}
-.detail .control:hover {
-  border-color: var(--border-strong);
-}
-.detail .control:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 0;
-  border-color: transparent;
-}
 .detail .linkish {
   min-width: 0;
   padding: 0;

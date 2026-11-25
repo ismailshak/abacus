@@ -13,8 +13,9 @@
  * needs-attention drawer, open and focused (view.ts picks between the two). "modal": the bead modal is open. "help": the help dialog
  * is open. "graph": the dependency graph overlay is open (and no dialog is on top of it). "edit": a text field is being edited; those
  * keys are handled by the field itself (EditableText), not the sequencer, and are listed here for the help dialog. "settings": the
- * settings dialog is open; it is a form, so no binding applies there. */
-export type KeyScope = "board" | "tree" | "attention" | "modal" | "help" | "graph" | "edit" | "settings";
+ * settings dialog is open; it is a form, so no binding applies there. "goto": the go-to-bead box is open; its keys are its own, and only its
+ * opening key (to focus it again) is bound. */
+export type KeyScope = "board" | "tree" | "attention" | "modal" | "help" | "graph" | "edit" | "settings" | "goto";
 
 export interface Binding {
   seq: string;
@@ -85,6 +86,12 @@ export const COMMAND_HELP: readonly CommandHelp[] = [
   { command: "text.save", group: "Editing text", label: "Save the open edit" },
   { command: "text.cancel", group: "Editing text", label: "Cancel the open edit" },
   { command: "search.focus", group: "Search and filter", label: "Search beads" },
+  {
+    command: "bead.goto",
+    group: "Search and filter",
+    label: "Go to a bead by ID or title",
+    menuLabel: "Go to bead…",
+  },
   { command: "filter.epic", group: "Search and filter", label: "Filter by epic" },
   { command: "filter.bucket", group: "Search and filter", label: "Filter by bucket" },
   { command: "filter.type", group: "Search and filter", label: "Filter by type" },
@@ -267,6 +274,7 @@ export const BINDINGS: readonly Binding[] = [
   { seq: "m 8", command: "card.moveTo", scopes: BOARD_MODAL },
   { seq: "m 9", command: "card.moveTo", scopes: BOARD_MODAL },
   { seq: "/", command: "search.focus", scopes: BOARD },
+  { seq: `${MOD}p`, command: "bead.goto", scopes: [...VIEWS_MODAL, "graph", "goto"] },
   { seq: "f e", command: "filter.epic", scopes: BOARD },
   { seq: "f b", command: "filter.bucket", scopes: BOARD },
   { seq: "f t", command: "filter.type", scopes: BOARD },
@@ -455,8 +463,8 @@ export function helpGroups(
 /** A command working in every view (board, tree, drawer) is a global one; it is listed under "Everywhere" wherever it also works. */
 const EVERYWHERE_SCOPES: readonly KeyScope[] = ["board", "tree", "attention"];
 
-/** Where the help dialog was opened from. "help", "edit" and "settings" are not places a user opens it from, so they fall back to the board. */
-export type HelpContext = Exclude<KeyScope, "help" | "edit" | "settings">;
+/** Where the help dialog was opened from. "help", "edit", "settings" and "goto" are not places a user opens it from, so they fall back to the board. */
+export type HelpContext = Exclude<KeyScope, "help" | "edit" | "settings" | "goto">;
 
 export const HELP_CONTEXT_TITLES: Record<HelpContext, string> = {
   board: "Board",
@@ -488,7 +496,8 @@ export function helpSections(
   bindings: readonly Binding[] = BINDINGS,
   help: readonly CommandHelp[] = COMMAND_HELP,
 ): HelpSections {
-  const context: HelpContext = scope === "help" || scope === "edit" || scope === "settings" ? "board" : scope;
+  const context: HelpContext =
+    scope === "help" || scope === "edit" || scope === "settings" || scope === "goto" ? "board" : scope;
   const everywhere: HelpRow[] = [];
   const here: [string, HelpRow[]][] = [];
   const elsewhere: [string, HelpRow[]][] = [];
@@ -507,6 +516,14 @@ export function helpSections(
     }
   }
   return { context, title: HELP_CONTEXT_TITLES[context], here, everywhere, elsewhere };
+}
+
+/**
+ * Whether a key press is the platform's Print shortcut (Cmd+P on Apple platforms, Ctrl+P elsewhere), which
+ * the app takes for "go to bead": Shell cancels it before the browser can print.
+ */
+export function isPrintKey(e: KeyLike, mod: "M-" | "C-" = MOD): boolean {
+  return (mod === "M-" ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "p";
 }
 
 const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn", "FnLock", "Hyper", "Super", "OS"]);

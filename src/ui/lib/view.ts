@@ -28,6 +28,8 @@ export interface ScopeState {
   /** The settings dialog is open; it sits above everything, the help dialog included. */
   settingsOpen?: boolean;
   helpOpen: boolean;
+  /** The go-to-bead box is open; it sits over the bead modal and the graph, under help and settings. */
+  gotoOpen?: boolean;
   modalOpen: boolean;
   view: View;
   drawerOpen: boolean;
@@ -42,10 +44,11 @@ export function viewScope(s: Pick<ScopeState, "view" | "drawerOpen" | "pane">): 
   return s.drawerOpen && s.pane === "drawer" ? "attention" : "tree";
 }
 
-/** The scope key presses run in: an open dialog first, then the graph overlay, then the view (see viewScope). */
+/** The scope key presses run in: an open dialog first (settings, help, the go-to box, the bead modal), then the graph overlay, then the view (see viewScope). */
 export function keyScope(s: ScopeState): KeyScope {
   if (s.settingsOpen) return "settings";
   if (s.helpOpen) return "help";
+  if (s.gotoOpen) return "goto";
   if (s.modalOpen) return "modal";
   if (s.graphOpen) return "graph";
   return viewScope(s);

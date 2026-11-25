@@ -217,7 +217,7 @@ describe("the menu bar", () => {
     expect(bar.map((s) => `${s.menu} ${s.at}`)).toEqual(["Edit end", "View start", "Help start"]);
     expect(section("Edit").map((c) => c.command)).toContain("card.undo");
     expect(section("View").map((c) => c.command)).toEqual(
-      expect.arrayContaining(["view.board", "view.bigPicture", "search.focus", "theme.menu"]),
+      expect.arrayContaining(["view.board", "view.bigPicture", "bead.goto", "search.focus", "theme.menu"]),
     );
     expect(section("Help").map((c) => c.command)).toContain("help.toggle");
   });
@@ -237,5 +237,10 @@ describe("the menu bar", () => {
     expect(barEnabled(entry, "tree", bindings)).toBe(true);
     expect(barEnabled(entry, "modal", bindings)).toBe(false);
     expect(barEnabled(entry, null, bindings)).toBe(false);
+  });
+
+  test("with the go-to box open only its own item is enabled", () => {
+    const items = commands(menuBar().flatMap((s) => s.items));
+    expect(items.filter((c) => barEnabled(c, "goto")).map((c) => c.command)).toEqual(["bead.goto"]);
   });
 });

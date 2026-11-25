@@ -43,6 +43,13 @@ describe("key scope", () => {
     expect(keyScope({ ...base, helpOpen: true })).toBe("help");
   });
 
+  test("the go-to box sits over the modal and the graph, under help and settings", () => {
+    expect(keyScope({ ...base, gotoOpen: true })).toBe("goto");
+    expect(keyScope({ ...base, gotoOpen: true, modalOpen: true, graphOpen: true })).toBe("goto");
+    expect(keyScope({ ...base, gotoOpen: true, helpOpen: true })).toBe("help");
+    expect(keyScope({ ...base, gotoOpen: true, settingsOpen: true })).toBe("settings");
+  });
+
   test("the graph overlay sits over either view, under the dialogs", () => {
     const bp = { ...base, view: "big-picture" as const };
     expect(keyScope({ ...base, graphOpen: true })).toBe("graph");

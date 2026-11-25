@@ -532,26 +532,6 @@
     color: var(--text-muted);
     font-size: 12px;
   }
-  .control {
-    height: 30px;
-    width: 100%;
-    min-width: 0;
-    padding: 0 8px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    background: var(--surface-raised);
-    color: var(--text);
-    font-size: 13px;
-    transition: border-color var(--dur-fast) var(--ease-out);
-  }
-  .control:hover {
-    border-color: var(--border-strong);
-  }
-  .control:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 0;
-    border-color: transparent;
-  }
   .num {
     width: 72px;
     flex: none;
