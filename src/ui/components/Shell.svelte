@@ -77,8 +77,14 @@
   // Start the graph's layout worker while the app is idle, so the first graph opens without the wait.
   $effect(warmElk);
 
-  // A link with ?bead=<id> opens that bead once the beads have loaded; the parameter is then dropped.
-  let deepLink = beadFromSearch(location.search);
+  // A link with ?bead=<id> opens that bead once the beads have loaded; the parameter is then dropped. The
+  // desktop app sets the same thing for an abacus://bead/<id> link opened while it runs (main.rs, open_link).
+  let deepLink = $state(beadFromSearch(location.search));
+  if (isNative) {
+    window.__abacusOpenBead = (id) => {
+      deepLink = id;
+    };
+  }
   $effect(() => {
     if (deepLink === null || !store.loaded) return;
     const id = deepLink;

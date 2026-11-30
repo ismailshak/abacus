@@ -16,6 +16,9 @@
       "capabilities": ["localhost-sidecar", "error-window"]
     }
   },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["abacus"] } }
+  },
   "bundle": {
     "active": true,
     "targets": ["app"],

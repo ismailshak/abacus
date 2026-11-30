@@ -18,9 +18,10 @@ use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::webview::PageLoadEvent;
 use tauri::{
-    AppHandle, Manager, RunEvent, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Manager, RunEvent, Theme, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
+use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
@@ -37,6 +38,8 @@ const MAIN: &str = "main";
 /// settings dialog instead.
 const SETTINGS: &str = "settings";
 const ERROR: &str = "error";
+/// The URL scheme macOS hands to this app (registered in tauri.conf.json): `abacus://bead/<id>`.
+const SCHEME: &str = "abacus";
 const READY_PREFIX: &str = "abacus ready ";
 /// A notification the server asks for: `abacus notify {"title":…,"body":…}` (src/server/main.ts, the digest).
 const NOTIFY_PREFIX: &str = "abacus notify ";
@@ -67,12 +70,23 @@ struct Sidecar {
 #[derive(Default)]
 struct ConfigDir(Mutex<Option<PathBuf>>);
 
+/// The bead an `abacus://bead/<id>` link asked for, from a link opened before the board's page exists. Taken
+/// when the board window is created, which loads it with `?bead=<id>`.
+#[derive(Default)]
+struct PendingBead(Mutex<Option<String>>);
+
 fn main() {
     tauri::Builder::default()
         // First, so a second launch focuses this one before anything else starts.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_existing(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            show_existing(app);
+            // A link passed as an argument of the second launch (Linux and Windows do this; macOS sends it
+            // as an open-URL event instead).
+            for url in args.iter().filter_map(|a| a.parse::<Url>().ok()) {
+                open_link(app, &url);
+            }
         }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 // Restore size and position, but not visibility: windows stay hidden until their page has loaded.
@@ -93,6 +107,7 @@ fn main() {
         })
         .manage(Sidecar::default())
         .manage(ConfigDir::default())
+        .manage(PendingBead::default())
         .setup(|app| {
             let app = app.handle();
             #[cfg(target_os = "macos")]
@@ -101,6 +116,18 @@ fn main() {
             let handle = app.clone();
             app.notification()
                 .on_action(move |_| show_attention(&handle))?;
+            // Links opened while the app runs, and the one that launched it (which can arrive either way).
+            let handle = app.clone();
+            app.deep_link().on_open_url(move |event| {
+                for url in event.urls() {
+                    open_link(&handle, &url);
+                }
+            });
+            if let Some(urls) = app.deep_link().get_current()? {
+                for url in urls {
+                    open_link(app, &url);
+                }
+            }
             if tauri::is_dev() {
                 // `bun run app:dev`: the server and Vite run from beforeDevCommand; load Vite.
                 let url = app
@@ -316,6 +343,15 @@ fn open_window(
         (640.0, 420.0, "Abacus: server stopped")
     };
     let is_main = label == MAIN;
+    let url = match (is_main, url) {
+        (true, WebviewUrl::External(mut external)) => {
+            if let Some(id) = app.state::<PendingBead>().0.lock().unwrap().take() {
+                external.query_pairs_mut().append_pair("bead", &id);
+            }
+            WebviewUrl::External(external)
+        }
+        (_, url) => url,
+    };
     let mut builder = WebviewWindowBuilder::new(app, label, url)
         .title(title)
         .inner_size(width, height)
@@ -430,6 +466,37 @@ fn show_attention(app: &AppHandle) {
     }
 }
 
+/// The bead id in an `abacus://bead/<id>` link, or None for any other URL.
+fn bead_from_link(url: &Url) -> Option<String> {
+    if url.scheme() != SCHEME || url.host_str() != Some("bead") {
+        return None;
+    }
+    let id = url.path().strip_prefix('/')?;
+    (!id.is_empty() && !id.contains('/')).then(|| id.to_string())
+}
+
+/// An `abacus://` link was opened: bring the app forward and show its bead. Before the board's page exists the
+/// id is kept for the window's first load (`?bead=<id>`, which Shell.svelte reads); after, the page is asked
+/// directly (window.__abacusOpenBead), which waits for the beads and ignores an id it doesn't have.
+fn open_link(app: &AppHandle, url: &Url) {
+    // Any abacus:// link brings the board forward, even one that names no bead.
+    show_existing(app);
+    let Some(id) = bead_from_link(url) else {
+        eprintln!("abacus: ignoring a link it can't open: {url}");
+        return;
+    };
+    if app.get_webview_window(ERROR).is_some() {
+        return;
+    }
+    match app.get_webview_window(MAIN) {
+        Some(window) => {
+            let id = serde_json::to_string(&id).expect("a string serializes");
+            let _ = window.eval(format!("window.__abacusOpenBead?.({id})"));
+        }
+        None => *app.state::<PendingBead>().0.lock().unwrap() = Some(id),
+    }
+}
+
 /// The Dock icon or a second launch: show and focus whichever window there is.
 fn show_existing(app: &AppHandle) {
     let Some(window) = app
@@ -492,5 +559,28 @@ fn open_settings(app: &AppHandle) {
     };
     if let Err(e) = result {
         eprintln!("abacus: could not open settings ({}): {e}", file.display());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bead(link: &str) -> Option<String> {
+        bead_from_link(&link.parse().unwrap())
+    }
+
+    #[test]
+    fn reads_the_id_of_a_bead_link() {
+        assert_eq!(bead("abacus://bead/w-mtt.15"), Some("w-mtt.15".into()));
+    }
+
+    #[test]
+    fn ignores_links_that_do_not_name_a_bead() {
+        assert_eq!(bead("abacus://bead/"), None);
+        assert_eq!(bead("abacus://bead"), None);
+        assert_eq!(bead("abacus://board/w-mtt"), None);
+        assert_eq!(bead("abacus://bead/a/b"), None);
+        assert_eq!(bead("https://bead/w-mtt"), None);
     }
 }
