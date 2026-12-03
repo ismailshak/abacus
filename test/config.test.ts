@@ -267,7 +267,7 @@ describe("validation errors name the file and key", () => {
   });
 
   test("hooks: bad lane key", async () => {
-    const msg = await failure(fakeRuntime({ [CFG]: hookCfg({ toLane: ["review", "revew"] }) }));
+    const msg = await failure(fakeRuntime({ [CFG]: hookCfg({ toLane: ["progress", "revew"] }) }));
     expect(msg).toContain('hooks[0].toLane[1] "revew" is not a lane key');
     expect(await failure(fakeRuntime({ [CFG]: hookCfg({ fromLane: ["nope"] }) }))).toContain("hooks[0].fromLane[0]");
   });

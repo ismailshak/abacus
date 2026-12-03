@@ -20,11 +20,16 @@ import { nestParent, slotRowIndex, type LaneRow } from "../src/ui/lib/nesting.ts
 import { bead, ID_BUCKETS, LABEL_BUCKETS } from "./support/fakes.ts";
 
 const NOW = Date.parse("2026-11-17T12:00:00Z");
-const LANES = DEFAULT_CONFIG.board.lanes;
+/** Four lanes, with a Review lane a user would add themselves; the defaults have none. */
+const LANES = [
+  ...DEFAULT_CONFIG.board.lanes.slice(0, 2),
+  { key: "review", name: "Review", statuses: ["review"], write: "review", sort: "priority" as const },
+  ...DEFAULT_CONFIG.board.lanes.slice(2),
+];
 /** Board options pinned here, not read from the defaults, so changing a default breaks nothing. */
 const opts = (over: Partial<ReturnType<typeof boardOptions>> = {}) => ({
   ...boardOptions(
-    { ...DEFAULT_CONFIG, board: { ...DEFAULT_CONFIG.board, doneWindowDays: 7, showEpicCards: false } },
+    { ...DEFAULT_CONFIG, board: { ...DEFAULT_CONFIG.board, lanes: LANES, doneWindowDays: 7, showEpicCards: false } },
     false,
     NOW,
   ),

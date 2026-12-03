@@ -30,13 +30,6 @@
         "sort": "started"
       },
       {
-        "key": "review",
-        "name": "Review",
-        "statuses": ["review"],
-        "write": "review",
-        "sort": "priority"
-      },
-      {
         "key": "done",
         "name": "Done",
         "statuses": ["closed"],
@@ -90,7 +83,7 @@
       "name": "Sync tracker",
       "event": "status-change",
       "match": "^trk-([a-z]+)(\\d+)$",
-      "toLane": ["progress", "review", "done"],
+      "toLane": ["progress", "done"],
       "command": ["~/bin/sync-tracker", "{1:upper}-{2}", "{laneName}"],
       "timeoutMs": 30000
     }

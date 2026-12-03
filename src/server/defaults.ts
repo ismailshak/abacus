@@ -19,7 +19,6 @@ export const DEFAULT_CONFIG: Config = {
     lanes: [
       { key: "backlog", name: "Backlog", statuses: ["open", "deferred", "blocked"], write: "open", sort: "priority" },
       { key: "progress", name: "In Progress", statuses: ["in_progress"], write: "in_progress", sort: "started" },
-      { key: "review", name: "Review", statuses: ["review"], write: "review", sort: "priority" },
       { key: "done", name: "Done", statuses: ["closed"], write: "closed", sort: "recent" },
     ],
   },
