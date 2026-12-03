@@ -91,7 +91,7 @@ export function showView(view: View): void {
 }
 
 /**
- * Set by the epic tree while it is mounted (w-l71.3): move keyboard focus into the tree, to the row
+ * Set by the epic tree while it is mounted: move keyboard focus into the tree, to the row
  * that had it. The drawer calls it when focus leaves the drawer. A plain object, not reactive.
  */
 export const treeFocus: { to: () => void } = { to: () => {} };

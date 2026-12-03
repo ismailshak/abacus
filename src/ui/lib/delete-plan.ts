@@ -32,7 +32,7 @@ export function deleteMutation(id: string, plan: DeletePlan): Mutation {
   return { op: "delete", id, ...(plan.children > 0 ? { withChildren: true } : {}) };
 }
 
-/** "Delete w-1 and 2 child beads" style summary lines for the confirm dialog. */
+/** "Delete proj-1 and 2 child beads" style summary lines for the confirm dialog. */
 export function impactLines(plan: DeletePlan): string[] {
   const lines: string[] = [];
   if (plan.children > 0) lines.push(`Also deletes ${plan.children} child bead${plan.children === 1 ? "" : "s"}.`);

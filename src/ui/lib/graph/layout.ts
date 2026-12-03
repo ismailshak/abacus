@@ -33,7 +33,7 @@ export const FAN_MID_GAP = 40;
 export const FAN_ROW_GAP = 32;
 const PADDING = 32;
 
-/** ELK options; see the report in w-l71.9 for why these. */
+/** ELK options for the layered layout. */
 export const ELK_OPTIONS: Record<string, string> = {
   "elk.algorithm": "layered",
   "elk.direction": "DOWN",

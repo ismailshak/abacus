@@ -19,7 +19,7 @@ describe("fillTemplate", () => {
   });
 
   test("named placeholders fill from `named`; names it lacks are left as written", () => {
-    expect(fillTemplate("{id}/{1:upper}/{nope}", m, { id: "w-1" })).toBe("w-1/ABC/{nope}");
+    expect(fillTemplate("{id}/{1:upper}/{nope}", m, { id: "proj-1" })).toBe("proj-1/ABC/{nope}");
   });
 
   test("a value that looks like a placeholder is not expanded again", () => {

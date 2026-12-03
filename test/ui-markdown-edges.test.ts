@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderMarkdown } from "../src/ui/lib/markdown.ts";
 
-const known = new Set(["w-1", "w-1.2", "w-1.2.3", "ab-12"]);
+const known = new Set(["proj-1", "proj-1.2", "proj-1.2.3", "ab-12"]);
 const md = (s: string) => renderMarkdown(s, { isBead: (id) => known.has(id) });
 const hrefs = (html: string) => [...html.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]);
 const refs = (html: string) => [...html.matchAll(/data-open="([^"]*)"/g)].map((m) => m[1]);
@@ -103,29 +103,30 @@ describe("bare URL edges", () => {
 
 describe("bead reference boundaries", () => {
   test("an existing id is a reference, an unknown one is text", () => {
-    expect(refs(md("w-1"))).toEqual(["w-1"]);
-    expect(refs(md("w-99"))).toEqual([]);
+    expect(refs(md("proj-1"))).toEqual(["proj-1"]);
+    expect(refs(md("proj-99"))).toEqual([]);
   });
 
   test("punctuation, brackets and slashes are boundaries", () => {
-    for (const s of ["w-1.", "w-1,", "(w-1)", "w-1!", "w-1/x", "w-1:"]) expect(refs(md(s))).toEqual(["w-1"]);
+    for (const s of ["proj-1.", "proj-1,", "(proj-1)", "proj-1!", "proj-1/x", "proj-1:"])
+      expect(refs(md(s))).toEqual(["proj-1"]);
   });
 
   test("a dotted child id is taken whole, and its trailing period is not part of it", () => {
-    expect(refs(md("w-1.2"))).toEqual(["w-1.2"]);
-    expect(refs(md("w-1.2."))).toEqual(["w-1.2"]);
-    expect(refs(md("w-1.2.3"))).toEqual(["w-1.2.3"]);
+    expect(refs(md("proj-1.2"))).toEqual(["proj-1.2"]);
+    expect(refs(md("proj-1.2."))).toEqual(["proj-1.2"]);
+    expect(refs(md("proj-1.2.3"))).toEqual(["proj-1.2.3"]);
   });
 
   test("an id that only continues into a longer unknown id is text", () => {
-    expect(refs(md("w-1.2.3.4"))).toEqual([]);
-    expect(refs(md("w-1x"))).toEqual([]);
-    expect(refs(md("w-12"))).toEqual([]);
+    expect(refs(md("proj-1.2.3.4"))).toEqual([]);
+    expect(refs(md("proj-1x"))).toEqual([]);
+    expect(refs(md("proj-12"))).toEqual([]);
   });
 
   test("an id glued to a preceding word character is text", () => {
-    expect(refs(md("xw-1"))).toEqual([]);
-    expect(refs(md("-w-1"))).toEqual([]);
+    expect(refs(md("xproj-1"))).toEqual([]);
+    expect(refs(md("-proj-1"))).toEqual([]);
   });
 
   test("uppercase is not an id", () => {
@@ -133,15 +134,15 @@ describe("bead reference boundaries", () => {
   });
 
   test("no references inside code or inside a link", () => {
-    expect(refs(md("`w-1`"))).toEqual([]);
-    expect(refs(md("[w-1](https://x.com)"))).toEqual([]);
+    expect(refs(md("`proj-1`"))).toEqual([]);
+    expect(refs(md("[proj-1](https://x.com)"))).toEqual([]);
   });
 
   test("a reference inside emphasis still works", () => {
-    expect(refs(md("_w-1_"))).toEqual(["w-1"]);
+    expect(refs(md("_proj-1_"))).toEqual(["proj-1"]);
   });
 
   test("without an isBead callback nothing becomes a reference", () => {
-    expect(renderMarkdown("w-1")).toBe("<p>w-1</p>");
+    expect(renderMarkdown("proj-1")).toBe("<p>proj-1</p>");
   });
 });

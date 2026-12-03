@@ -58,27 +58,27 @@ describe("search terms", () => {
 
 describe("search matching", () => {
   test("every term must match (AND), case-insensitively", () => {
-    const b = bead("w-1", { title: "Rotate the Vault token" });
+    const b = bead("proj-1", { title: "Rotate the Vault token" });
     expect(matchesTerms(b, parseTerms("VAULT rotate"))).toBe(true);
     expect(matchesTerms(b, parseTerms("vault expire"))).toBe(false);
     expect(matchesTerms(b, [])).toBe(true);
   });
 
   test("hits in the id, title and each body field", () => {
-    const b = bead("w-abc", {
+    const b = bead("proj-abc", {
       title: "title",
       description: "in description",
       design: "in design",
       acceptance_criteria: "in acceptance",
       notes: "in notes",
     });
-    for (const t of ["w-abc", "title", "description", "design", "acceptance", "notes"])
+    for (const t of ["proj-abc", "title", "description", "design", "acceptance", "notes"])
       expect(matchesTerms(b, [t])).toBe(true);
     expect(matchesTerms(b, ["elsewhere"])).toBe(false);
   });
 
   test("terms may match across different fields", () => {
-    const b = bead("w-1", { title: "Upgrade cluster", notes: "blocked on Terraform" });
+    const b = bead("proj-1", { title: "Upgrade cluster", notes: "blocked on Terraform" });
     expect(matchesTerms(b, parseTerms("cluster terraform"))).toBe(true);
   });
 });
@@ -251,14 +251,14 @@ describe("highlight", () => {
 
 describe("snippet", () => {
   test("nothing when the id or title explains every term", () => {
-    const b = bead("w-9", { title: "Vault token", description: "rotate the vault token" });
+    const b = bead("proj-9", { title: "Vault token", description: "rotate the vault token" });
     expect(snippetFor(b, ["vault"])).toBeNull();
-    expect(snippetFor(b, ["w-9"])).toBeNull();
+    expect(snippetFor(b, ["proj-9"])).toBeNull();
     expect(snippetFor(b, [])).toBeNull();
   });
 
   test("first body field with a hit, all terms marked", () => {
-    const b = bead("w-1", {
+    const b = bead("proj-1", {
       title: "Vault",
       description: "nothing here",
       design: "use a lease for the vault token",
@@ -274,13 +274,13 @@ describe("snippet", () => {
     expect(plainText("## Plan\n- **Bold** `code` [the docs](http://x)\n> quoted")).toBe(
       "Plan Bold code the docs quoted",
     );
-    const s = snippetFor(bead("w-1", { notes: "See [the **widget** docs](http://x)" }), ["widget"]);
+    const s = snippetFor(bead("proj-1", { notes: "See [the **widget** docs](http://x)" }), ["widget"]);
     expect(joined(s?.parts ?? [])).toBe("See the widget docs");
   });
 
   test("a window of about 90 characters around a hit deep in the text", () => {
     const filler = "lorem ipsum dolor sit amet ".repeat(10);
-    const s = snippetFor(bead("w-1", { description: `${filler}NEEDLE ${filler}` }), ["needle"]);
+    const s = snippetFor(bead("proj-1", { description: `${filler}NEEDLE ${filler}` }), ["needle"]);
     const text = joined(s?.parts ?? []);
     expect(text.startsWith("…")).toBe(true);
     expect(text.endsWith("…")).toBe(true);
@@ -363,7 +363,7 @@ describe("URL state", () => {
   test("round trip through the query string", () => {
     const f = filter({
       query: "vault token",
-      epics: inc("w-1", "w-2"),
+      epics: inc("proj-1", "proj-2"),
       buckets: inc("b-home", NO_BUCKET),
       labels: inc("ui"),
       types: inc("bug", "spike"),
@@ -373,7 +373,7 @@ describe("URL state", () => {
     });
     const qs = filterToParams(f, "", ctx).toString();
     expect(qs).toBe(
-      "q=vault+token&epic=w-1&epic=w-2&bucket=b-home&bucket=none&label=ui&type=bug&type=spike&priority=0&priority=3&assignee=me&assignee=none&assignee=Sam&linked=1",
+      "q=vault+token&epic=proj-1&epic=proj-2&bucket=b-home&bucket=none&label=ui&type=bug&type=spike&priority=0&priority=3&assignee=me&assignee=none&assignee=Sam&linked=1",
     );
     expect(filterFromParams(qs, ctx)).toEqual({ ...f, priorities: inc(0, 3) });
   });
@@ -408,13 +408,13 @@ describe("URL state", () => {
 
   test("a leading - excludes; includes come first, then excludes", () => {
     const f = filter({
-      epics: exc(["w-2"], ["w-1"]),
-      buckets: exc([NO_BUCKET, "b-kb"]),
+      epics: exc(["proj-2"], ["proj-1"]),
+      buckets: exc([NO_BUCKET, "b-side"]),
       priorities: exc([4, 3]),
       assignees: exc(["Me Myself"]),
     });
     const qs = filterToParams(f, "", ctx).toString();
-    expect(qs).toBe("epic=w-1&epic=-w-2&bucket=-none&bucket=-b-kb&priority=-3&priority=-4&assignee=-me");
+    expect(qs).toBe("epic=proj-1&epic=-proj-2&bucket=-none&bucket=-b-side&priority=-3&priority=-4&assignee=-me");
     expect(filterFromParams(qs, ctx)).toEqual({ ...f, priorities: exc([3, 4]) });
   });
 

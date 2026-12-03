@@ -8,7 +8,7 @@
  *   <button use:tooltip={{ text: "Theme", command: "theme.menu" }}> // shows "Theme" then a t key cap
  *   <div class="prose" use:linkTooltips>                             // each link's URL, on hover and focus
  *
- *   <div use:tooltip={{ text: "w-1 · Title", content: rich }}>      // `rich` is a snippet drawn instead of the text
+ *   <div use:tooltip={{ text: "proj-1 · Title", content: rich }}>   // `rich` is a snippet drawn instead of the text
  *
  * `text` is always the plain-text label screen readers get; `content` (a Svelte snippet) only changes
  * what the layer draws. Plain text gets the command's key caps from the layer; a snippet draws them where

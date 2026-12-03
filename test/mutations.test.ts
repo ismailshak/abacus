@@ -176,7 +176,7 @@ describe("buckets from the id", () => {
   });
 
   test("a custom match picks capture group 1", () => {
-    expect(bucketsOf({ id: "w-ao8.34", labels: [] }, { ...ID_BUCKETS, match: "^([a-z]+)-" })).toEqual(["w"]);
+    expect(bucketsOf({ id: "proj-ao8.34", labels: [] }, { ...ID_BUCKETS, match: "^([a-z]+)-" })).toEqual(["proj"]);
   });
 
   test("no label is a bucket label, and buckets are read-only", () => {

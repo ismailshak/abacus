@@ -1,6 +1,6 @@
 <!--
-  The dependency graph, as a full-viewport overlay over whichever view is open (w-l71
-  decision 5). Shows `graph.scope` (lib/graph/graph.svelte.ts): an epic as a top-down tree
+  The dependency graph, as a full-viewport overlay over whichever view is open.
+  Shows `graph.scope` (lib/graph/graph.svelte.ts): an epic as a top-down tree
   with outside neighbours as ghosts, or the neighbourhood of one bead. Esc closes.
 
   Pipeline: model.ts (which beads, which edges) -> layout.ts + ELK in a worker for an epic,

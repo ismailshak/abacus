@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { escapeHtml, renderMarkdown, safeUrl } from "../src/ui/lib/markdown.ts";
 
 const md = (s: string) => renderMarkdown(s);
-const isBead = (id: string) => id === "w-abc" || id === "jx-1";
+const isBead = (id: string) => id === "proj-abc" || id === "proj-1";
 
 describe("tables", () => {
   test("basic", () => {
@@ -29,11 +29,11 @@ describe("tables", () => {
   });
 
   test("inline markup in cells", () => {
-    const html = renderMarkdown("| a |\n|---|\n| **b** `c` [d](https://x.dev) w-abc |", { isBead });
+    const html = renderMarkdown("| a |\n|---|\n| **b** `c` [d](https://x.dev) proj-abc |", { isBead });
     expect(html).toContain("<strong>b</strong>");
     expect(html).toContain("<code>c</code>");
     expect(html).toContain('<a href="https://x.dev"');
-    expect(html).toContain('<button type="button" class="bref" data-open="w-abc">w-abc</button>');
+    expect(html).toContain('<button type="button" class="bref" data-open="proj-abc">proj-abc</button>');
   });
 
   test("ragged rows are padded or trimmed", () => {
@@ -96,9 +96,7 @@ describe("hr", () => {
 
 describe("soft breaks", () => {
   test("paragraph lines join with <br>", () => {
-    expect(md("2026-11-13: Jira rewritten\nEvidence: live catalog")).toBe(
-      "<p>2026-11-13: Jira rewritten<br>Evidence: live catalog</p>",
-    );
+    expect(md("2026-11-13: first draft\nNext: review")).toBe("<p>2026-11-13: first draft<br>Next: review</p>");
   });
   test("blockquote lines join with <br>", () => {
     expect(md("> one\n> two")).toBe("<blockquote><p>one<br>two</p></blockquote>");
@@ -155,8 +153,8 @@ describe("lists", () => {
     expect(md("- a\n1. b")).toBe("<ul><li>a</li></ul><ol><li>b</li></ol>");
   });
   test("inline rendering inside items", () => {
-    expect(renderMarkdown("- see w-abc and **x**", { isBead })).toBe(
-      '<ul><li>see <button type="button" class="bref" data-open="w-abc">w-abc</button> and <strong>x</strong></li></ul>',
+    expect(renderMarkdown("- see proj-abc and **x**", { isBead })).toBe(
+      '<ul><li>see <button type="button" class="bref" data-open="proj-abc">proj-abc</button> and <strong>x</strong></li></ul>',
     );
   });
 });
@@ -190,12 +188,12 @@ describe("safety", () => {
     expect(html).not.toContain("href");
   });
   test("attributes cannot be injected through table cells or bead refs", () => {
-    const html = renderMarkdown('| a |\n|---|\n| [x](https://e.com" onclick="1) w-abc" onclick="1 |', {
-      isBead: (id) => id.startsWith("w-abc"),
+    const html = renderMarkdown('| a |\n|---|\n| [x](https://e.com" onclick="1) proj-abc" onclick="1 |', {
+      isBead: (id) => id.startsWith("proj-abc"),
     });
     expect(html).not.toMatch(/<[^>]*\sonclick=/);
     const refs = [...html.matchAll(/data-open="([^"]*)"/g)].map((m) => m[1]);
-    for (const r of refs) expect(r).toBe("w-abc");
+    for (const r of refs) expect(r).toBe("proj-abc");
   });
   test("alignment classes come only from the delimiter row", () => {
     const html = md('| a" class="x |\n|:-:|\n| b |');

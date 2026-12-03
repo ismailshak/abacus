@@ -1,19 +1,19 @@
 /**
  * The `waiting:<name>` label convention: a bead blocked on someone outside the team carries one label per
- * person (see beads-conventions.md in the knowledge base). Shared by the server (which reads when each label
+ * person, e.g. `waiting:sam` (a bead can carry several). Shared by the server (which reads when each label
  * was added) and the UI (chips on the board, the drawer's Waiting on column). Pure.
  */
 
 export const WAITING_PREFIX = "waiting:";
 
 export interface WaitingPerson {
-  /** The raw label, "waiting:ryan". */
+  /** The raw label, "waiting:sam". */
   label: string;
-  /** Display name from the label, capitalised: "Ryan". */
+  /** Display name from the label, capitalised: "Sam". */
   name: string;
 }
 
-/** "ryan" -> "Ryan", "ann-marie" -> "Ann Marie". */
+/** "sam" -> "Sam", "ann-marie" -> "Ann Marie". */
 export function waitingName(slug: string): string {
   return slug
     .split(/[-_.\s]+/)
@@ -36,7 +36,7 @@ export function waitingPeople(labels: readonly string[]): WaitingPerson[] {
   return out.sort((a, b) => a.name.localeCompare(b.name) || a.label.localeCompare(b.label));
 }
 
-/** The chip text for a waiting label ("waiting on Ryan"), or null for any other label. */
+/** The chip text for a waiting label ("waiting on Sam"), or null for any other label. */
 export function waitingChipText(label: string): string | null {
   const person = waitingPeople([label])[0];
   return person ? `waiting on ${person.name}` : null;

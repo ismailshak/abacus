@@ -14,7 +14,7 @@ const A = "https://code.example/app/pull/1";
 const B = "https://code.example/app/pull/2";
 const C = "https://other.example/m/9";
 
-const bead = (metadata: Record<string, unknown>) => ({ id: "w-1", external_ref: "ABC-1", metadata });
+const bead = (metadata: Record<string, unknown>) => ({ id: "proj-1", external_ref: "ABC-1", metadata });
 
 describe("cardLinkMarkers", () => {
   test("rules sharing a source make one marker; the first rule's card sets its look", () => {
@@ -36,7 +36,7 @@ describe("cardLinkMarkers", () => {
     expect(cardLinkMarkers(bead({ quiet: ["https://x.example"] }), RULES)).toEqual([]);
     expect(cardLinkMarkers(bead({ refs: ["https://elsewhere.example/1"] }), RULES)).toEqual([]);
     expect(cardLinkMarkers(bead({ other: [A] }), RULES)).toEqual([]);
-    expect(cardLinkMarkers({ id: "w-1", external_ref: null }, RULES)).toEqual([]);
+    expect(cardLinkMarkers({ id: "proj-1", external_ref: null }, RULES)).toEqual([]);
     expect(
       cardLinkMarkers(
         bead({ refs: [A] }),

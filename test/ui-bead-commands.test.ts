@@ -17,30 +17,30 @@ describe("laneFromSeq", () => {
 
 describe("deep link", () => {
   test("parses and strips the bead parameter", () => {
-    expect(beadFromSearch("?bead=w-1&q=a")).toBe("w-1");
+    expect(beadFromSearch("?bead=proj-1&q=a")).toBe("proj-1");
     expect(beadFromSearch("?q=a")).toBeNull();
     expect(beadFromSearch("?bead=")).toBeNull();
-    expect(withoutBeadParam("?bead=w-1&q=a")).toBe("?q=a");
-    expect(withoutBeadParam("?bead=w-1")).toBe("");
+    expect(withoutBeadParam("?bead=proj-1&q=a")).toBe("?q=a");
+    expect(withoutBeadParam("?bead=proj-1")).toBe("");
   });
   test("round-trips an id", () => {
-    const url = beadUrl("http://h:1/", "w-a.b");
-    expect(url).toBe("http://h:1/?bead=w-a.b");
-    expect(beadFromSearch(new URL(url).search)).toBe("w-a.b");
+    const url = beadUrl("http://h:1/", "proj-a.b");
+    expect(url).toBe("http://h:1/?bead=proj-a.b");
+    expect(beadFromSearch(new URL(url).search)).toBe("proj-a.b");
   });
 });
 
 describe("linkToCopy", () => {
   const rules: LinkRule[] = [{ from: "external_ref", match: "^tracker-(.+)$", url: "https://j/{1}" } as LinkRule];
   test("prefers the external link", () => {
-    expect(linkToCopy({ id: "w-1", external_ref: "tracker-ABC-1" }, rules, "http://h/")).toEqual({
+    expect(linkToCopy({ id: "proj-1", external_ref: "tracker-ABC-1" }, rules, "http://h/")).toEqual({
       url: "https://j/ABC-1",
       kind: "external",
     });
   });
   test("falls back to a board URL", () => {
-    expect(linkToCopy({ id: "w-1", external_ref: null }, rules, "http://h/")).toEqual({
-      url: "http://h/?bead=w-1",
+    expect(linkToCopy({ id: "proj-1", external_ref: null }, rules, "http://h/")).toEqual({
+      url: "http://h/?bead=proj-1",
       kind: "board",
     });
   });

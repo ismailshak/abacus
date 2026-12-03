@@ -4,9 +4,9 @@
  * whatever `attentionColumns` returns, so a column is filled by writing its
  * selector here; nothing in the components needs to change.
  *
- *   selectOverdue, selectDueSoon   w-l71.5  due dates
- *   selectStale                    w-l71.6  no activity for a while
- *   selectWaiting                  w-l71.8  waiting on someone else
+ *   selectOverdue, selectDueSoon  due dates
+ *   selectStale                   no activity for a while
+ *   selectWaiting                 waiting on someone else
  *
  * Selectors return rows already sorted in display order. Build rows with
  * `attentionRow`, which fills in the title and epic the same way for every column.

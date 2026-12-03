@@ -111,12 +111,12 @@ describe("config dir and ~", () => {
 
   test("~ in ABACUS_CONFIG and beadsDir is expanded", async () => {
     const rt = fakeRuntime(
-      { [`${HOME}/cfg/config.json`]: JSON.stringify({ beadsDir: "~/knowledge" }) },
+      { [`${HOME}/cfg/config.json`]: JSON.stringify({ beadsDir: "~/notes" }) },
       { ABACUS_CONFIG: "~/cfg" },
     );
     const { config, configDir } = await loadConfig(rt);
     expect(configDir).toBe(`${HOME}/cfg`);
-    expect(config.beadsDir).toBe(`${HOME}/knowledge`);
+    expect(config.beadsDir).toBe(`${HOME}/notes`);
   });
 
   describe("as the desktop app (ABACUS_SIDECAR=1), beadsDir must be absolute", () => {

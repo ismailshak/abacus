@@ -67,10 +67,10 @@ describe("markdown", () => {
   });
 
   test("bead references become buttons only for beads that exist", () => {
-    const isBead = (id: string) => id === "w-1.2";
-    const html = renderMarkdown("after w-1.2, not w-9", { isBead });
-    expect(html).toContain('<button type="button" class="bref" data-open="w-1.2">w-1.2</button>');
-    expect(html).not.toContain('data-open="w-9"');
+    const isBead = (id: string) => id === "proj-1.2";
+    const html = renderMarkdown("after proj-1.2, not proj-9", { isBead });
+    expect(html).toContain('<button type="button" class="bref" data-open="proj-1.2">proj-1.2</button>');
+    expect(html).not.toContain('data-open="proj-9"');
   });
 });
 
@@ -187,9 +187,9 @@ describe("text edits and conflicts", () => {
   });
 
   test("the mutation carries the value the edit started from as base", () => {
-    expect(textMutation("w-1", "notes", "new", "old")).toEqual({
+    expect(textMutation("proj-1", "notes", "new", "old")).toEqual({
       op: "text",
-      id: "w-1",
+      id: "proj-1",
       field: "notes",
       value: "new",
       base: "old",
@@ -199,36 +199,38 @@ describe("text edits and conflicts", () => {
   const conflictError = (current: Bead): ApiError => ({ code: "conflict", message: "changed", current });
 
   test("a conflict keeps both versions and re-applies on the latest base", () => {
-    const m = textMutation("w-1", "notes", "mine", "old");
-    const c = conflictFrom(m, conflictError(bead("w-1", { notes: "theirs" })));
-    expect(c).toEqual({ id: "w-1", field: "notes", mine: "mine", theirs: "theirs" });
+    const m = textMutation("proj-1", "notes", "mine", "old");
+    const c = conflictFrom(m, conflictError(bead("proj-1", { notes: "theirs" })));
+    expect(c).toEqual({ id: "proj-1", field: "notes", mine: "mine", theirs: "theirs" });
     if (!c) throw new Error("no conflict");
-    expect(reapply(c, bead("w-1", { notes: "newest" }))).toMatchObject({ value: "mine", base: "newest" });
+    expect(reapply(c, bead("proj-1", { notes: "newest" }))).toMatchObject({ value: "mine", base: "newest" });
     expect(reapply(c, undefined)).toMatchObject({ value: "mine", base: "theirs" });
   });
 
   test("only text mutations with a current bead are conflicts", () => {
-    expect(conflictFrom({ op: "priority", id: "w-1", priority: 1 }, conflictError(bead("w-1")))).toBeNull();
-    expect(conflictFrom(textMutation("w-1", "notes", "a", "b"), { code: "conflict", message: "x" })).toBeNull();
+    expect(conflictFrom({ op: "priority", id: "proj-1", priority: 1 }, conflictError(bead("proj-1")))).toBeNull();
+    expect(conflictFrom(textMutation("proj-1", "notes", "a", "b"), { code: "conflict", message: "x" })).toBeNull();
   });
 
   test("failures are presented where the user is looking", () => {
-    const claim = { op: "status", id: "w-1", status: "in_progress" } as const;
+    const claim = { op: "status", id: "proj-1", status: "in_progress" } as const;
     expect(classifyFailure(claim, { code: "claimed", message: "held" })).toMatchObject({
       kind: "force",
       label: "Take over",
       retry: { ...claim, force: true },
     });
-    const close = { op: "status", id: "w-1", status: "closed" } as const;
+    const close = { op: "status", id: "proj-1", status: "closed" } as const;
     expect(classifyFailure(close, { code: "blocked", message: "open children" })).toMatchObject({
       kind: "force",
       label: "Close anyway",
       retry: { ...close, force: true },
     });
-    expect(classifyFailure({ op: "priority", id: "w-1", priority: 1 }, { code: "bd_failed", message: "boom" })).toEqual(
-      { kind: "toast", message: "w-1: boom" },
+    expect(
+      classifyFailure({ op: "priority", id: "proj-1", priority: 1 }, { code: "bd_failed", message: "boom" }),
+    ).toEqual({ kind: "toast", message: "proj-1: boom" });
+    expect(classifyFailure(textMutation("proj-1", "notes", "a", "b"), conflictError(bead("proj-1"))).kind).toBe(
+      "conflict",
     );
-    expect(classifyFailure(textMutation("w-1", "notes", "a", "b"), conflictError(bead("w-1"))).kind).toBe("conflict");
   });
 });
 
@@ -310,40 +312,40 @@ describe("relations", () => {
 
   test("search ranks id matches first, open before closed, and honours exclusions", () => {
     const pool = [
-      bead("w-12", { title: "other" }),
-      bead("w-1", { title: "exact" }),
-      bead("w-1x", { title: "closed one", status: "closed" }),
-      bead("w-2", { title: "mentions w-1 words" }),
+      bead("proj-12", { title: "other" }),
+      bead("proj-1", { title: "exact" }),
+      bead("proj-1x", { title: "closed one", status: "closed" }),
+      bead("proj-2", { title: "mentions proj-1 words" }),
       bead("q-5", { title: "no match" }),
     ];
-    expect(searchBeads("w-1", pool, new Set()).map((x) => x.id)).toEqual(["w-1", "w-12", "w-1x", "w-2"]); // title match last
-    expect(searchBeads("w-1", pool, new Set(["w-1"])).map((x) => x.id)).toEqual(["w-12", "w-1x", "w-2"]);
+    expect(searchBeads("proj-1", pool, new Set()).map((x) => x.id)).toEqual(["proj-1", "proj-12", "proj-1x", "proj-2"]); // title match last
+    expect(searchBeads("proj-1", pool, new Set(["proj-1"])).map((x) => x.id)).toEqual(["proj-12", "proj-1x", "proj-2"]);
     expect(searchBeads("  ", pool, new Set())).toEqual([]);
-    expect(searchBeads("words", pool, new Set()).map((x) => x.id)).toEqual(["w-2"]);
-    expect(searchBeads("w", pool, new Set(), 2)).toHaveLength(2);
+    expect(searchBeads("words", pool, new Set()).map((x) => x.id)).toEqual(["proj-2"]);
+    expect(searchBeads("proj", pool, new Set(), 2)).toHaveLength(2);
   });
 
   test("an id prefix lists the exact bead, then its children in numeric order, then the rest", () => {
     const pool = [
-      bead("w-ao8.10", { title: "ten" }),
-      bead("w-ao81", { title: "not a child" }),
-      bead("w-ao8.2", { title: "two", status: "closed" }),
-      bead("w-zz", { title: "mentions w-ao8 in its title" }),
-      bead("w-ao8.3", { title: "three" }),
-      bead("w-ao8", { title: "the epic" }),
+      bead("proj-ao8.10", { title: "ten" }),
+      bead("proj-ao81", { title: "not a child" }),
+      bead("proj-ao8.2", { title: "two", status: "closed" }),
+      bead("proj-zz", { title: "mentions proj-ao8 in its title" }),
+      bead("proj-ao8.3", { title: "three" }),
+      bead("proj-ao8", { title: "the epic" }),
     ];
-    expect(searchBeads("w-ao8", pool, new Set(), 20).map((x) => x.id)).toEqual([
-      "w-ao8",
-      "w-ao8.3",
-      "w-ao8.10",
-      "w-ao8.2",
-      "w-ao81",
-      "w-zz",
+    expect(searchBeads("proj-ao8", pool, new Set(), 20).map((x) => x.id)).toEqual([
+      "proj-ao8",
+      "proj-ao8.3",
+      "proj-ao8.10",
+      "proj-ao8.2",
+      "proj-ao81",
+      "proj-zz",
     ]);
   });
 
   test("a full id puts that bead first, closed or not, and ids match in any case", () => {
-    const pool = [bead("w-1.5", { title: "child" }), bead("w-1", { title: "done", status: "closed" })];
-    expect(searchBeads("W-1", pool, new Set()).map((x) => x.id)).toEqual(["w-1", "w-1.5"]);
+    const pool = [bead("proj-1.5", { title: "child" }), bead("proj-1", { title: "done", status: "closed" })];
+    expect(searchBeads("PROJ-1", pool, new Set()).map((x) => x.id)).toEqual(["proj-1", "proj-1.5"]);
   });
 });

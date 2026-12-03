@@ -338,7 +338,7 @@
     border: 1px solid var(--border);
     font-size: 12px;
   }
-  /* A waiting:<name> label reads as a person ("waiting on Ryan"), like the card's chip. */
+  /* A waiting:<name> label reads as a person ("waiting on Sam"), like the card's chip. */
   .chips li.waiting {
     color: var(--text-muted);
   }

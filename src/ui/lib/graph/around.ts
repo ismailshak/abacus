@@ -1,6 +1,6 @@
 /**
  * The graph around one bead (bead scope), placed by hand rather than by ELK so it
- * reads from the bead outwards (w-l71.10):
+ * reads from the bead outwards:
  *
  *                 grandparent, blockers' blockers                band -2
  *          blockers ...    parent    ... blockers                band -1

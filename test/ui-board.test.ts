@@ -231,7 +231,7 @@ describe("focus movement", () => {
 
 describe("bead info", () => {
   test("nearest epic up the parent chain, cycle safe", () => {
-    const epic = bead("e", { issue_type: "epic", title: "[SRENG-12] Ship it" });
+    const epic = bead("e", { issue_type: "epic", title: "[PROJ-12] Ship it" });
     const mid = bead("m", { parent: "e" });
     const leaf = bead("l", { parent: "m" });
     const loop1 = bead("x", { parent: "y" });
@@ -243,9 +243,9 @@ describe("bead info", () => {
   });
 
   test("epic colour key is the title without its tracker key, or the id", () => {
-    const epic = { id: "abacus-7", title: "[SRENG-12] Ship it" };
+    const epic = { id: "abacus-7", title: "[PROJ-12] Ship it" };
     expect(epicColorKey(epic, "title")).toBe("Ship it");
-    expect(epicColorKey({ ...epic, title: "[SRENG-99] Ship it" }, "title")).toBe("Ship it");
+    expect(epicColorKey({ ...epic, title: "[PROJ-99] Ship it" }, "title")).toBe("Ship it");
     expect(epicColorKey(epic, "id")).toBe("abacus-7");
   });
 
@@ -313,9 +313,9 @@ describe("filtered board", () => {
 
 describe("firstName", () => {
   test("takes the first whitespace-separated token", () => {
-    expect(firstName("Ankit")).toBe("Ankit");
-    expect(firstName("Ankit Rao")).toBe("Ankit");
-    expect(firstName("  Ankit   Rao ")).toBe("Ankit");
+    expect(firstName("Jo")).toBe("Jo");
+    expect(firstName("Jo Doe")).toBe("Jo");
+    expect(firstName("  Jo   Doe ")).toBe("Jo");
     expect(firstName("")).toBe("");
   });
 });

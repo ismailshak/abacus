@@ -572,15 +572,15 @@ mod tests {
 
     #[test]
     fn reads_the_id_of_a_bead_link() {
-        assert_eq!(bead("abacus://bead/w-mtt.15"), Some("w-mtt.15".into()));
+        assert_eq!(bead("abacus://bead/proj-abc.15"), Some("proj-abc.15".into()));
     }
 
     #[test]
     fn ignores_links_that_do_not_name_a_bead() {
         assert_eq!(bead("abacus://bead/"), None);
         assert_eq!(bead("abacus://bead"), None);
-        assert_eq!(bead("abacus://board/w-mtt"), None);
+        assert_eq!(bead("abacus://board/proj-abc"), None);
         assert_eq!(bead("abacus://bead/a/b"), None);
-        assert_eq!(bead("https://bead/w-mtt"), None);
+        assert_eq!(bead("https://bead/proj-abc"), None);
     }
 }

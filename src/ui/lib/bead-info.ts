@@ -6,7 +6,7 @@ import { bucketsOf } from "../../shared/graph.ts";
 import type { Bead, Config } from "../../shared/types.ts";
 export { nearestEpic as epicOf } from "./ancestry.ts";
 
-/** An epic title without a leading tracker key such as "[SRENG-123] ". */
+/** An epic title without a leading tracker key such as "[PROJ-123] ". */
 export function shortTitle(title: string): string {
   return title.replace(/^\[[A-Za-z]+-\d+\]\s*/, "");
 }
@@ -19,7 +19,7 @@ export function epicColorKey(epic: { id: string; title: string }, colorFrom: "ti
   return colorFrom === "id" ? epic.id : shortTitle(epic.title);
 }
 
-/** The first whitespace-separated token of a person's name ("Ankit Rao" -> "Ankit"). */
+/** The first whitespace-separated token of a person's name ("Jo Doe" -> "Jo"). */
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? "";
 }

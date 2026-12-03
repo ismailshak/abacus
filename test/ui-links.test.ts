@@ -16,23 +16,23 @@ const RULES: LinkRule[] = [
 
 describe("linksFor", () => {
   test("matches the id with a capture template", () => {
-    expect(linkFor({ id: "proj-sreng-123", external_ref: null }, RULES)).toMatchObject({
-      url: "https://tracker.example/browse/SRENG-123",
-      label: "SRENG-123",
+    expect(linkFor({ id: "proj-abc-123", external_ref: null }, RULES)).toMatchObject({
+      url: "https://tracker.example/browse/ABC-123",
+      label: "ABC-123",
     });
   });
 
   test("matches external_ref; label defaults to the whole match", () => {
-    expect(linkFor({ id: "w-1", external_ref: "gh-42" }, RULES)).toMatchObject({
+    expect(linkFor({ id: "proj-1", external_ref: "gh-42" }, RULES)).toMatchObject({
       url: "https://git.example/issues/42",
       label: "gh-42",
     });
   });
 
   test("all links in rule order without duplicate urls; invalid regexes skipped", () => {
-    const links = linksFor({ id: "proj-sreng-9", external_ref: "SRENG-9" }, RULES);
-    expect(links.map((l) => l.url)).toEqual(["https://tracker.example/browse/SRENG-9"]);
-    expect(linksFor({ id: "w-1", external_ref: null }, RULES)).toEqual([]);
+    const links = linksFor({ id: "proj-abc-9", external_ref: "ABC-9" }, RULES);
+    expect(links.map((l) => l.url)).toEqual(["https://tracker.example/browse/ABC-9"]);
+    expect(linksFor({ id: "proj-1", external_ref: null }, RULES)).toEqual([]);
   });
 });
 
@@ -47,26 +47,26 @@ describe("linksFor on metadata", () => {
   const C = "https://other.example/m/9";
 
   test("an array yields one link per matching element, rules in order, external_ref untouched", () => {
-    const bead = { id: "w-1", external_ref: "ABC-1", metadata: { refs: [A, C, B] } };
+    const bead = { id: "proj-1", external_ref: "ABC-1", metadata: { refs: [A, C, B] } };
     expect(linksFor(bead, REFS).map((l) => l.label)).toEqual(["ABC-1", "app#1", "app#2", "!9"]);
     expect(linkFor(bead, REFS)?.url).toBe("https://tracker.example/browse/ABC-1");
   });
 
   test("a string value behaves like external_ref", () => {
-    expect(linksFor({ id: "w-1", external_ref: null, metadata: { refs: B } }, REFS).map((l) => l.label)).toEqual([
+    expect(linksFor({ id: "proj-1", external_ref: null, metadata: { refs: B } }, REFS).map((l) => l.label)).toEqual([
       "app#2",
     ]);
   });
 
   test("no match, a missing key and no metadata give nothing", () => {
     expect(
-      linksFor({ id: "w-1", external_ref: null, metadata: { refs: ["https://elsewhere.example/x"] } }, REFS),
+      linksFor({ id: "proj-1", external_ref: null, metadata: { refs: ["https://elsewhere.example/x"] } }, REFS),
     ).toEqual([]);
-    expect(linksFor({ id: "w-1", external_ref: null, metadata: { other: [A] } }, REFS)).toEqual([]);
-    expect(linksFor({ id: "w-1", external_ref: null }, REFS)).toEqual([]);
+    expect(linksFor({ id: "proj-1", external_ref: null, metadata: { other: [A] } }, REFS)).toEqual([]);
+    expect(linksFor({ id: "proj-1", external_ref: null }, REFS)).toEqual([]);
   });
 
   test("the same URL from two elements is listed once", () => {
-    expect(linksFor({ id: "w-1", external_ref: null, metadata: { refs: [A, A] } }, REFS)).toHaveLength(1);
+    expect(linksFor({ id: "proj-1", external_ref: null, metadata: { refs: [A, A] } }, REFS)).toHaveLength(1);
   });
 });

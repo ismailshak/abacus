@@ -93,7 +93,7 @@ function linksOf(id: string, index: GraphIndex): GraphEdge[] {
   return out;
 }
 
-/** Natural order for ids like w-ao8.2 and w-ao8.10. */
+/** Natural order for ids like proj-ao8.2 and proj-ao8.10. */
 export const compareIds = (a: string, b: string): number => a.localeCompare(b, undefined, { numeric: true });
 
 export function buildGraph(scope: GraphScope, index: GraphIndex, options: GraphOptions = {}): GraphModel | null {

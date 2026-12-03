@@ -22,7 +22,7 @@ import { settle } from "../src/ui/lib/roving-focus.ts";
 import { bead, ID_BUCKETS, LABEL_BUCKETS } from "./support/fakes.ts";
 
 const NOW = Date.parse("2026-11-17T12:00:00Z");
-const CONFIG = { buckets: { ...LABEL_BUCKETS, names: { "b-work": "Work", "b-kb": "Knowledge base" } } };
+const CONFIG = { buckets: { ...LABEL_BUCKETS, names: { "b-work": "Work", "b-side": "Side projects" } } };
 
 const epic = (id: string, over: Partial<Bead> = {}) => bead(id, { issue_type: "epic", ...over });
 const task = (id: string, parent: string | null, over: Partial<Bead> = {}) => bead(id, { parent, labels: [], ...over });
@@ -141,20 +141,20 @@ describe("tree shape", () => {
     const view = tree([
       epic("w1", { labels: ["b-work"] }),
       epic("w1s", { parent: "w1", labels: [] }),
-      epic("k1", { labels: ["b-kb"] }),
+      epic("k1", { labels: ["b-side"] }),
       task("loose", null, { labels: ["b-work"] }),
     ]);
-    expect(shape(view)).toEqual(["[Knowledge base]", "  k1", "[Work]", "  w1", "    w1s", "  (no epic)"]);
+    expect(shape(view)).toEqual(["[Side projects]", "  k1", "[Work]", "  w1", "    w1s", "  (no epic)"]);
   });
 
   test("an epic without a bucket label takes its ancestor's; none at all goes last", () => {
     const view = tree([
-      bead("holder", { labels: ["b-kb"], status: "closed" }),
+      bead("holder", { labels: ["b-side"], status: "closed" }),
       epic("e", { parent: "holder", labels: [] }),
       epic("orphan", { labels: [] }),
       epic("w", { labels: ["b-work"] }),
     ]);
-    expect(shape(view)).toEqual(["[Knowledge base]", "  e", "[Work]", "  w", "[No bucket]", "  orphan"]);
+    expect(shape(view)).toEqual(["[Side projects]", "  e", "[Work]", "  w", "[No bucket]", "  orphan"]);
   });
 
   test("epics sort by priority, then age", () => {
@@ -182,7 +182,7 @@ describe("the No epic row", () => {
       task("b", null, { labels: ["b-work"] }),
       task("sub", "b"),
       task("done", null, { labels: ["b-work"], status: "closed" }),
-      task("kb", null, { labels: ["b-kb"] }),
+      task("kb", null, { labels: ["b-side"] }),
     ]);
     const row = view.byKey.get(looseKey("b-work"));
     expect(row?.kind).toBe("loose");
@@ -191,7 +191,7 @@ describe("the No epic row", () => {
     expect(row.rollup.done).toBe(0);
     expect(row.rollup.counts.progress).toBe(1);
     expect(row.rollup.next?.id).toBe("b");
-    expect(view.byKey.get(looseKey("b-kb"))?.kind).toBe("loose");
+    expect(view.byKey.get(looseKey("b-side"))?.kind).toBe("loose");
   });
 
   test("is left out when a bucket has no loose open work", () => {
@@ -224,7 +224,7 @@ describe("the No epic row", () => {
   });
 
   test("a bucket with only loose work still shows", () => {
-    expect(shape(tree([task("t", null, { labels: ["b-kb"] })]))).toEqual(["[Knowledge base]", "  (no epic)"]);
+    expect(shape(tree([task("t", null, { labels: ["b-side"] })]))).toEqual(["[Side projects]", "  (no epic)"]);
   });
 });
 
@@ -254,33 +254,33 @@ describe("folding and moving", () => {
     epic("e", { priority: 1 }),
     epic("s", { parent: "e" }),
     epic("f", { priority: 2 }),
-    task("t", null, { labels: ["b-kb"] }),
+    task("t", null, { labels: ["b-side"] }),
   ];
 
   test("a folded row hides everything under it; leaf epics cannot fold", () => {
     expect(shape(tree(beads, { folds: { e: true } }))).toEqual([
-      "[Knowledge base]",
+      "[Side projects]",
       "  (no epic)",
       "[Work]",
       "  e",
       "  f",
     ]);
     expect(shape(tree(beads, { folds: { [bucketKey("b-work")]: true } }))).toEqual([
-      "[Knowledge base]",
+      "[Side projects]",
       "  (no epic)",
       "[Work]",
     ]);
     const leaf = tree(beads, { folds: { f: true } });
     expect(leaf.byKey.get("f")?.folded).toBe(false);
-    expect(foldableKeys(leaf)).toEqual([bucketKey("b-kb"), bucketKey("b-work"), "e"]);
+    expect(foldableKeys(leaf)).toEqual([bucketKey("b-side"), bucketKey("b-work"), "e"]);
   });
 
   test("moves clamp at the ends; an unknown row starts at the top", () => {
     const view = tree(beads);
     expect(moveInTree(view, "s", "down")).toBe("f");
     expect(moveInTree(view, "f", "down")).toBe("f");
-    expect(moveInTree(view, bucketKey("b-kb"), "up")).toBe(bucketKey("b-kb"));
-    expect(moveInTree(view, "gone", "down")).toBe(bucketKey("b-kb"));
+    expect(moveInTree(view, bucketKey("b-side"), "up")).toBe(bucketKey("b-side"));
+    expect(moveInTree(view, "gone", "down")).toBe(bucketKey("b-side"));
     expect(moveInTree(view, "e", "last")).toBe("f");
     expect(moveInTree(tree([]), null, "down")).toBeNull();
   });
@@ -289,27 +289,27 @@ describe("folding and moving", () => {
     const view = tree(beads);
     expect(foldTarget(view, "e")?.key).toBe("e");
     expect(foldTarget(view, "s")?.key).toBe("e");
-    expect(foldTarget(view, looseKey("b-kb"))?.key).toBe(bucketKey("b-kb"));
+    expect(foldTarget(view, looseKey("b-side"))?.key).toBe(bucketKey("b-side"));
     expect(foldTarget(view, "gone")).toBeNull();
   });
 
   test("a hidden row hands focus to its nearest shown ancestor", () => {
     const view = tree(beads, { folds: { [bucketKey("b-work")]: true } });
     expect(visibleRow(view, "s")).toBe(bucketKey("b-work"));
-    expect(visibleRow(view, "gone")).toBe(bucketKey("b-kb"));
+    expect(visibleRow(view, "gone")).toBe(bucketKey("b-side"));
   });
 
   test("the tree's focus stays on a shown row, or goes to its nearest shown ancestor", () => {
     const folded = treeFocusRule(tree(beads, { folds: { e: true } }));
     expect(settle("e", null, folded).key).toBe("e");
     expect(settle("s", null, folded).key).toBe("e");
-    expect(settle(null, null, folded).key).toBe(bucketKey("b-kb"));
+    expect(settle(null, null, folded).key).toBe(bucketKey("b-side"));
     expect(settle(null, null, treeFocusRule(tree([]))).key).toBeNull();
   });
 
   test("stepEpic walks epic rows only, and stops at the ends", () => {
     const view = tree(beads);
-    expect(stepEpic(view, bucketKey("b-kb"), 1)).toBe("e");
+    expect(stepEpic(view, bucketKey("b-side"), 1)).toBe("e");
     expect(stepEpic(view, "e", 1)).toBe("s");
     expect(stepEpic(view, "f", 1)).toBeNull();
     expect(stepEpic(view, "e", -1)).toBeNull();

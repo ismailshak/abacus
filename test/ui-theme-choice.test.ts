@@ -13,7 +13,9 @@ describe("theme choice cookies", () => {
   });
 
   test("serializeCookie sets a year-long Lax cookie on / and clears with null", () => {
-    expect(serializeCookie("abacus-theme", "cvent")).toBe("abacus-theme=cvent; path=/; SameSite=Lax; max-age=31536000");
+    expect(serializeCookie("abacus-theme", "iceberg")).toBe(
+      "abacus-theme=iceberg; path=/; SameSite=Lax; max-age=31536000",
+    );
     expect(serializeCookie("abacus-theme", "a b")).toContain("a%20b");
     expect(serializeCookie("abacus-scheme", null)).toBe("abacus-scheme=; path=/; SameSite=Lax; max-age=0");
   });

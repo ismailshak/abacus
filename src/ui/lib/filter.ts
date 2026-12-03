@@ -408,7 +408,7 @@ export function facetCounts(population: Iterable<Bead>, f: FilterState, ctx: Fil
 
 // ── URL query string ────────────────────────────────────────────────────────
 // ?q=text&epic=<id>&bucket=<label>&label=<label>&type=<type>&priority=0&assignee=<name>&linked=1
-// Multi-value keys repeat; a leading "-" excludes the value (bucket=-b-kb). "none" is No bucket /
+// Multi-value keys repeat; a leading "-" excludes the value (bucket=-b-side). "none" is No bucket /
 // Unassigned; assignee "me" is config.me.
 
 export interface UrlContext {

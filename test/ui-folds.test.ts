@@ -228,8 +228,8 @@ describe("focus stops", () => {
   });
 
   test("headerParent reads a header key and ignores bead ids", () => {
-    expect(headerParent("hdr:w-ao8.26:progress")).toBe("w-ao8.26");
-    expect(headerParent("w-ao8.26")).toBeNull();
+    expect(headerParent("hdr:proj-ao8.26:progress")).toBe("proj-ao8.26");
+    expect(headerParent("proj-ao8.26")).toBeNull();
     expect(headerParent("hdr:x")).toBeNull();
   });
 });
