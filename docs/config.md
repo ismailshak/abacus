@@ -1,49 +1,150 @@
 # Configuration
 
-Local config lives outside the repo, in `~/.config/abacus/` (override the directory with the `ABACUS_CONFIG` env var):
+Config lives outside the repo, in `~/.config/abacus/`. The `ABACUS_CONFIG` environment variable sets a different directory.
 
-- `config.json`: merged over the built-in defaults. Objects merge; arrays and `buckets.names` replace them. A missing file is fine, an invalid one is a startup error.
-- `themes/<name>.json`: your own themes and your overrides of the built-in ones. See [Themes](theme.md).
+```
+~/.config/abacus/
+├── config.json        merged over the built-in defaults
+└── themes/<name>.json your own themes and overrides of the built-in ones (see Themes)
+```
 
-`config.example.json` has an example of the file. `schemas/config.schema.json` lists every key (reference it via `$schema` for editor validation).
+- **`config.json` is optional.** With no file, the built-in defaults apply. When the file exists, objects in it merge with the defaults key by key, while arrays (and `buckets.names`) replace the default outright. An invalid file stops startup with a message naming the bad key.
+- **Settings (`,`) writes to it.** It changes only the keys you touched. A value equal to its default is removed from the file. The rest of the file (other keys, formatting, order) is left alone.
+- **Settings changes only some keys:** `theme`, `colorScheme`, `me`, `allowOthersBeadStatusChanges`, `statusNames`, `priorities`, `buckets.names`, the `board` display keys (all but `lanes`), `attention` and `digest`. Everything else is file-only: edit `config.json` and restart.
+
+[`config.example.json`](../config.example.json) is a full example. [`schemas/config.schema.json`](../schemas/config.schema.json) lists every key. Point your file's `$schema` at it to get validation and completion in your editor.
 
 ## General
 
-`ABACUS_PORT` overrides the `port` setting.
+| Key                            | Default                | Meaning                                                                                                                                                                                                                                   |
+| ------------------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `beadsDir`                     | `"."`                  | The directory that contains `.beads`. `~` is expanded. `.` means the directory abacus was started from. Required in the [desktop app](getting-started.md#desktop-app).                                                                    |
+| `port`                         | `4747`                 | The port abacus listens on, on `127.0.0.1` only. The `ABACUS_PORT` environment variable overrides it. Ignored by the [desktop app](getting-started.md#desktop-app).                                                                       |
+| `me`                           | `""`                   | Your bd assignee name. Used for the "Me" filter, and to tell your beads from other people's. See [Getting started](getting-started.md#3-tell-abacus-who-you-are).                                                                         |
+| `allowOthersBeadStatusChanges` | `false`                | Lets you move a bead assigned to someone else into In Progress or Done, and it stays assigned to them. Off, bd refuses those two moves until you take the bead over or close it anyway. See [Status moves](architecture.md#status-moves). |
+| `theme`, `colorScheme`         | `"abacus"`, `"system"` | The default theme and colour scheme. See [Themes](theme.md#choosing-a-theme).                                                                                                                                                             |
 
-`beadsDir` is the directory holding the `.beads` database; a leading `~` is expanded.
+Other environment variables: `ABACUS_BD` runs a different `bd` binary (default: `bd` on `PATH`).
 
-`allowOthersBeadStatusChanges` (default `false`) lets you move a bead assigned to someone else into any lane, In Progress and Done included, and it stays assigned to them; off, bd refuses those two moves until you take the bead over or close it anyway (see Status moves under [Data layer API](../README.md#data-layer-api)).
+## Board
 
-`theme` and `colorScheme` set the default theme and colour scheme. See [Themes](theme.md#choosing-a-theme).
+| Key                      | Default         | Meaning                                                                               |
+| ------------------------ | --------------- | ------------------------------------------------------------------------------------- |
+| `board.density`          | `"comfortable"` | `comfortable` or `compact` cards.                                                     |
+| `board.doneWindowDays`   | `7`             | The Done lane shows beads closed in the last N days. A search still finds older ones. |
+| `board.showEpicCards`    | `false`         | Show epics as cards too, not only as tags on their children.                          |
+| `board.showEpicTags`     | `true`          | Show the parent epic's tag on cards.                                                  |
+| `board.showBuckets`      | `true`          | Show the bucket tag on cards.                                                         |
+| `board.showExternalRefs` | `true`          | Show a marker on cards that have an `external_ref`.                                   |
+| `board.showDeferred`     | `false`         | Show deferred beads in the Backlog. The Backlog lane also has its own toggle.         |
+| `board.lanes`            | see below       | The lanes, left to right.                                                             |
+
+### Lanes
+
+Each lane in `board.lanes` has:
+
+| Field      | Meaning                                                                                                                                                                                                         |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`      | A stable ID, used by [hooks](#hooks) (`toLane`) and by the theme's `lane-<key>` colour.                                                                                                                         |
+| `name`     | The lane's heading.                                                                                                                                                                                             |
+| `statuses` | The bd statuses shown in this lane. A status in no lane shows in the first lane.                                                                                                                                |
+| `write`    | The status a card gets when it's dropped here. It must be one bd knows. For a custom status, see [Lanes and bd statuses](getting-started.md#4-lanes-and-bd-statuses).                                           |
+| `sort`     | `priority`: by priority, then due date, then oldest first. `started`: the same, but oldest by when work started. Both put deferred beads first, soonest defer date first. `recent`: most recently closed first. |
+
+The lane that writes `closed` is the Done lane, and it gets `doneWindowDays`. The defaults:
+
+| Lane        | Shows statuses                | A card dropped here becomes |
+| ----------- | ----------------------------- | --------------------------- |
+| Backlog     | `open`, `deferred`, `blocked` | `open`                      |
+| In Progress | `in_progress`                 | `in_progress`               |
+| Done        | `closed`                      | `closed`                    |
+
+Your `lanes` array replaces them, so list every lane you want.
+
+## Names
+
+| Key           | Default                                                                                 | Meaning                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `statusNames` | `open` "Open", `in_progress` "In progress", `review` "Review", …                        | Display names for bd statuses. An unnamed status shows as itself. Settings lists every status bd has. |
+| `priorities`  | `["Drop everything", "This week's focus", "Normal backlog", "Nice to have", "Someday"]` | Names for P0 to P4. A missing one shows as `P<n>`.                                                    |
 
 ## Attention
 
-`attention` sets the needs-attention drawer: `dueSoonDays` (7), `staleActiveDays` (7, for in_progress and review) and `staleOpenDays` (30, for other open beads), in calendar days, plus `dockBadge` (`true`), which shows the overdue count on the desktop app's Dock icon.
+`attention` sets the [needs-attention drawer](using.md#needs-attention), in calendar days:
+
+| Key               | Default | Meaning                                                         |
+| ----------------- | ------- | --------------------------------------------------------------- |
+| `dueSoonDays`     | `7`     | "Due soon" covers beads due within this many days.              |
+| `staleActiveDays` | `7`     | An in-progress (or `review`) bead untouched this long is stale. |
+| `staleOpenDays`   | `30`    | Any other open bead untouched this long is stale.               |
+| `dockBadge`       | `true`  | Desktop app: show the overdue count on the Dock icon.           |
 
 ## Digest
 
-`digest` turns on a daily notification in the desktop app; without the key there is none. `"digest": { "at": "16:30", "workdaysOnly": true, "overdue": true }` fires at 16:30 local time with the not-closed beads due after today up to tomorrow, then the overdue ones on a second line. `workdaysOnly` (default `true`) covers the next workday instead of tomorrow, so Friday's lists Saturday through Monday, and sends nothing on weekends; `false` covers tomorrow every day. `"overdue": false` (default `true`) leaves the overdue line out. A day with nothing to list sends nothing.
+`digest` turns on a daily notification in the desktop app. Without the key there is none.
 
-The server checks the clock about once a minute while the app runs (closing the window only hides it), so if the app wasn't running or the laptop was asleep at `at`, the digest fires on the next launch or wake that day; a missed earlier day is skipped. The last day it fired is kept in `$XDG_STATE_HOME/abacus/digest.json` (default `~/.local/state/abacus/digest.json`), so a relaunch doesn't send it twice.
+```json
+"digest": { "at": "16:30", "workdaysOnly": true, "overdue": true }
+```
 
-Clicking the notification opens the window on the Big Picture with the needs-attention drawer open. The server sends it by printing `abacus notify {"title":…,"body":…}` on stdout, which the app shows; the browser build has no way to show it and logs the digest instead.
+At 16:30 local time this lists the beads that aren't closed and are due tomorrow. A second line lists the overdue ones.
+
+- `workdaysOnly` (default `true`) covers the next workday instead of tomorrow, so Friday's digest lists Saturday through Monday. It sends nothing on weekends. Set it to `false` to cover tomorrow, every day.
+- `"overdue": false` (default `true`) leaves out the overdue line.
+- A day with nothing to list sends nothing.
+
+If the app wasn't running or was asleep at `at`, the digest goes out when it next starts or wakes that day; a missed earlier day is skipped. Clicking the notification opens the Big Picture with the drawer open. The browser build can't show notifications, so it logs the digest instead.
 
 ## Buckets
 
-`buckets` groups beads. With `"from": "label"` (the default) a bucket is a label starting with `buckets.prefix` (default `b-`); a `prefix` of `""` means no bucket labels. With `"from": "id"` the bucket is capture group 1 of `buckets.match` tested against the bead id; the default `^(.+)-[^-]+$` takes everything before the last hyphen, as bd does (`home-lab-1` is `home-lab`, `transit-P4_1.2` is `transit`), and an id that doesn't match has no bucket. `buckets.names` maps the bucket key (the label, or the id group) to a display name.
+Buckets group beads above epics, for example work and home. There are two ways to set them up:
 
-Buckets from the id, or with an empty prefix, are read-only in abacus: the modal shows the bucket as text, and every label counts as an ordinary label. A `match` that doesn't compile or has no capture group is a startup error.
+- **From labels** (`"from": "label"`, the default). A bucket is a label starting with `buckets.prefix` (default `b-`), so a bead labelled `b-work` is in the `b-work` bucket. A `prefix` of `""` turns label buckets off.
+- **From bead IDs** (`"from": "id"`). The bucket is capture group 1 of `buckets.match` tested against the bead ID. The default `^(.+)-[^-]+$` takes everything before the last hyphen, as bd does: `home-lab-1` is in `home-lab`, and `transit-P4_1.2` is in `transit`. An ID that doesn't match has no bucket.
+
+`buckets.names` maps a bucket key (the label, or the ID group) to a display name, e.g. `{ "b-work": "Work" }`. You can edit these names in Settings.
+
+Buckets from IDs, or with an empty prefix, are read-only in abacus: the bead modal shows the bucket as text, and every label counts as an ordinary label. A `match` that doesn't compile or has no capture group stops startup.
 
 ## Epic colours
 
-Each epic's tag gets a colour hashed from `epics.colorFrom`: `"title"` (the default) uses its title without a leading tracker key such as `[SRENG-123] `, so renaming the key keeps the colour; `"id"` uses its bead id, so retitling the epic keeps the colour. The theme sets the saturation and lightness (see [theme.md](theme.md)).
+Each epic's tag gets a colour from a hash of `epics.colorFrom`:
+
+- `"title"` (the default) hashes the title without a leading tracker key such as `[PROJ-123] `, so changing the key keeps the colour.
+- `"id"` hashes the bead ID, so retitling the epic keeps the colour.
+
+The theme sets the saturation and lightness (see [Themes](theme.md)).
 
 ## Link rules
 
-`links` in `config.json` turn a bead id, `external_ref` or bd metadata into links to items elsewhere (listed in the detail modal; the first opens with `gx` or `o`). Each rule has `from` (`id`, `external_ref` or `metadata.<key>`), `match` (a regex), `url` and optional `label` templates (`{1}`, `{2}` capture groups, `{1:upper}`, `{1:lower}`).
+`links` turns a bead's ID, `external_ref` or bd metadata into links to items elsewhere, such as a tracker ticket or a pull request. The links are listed in the bead modal, and `g x` or `o` opens the first one.
 
-A `metadata.<key>` rule reads that key of the bead's bd metadata (`bd update <id> --metadata '{"<key>": …}'`). A string is tested like `external_ref`; an array is tested element by element, so one rule can give several links. Add `card` to such a rule to mark cards that have links from it: an icon at the end of the title, with a count when there are several, which opens the one link or a popover listing them. `card.icon` is `link` (default) or `pull-request`, and `card.name` words the tooltip (`"PR"` gives "2 PRs"). Rules with the same `from` share one marker. Hooks don't accept `metadata.<key>`: a hook runs one command from one match.
+Each rule has:
+
+- `from`: `id`, `external_ref` or `metadata.<key>`.
+- `match`: a regex.
+- `url`, and an optional `label`. Both are templates: `{0}` is the whole match, `{1}`…`{9}` are the capture groups, and `{1:upper}` and `{1:lower}` change case.
+
+The defaults are an example `id` rule for `tracker-…` IDs, and an `external_ref` rule that links any URL. Setting `links` replaces both.
+
+```json
+{
+  "from": "id",
+  "match": "^trk-([a-z]+)(\\d+)$",
+  "url": "https://tracker.example.com/browse/{1:upper}-{2}",
+  "label": "{1:upper}-{2}"
+}
+```
+
+### Metadata rules
+
+A `metadata.<key>` rule reads that key of the bead's bd metadata (`bd update <id> --metadata '{"<key>": …}'`). A string value is tested once. An array is tested element by element, so one rule can give several links.
+
+Add `card` to such a rule to put a marker on the cards that have its links: an icon at the end of the title, with a count when there are several. Clicking it opens the link, or a list of them.
+
+- `card.icon` is `link` (the default) or `pull-request`.
+- `card.name` names the links in the tooltip: `"PR"` gives "2 PRs".
+- Rules with the same `from` share one marker.
 
 ```json
 {
@@ -55,18 +156,9 @@ A `metadata.<key>` rule reads that key of the bead's bd metadata (`bd update <id
 }
 ```
 
-```json
-{
-  "from": "id",
-  "match": "^trk-([a-z]+)(\\d+)$",
-  "url": "https://tracker.example.com/browse/{1:upper}-{2}",
-  "label": "{1:upper}-{2}"
-}
-```
-
 ## Hooks
 
-`hooks` in `config.json` (default `[]`) run a local command when a bead's status changes, so you can keep another tracker in step from your own config. abacus knows nothing about any tracker: the command is yours (a script, a CLI) and nothing tracker-specific lives in this repo.
+`hooks` (default `[]`) run a command on your machine when a bead's status changes. Use them to keep another tracker in step. abacus knows nothing about any tracker: the command is yours (a script or a CLI).
 
 ```json
 {
@@ -75,7 +167,7 @@ A `metadata.<key>` rule reads that key of the bead's bd metadata (`bd update <id
       "name": "Sync tracker",
       "event": "status-change",
       "match": "^trk-([a-z]+)(\\d+)$",
-      "toLane": ["progress", "review", "done"],
+      "toLane": ["progress", "done"],
       "command": ["~/bin/sync-tracker", "{1:upper}-{2}", "{laneName}"],
       "timeoutMs": 30000
     }
@@ -83,26 +175,50 @@ A `metadata.<key>` rule reads that key of the bead's bd metadata (`bd update <id
 }
 ```
 
-| Key          | Meaning                                                                                                          |
-| ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `name`       | Optional. Shown in toasts. Default `hooks[<index>]`.                                                             |
-| `event`      | Required. `status-change` (the only event so far).                                                               |
-| `from`       | Optional, `id` (default) or `external_ref`: the field `match` tests, as in link rules.                           |
-| `match`      | Optional regex on that field. A bead that does not match skips the hook; omitted, every bead matches.            |
-| `fromLane`   | Optional lane keys (`board.lanes[].key`); the old lane must be one of them.                                      |
-| `toLane`     | Optional lane keys; the new lane must be one of them.                                                            |
-| `fromStatus` | Optional bd statuses; the old status must be one of them.                                                        |
-| `toStatus`   | Optional bd statuses; the new status must be one of them.                                                        |
-| `command`    | Required argv array (at least one element), run without a shell. A leading `~` in the first element is expanded. |
-| `timeoutMs`  | Optional integer >= 1, default 30000. The command is killed after this long.                                     |
+| Key          | Meaning                                                                                                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | Optional. Shown in toasts. Default `hooks[<index>]`.                                                                                                                 |
+| `event`      | Required. `status-change` (the only event so far).                                                                                                                   |
+| `from`       | Optional. `id` (default) or `external_ref`: the field `match` tests. `metadata.<key>` isn't accepted (startup rejects it): one hook runs one command from one match. |
+| `match`      | Optional. A regex on that field. A bead that doesn't match skips the hook. Without it, every bead matches.                                                           |
+| `fromLane`   | Optional. Lane keys (`board.lanes[].key`); the old lane must be one of them.                                                                                         |
+| `toLane`     | Optional. Lane keys; the new lane must be one of them.                                                                                                               |
+| `fromStatus` | Optional. bd statuses; the old status must be one of them.                                                                                                           |
+| `toStatus`   | Optional. bd statuses; the new status must be one of them.                                                                                                           |
+| `command`    | Required. An argv array of at least one element. A leading `~` in the first element is expanded.                                                                     |
+| `timeoutMs`  | Optional. An integer of at least 1, default 30000. The command is killed after this long.                                                                            |
 
-Every filter given must match. A bead's lane is the first lane whose `statuses` contains its status; a status in no lane has no lane (`lane` is empty, and lane filters do not match it).
+Every filter you give must match. A bead's lane is the first lane whose `statuses` contains its status. A status in no lane has no lane: `lane` is empty, and lane filters don't match it.
 
-**When they fire.** Only for status changes made through abacus (`POST /api/mutations`, op `status`: drag, keyboard move, status select, claim, close, reopen), and only once bd has confirmed the write and the status really changed. A refused or rolled-back change fires nothing. Changes made outside abacus, such as `bd update` on the CLI or another tool, do not fire hooks even though the board shows them after a refresh.
+### When hooks run
 
-**Placeholders** in each `command` element: `{id}`, `{title}`, `{status}` (new), `{fromStatus}`, `{lane}` and `{fromLane}` (lane keys), `{laneName}` and `{fromLaneName}` (lane display names), and `{0}` to `{9}` (regex groups of `match`, with `:upper` or `:lower`). The command is never passed through a shell, so a title such as `$(rm -rf ~)` arrives as plain text. Startup fails with a message naming the key (for example `hooks[0].toLane[1] "revew" is not a lane key (lanes: backlog, progress, review, done)`) if `match` is not a valid regex, a lane key does not exist, a placeholder is unknown, or a `{0}`..`{9}` placeholder is used without a `match`.
+Hooks run only for status changes made in abacus (dragging a card, a keyboard move, the status select, claim, close, reopen). They run only after bd has confirmed the write and the status has really changed, so a refused or rolled-back change runs nothing. Changes made outside abacus, such as `bd update` on the command line, don't run hooks, even though the board shows them.
 
-**What the command gets.** Working directory: the config directory. Environment: the server's, plus `ABACUS_EVENT`, `ABACUS_BEAD_ID`, `ABACUS_STATUS`, `ABACUS_FROM_STATUS`, `ABACUS_LANE` and `ABACUS_FROM_LANE` (lane keys, empty for no lane). Stdin: the event as JSON.
+### Placeholders
+
+These work in each `command` element:
+
+| Placeholder                    | Value                                                  |
+| ------------------------------ | ------------------------------------------------------ |
+| `{id}`, `{title}`              | The bead's ID and title                                |
+| `{status}`, `{fromStatus}`     | The new and old status                                 |
+| `{lane}`, `{fromLane}`         | The new and old lane keys                              |
+| `{laneName}`, `{fromLaneName}` | The new and old lane names                             |
+| `{0}`…`{9}`                    | The regex groups of `match`, with `:upper` or `:lower` |
+
+The command is never passed through a shell, so a title such as `$(rm -rf ~)` arrives as plain text.
+
+Startup fails, with a message naming the key, if `match` is not a valid regex, a lane key doesn't exist, a placeholder is unknown, or `{0}`…`{9}` is used without a `match`. For example:
+
+```
+hooks[0].toLane[1] "don" is not a lane key (lanes: backlog, progress, done)
+```
+
+### What the command gets
+
+- **Working directory:** the config directory.
+- **Environment:** abacus's own, plus `ABACUS_EVENT`, `ABACUS_BEAD_ID`, `ABACUS_STATUS`, `ABACUS_FROM_STATUS`, `ABACUS_LANE` and `ABACUS_FROM_LANE`. The lane variables hold lane keys, and are empty when there is no lane.
+- **Stdin:** the event as JSON.
 
 ```json
 {
@@ -117,6 +233,21 @@ Every filter given must match. A bead's lane is the first lane whose `statuses` 
 
 `groups` is the regex match (empty without a `match`).
 
-**Ordering.** Hooks run off the bd write queue, so a slow hook never delays a board write. They have their own serial queue: all matching hooks for one change run in config order, one at a time, and two quick moves of the same bead reach your tracker in the order they were made.
+### Order
 
-**Failures.** A non-zero exit, a timeout (killed) or a program that cannot be started is a failure. It never rolls back or changes the bead. The UI shows a toast that stays until dismissed with the hook name, bead id, exit code or "timed out", the end of stderr (about 2 KB) and Retry and Dismiss buttons; failures are also logged by the server. Retry re-runs the exact same command, environment and stdin; if it succeeds the toast clears, and if it fails the toast is replaced. A success shows a short note that clears itself; if the command printed anything to stdout, the note also shows its last non-empty line (up to 200 characters), so a hook can say what it did, for example `PROJ-12: To Do -> In Progress` or `PROJ-12 already Done, nothing to do`.
+Hooks never hold up the board, however slow they are. They run one at a time, in their own queue: all matching hooks for one change run in config order. Two quick moves of the same bead reach your tracker in the order you made them.
+
+### Failures
+
+A non-zero exit, a timeout or a command that can't be started counts as a failure. A failure never undoes or changes the bead.
+
+The app shows a toast that stays until you dismiss it. It gives:
+
+- the hook's name and the bead's ID;
+- the exit code, or "timed out";
+- the end of stderr (about 2 KB);
+- **Retry** and **Dismiss** buttons.
+
+The server log has the failure too. Retry runs the same command again, with the same environment and stdin.
+
+A success shows a short toast that clears itself. If the command printed anything, the toast includes its last non-empty line of output (up to 200 characters), so a hook can say what it did, for example `PROJ-12: To Do -> In Progress`.

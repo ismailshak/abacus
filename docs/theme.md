@@ -1,18 +1,20 @@
 # Themes
 
-The built-in themes are in `themes/`. Your own themes and overrides go in `~/.config/abacus/themes/<name>.json`.
+The built-in themes are `abacus` (the default), `iceberg`, `neovim`, `night-owl` and `vscode`, in [`themes/`](../themes). Your own themes and your overrides of the built-ins go in `~/.config/abacus/themes/<name>.json`.
 
 ## Choosing a theme
 
-`theme` in `config.json` sets the default theme. `colorScheme` sets the default colour scheme: `system` (follows `prefers-color-scheme`), `light` or `dark`. The built-in default theme is `abacus`.
+`theme` in `config.json` sets the default theme. `colorScheme` sets the default colour scheme: `system` (follows the OS), `light` or `dark`.
 
-Each browser can pick its own theme and scheme from the theme switcher (the palette button in the top bar, or `t`), with no restart. `T` cycles light, dark and system and briefly names the result. For System it also shows whether that is light or dark.
+Each browser can pick its own theme and scheme in the theme menu (the palette button in the top bar, or `t`), with no restart. `T` cycles through light, dark and system, and briefly shows which one you're on. For system, it also says whether that is currently light or dark.
 
-In the switcher, "Default" means the value in `config.json` and "this browser" means the switcher's choice. Picking the theme marked default clears the browser's choice, as does **Use default** in the settings modal.
+In the menu, "Default" means the value in `config.json`, and "this browser" means the menu's own choice. Picking the theme marked default clears the browser's choice. So does **Use default** in Settings.
+
+A URL can also force a theme or scheme with `?theme=<name>` and `?scheme=light|dark|system`. That beats the browser's choice, which beats `config.json`.
 
 ## Overriding a built-in theme
 
-A local file with the same name as a built-in is merged over that built-in. It only needs the keys it changes, and it can use the built-in's palette. This `iceberg.json` changes Iceberg's accent in both schemes:
+A file in your themes directory with the same name as a built-in is merged over that built-in. It only needs the keys it changes, and it can use the built-in's palette. This `iceberg.json` changes Iceberg's accent in both schemes:
 
 ```json
 {
@@ -21,15 +23,14 @@ A local file with the same name as a built-in is merged over that built-in. It o
 }
 ```
 
-`palette`, `tokens` and `dark` merge key by key. `fonts` replaces the built-in's list.
-
-A built-in's `dark` value still applies when you change only the light value. Set both to change both.
-
-The override gets the built-in's value for any token it doesn't set, including tokens added in later versions. If you change a background such as `toast-bg`, check the text colours used on it.
+- `palette`, `tokens` and `dark` merge key by key. `fonts` replaces the built-in's list.
+- A built-in's `dark` value still applies when you change only the light value. To change both, set both.
+- The override gets the built-in's value for any token it doesn't set, including tokens added in later versions.
+- If you change a background such as `toast-bg`, check the text colours used on it.
 
 ## Writing a theme
 
-A file with a new name is a new theme. It needs a `name`, a `palette` and `tokens`. `schemas/theme.schema.json` describes the format.
+A file with a new name is a new theme. It needs a `name`, a `palette` and `tokens`. [`schemas/theme.schema.json`](../schemas/theme.schema.json) describes the format, and you can reference it with `$schema` for editor validation.
 
 ```json
 {
@@ -41,62 +42,46 @@ A file with a new name is a new theme. It needs a `name`, a `palette` and `token
 ```
 
 - `palette` holds named values.
-- `tokens` holds the light values. A value is literal CSS or `$name` for a palette entry. Literal CSS can use other tokens, as in `var(--toast-text)`.
+- `tokens` holds the light values. A value is literal CSS, or `$name` for a palette entry. Literal CSS can use other tokens, as in `var(--toast-text)`.
 - `dark` holds the tokens that differ in dark. Without it, dark uses the light values.
 
-Token and palette names must match `[A-Za-z][A-Za-z0-9-]*`. Values may not contain `; { } < >` or newlines. Custom tokens are allowed.
+Token and palette names must match `[A-Za-z][A-Za-z0-9-]*`. Values may not contain `; { } < >` or newlines. You can add tokens of your own.
 
-### Missing tokens
+You don't have to set every token:
 
-- A token listed in `src/server/token-defaults.ts` gets the default from that file. These defaults use the theme's own tokens, so an older theme keeps its look when abacus adds a token.
-- Any other token gets its value from `abacus`. If the theme is the configured default, a startup warning names these tokens.
+- Most tokens have a default worked out from your theme's other tokens (listed in [`src/server/token-defaults.ts`](../src/server/token-defaults.ts)), so a theme keeps its look when abacus adds tokens.
+- Any other token you leave out comes from `abacus`. If your theme is the default in `config.json`, a startup warning names these tokens.
+
+Load problems:
+
+- **Invalid file:** skipped with a startup warning, along with the built-in it overrides.
+- **Invalid configured default:** startup stops.
 
 ### Tokens
 
-`themes/abacus.json` has an example value for each.
+[`themes/abacus.json`](../themes/abacus.json) has an example value for each.
 
-| Group                | Tokens                                                                                                                                                                              |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Colour scheme        | `color-scheme`                                                                                                                                                                      |
-| Surfaces             | `surface`, `surface-sunken`, `surface-raised`, `surface-overlay`, `surface-side`, `surface-selected`                                                                                |
-| Chrome               | `chrome-bg`, `chrome-text`, `chrome-muted`, `chrome-border`                                                                                                                         |
-| Text and lines       | `text`, `text-muted`, `text-subtle`, `text-on-accent`, `border`, `border-strong`, `card-hover-border`                                                                               |
-| Accent and state     | `accent`, `accent-hover`, `accent-line`, `accent-subtle`, `focus`, `danger-text`, `warning-text`, `text-on-danger`, `scrim`                                                         |
-| Toasts and tooltips  | `toast-bg`, `toast-text` (both also colour tooltips), `tip-title-text`, `tip-label-text`, `tip-id-text`, `tip-size`                                                                 |
-| Shadows              | `shadow-raised`, `shadow-drag`, `shadow-overlay`                                                                                                                                    |
-| Priorities and lanes | `priority-0` to `priority-4`, `lane-backlog`, `lane-progress`, `lane-review`, `lane-done`, `lane-rule-width`                                                                        |
-| Issue types          | `type-feature`, `type-spike`                                                                                                                                                        |
-| Links                | `rel-blocker`, `rel-blocked`, `rel-related` (dependency links), `external-ref-text` (a card's external ref marker)                                                                  |
-| Epic tags            | `epic-saturation`, `epic-lightness` (the hue comes from hashing the epic name), `epic-text-dark`, `epic-text-light` (whichever contrasts more is used)                              |
-| Type                 | `font-ui`, `font-prose` (a bead's text in the modal), `font-mono`, `font-label`, `label-transform`, `label-tracking`, `label-size`, `label-weight`, `title-weight`, `strong-weight` |
-| Shape and motion     | `radius`, `radius-card`, `radius-control`, `radius-pill`, `radius-tag`, `radius-dot`, `dur-fast`, `dur-med`, `ease-out`                                                             |
+| Group                | Tokens                                                                                                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Colour scheme        | `color-scheme`                                                                                                                                                                           |
+| Surfaces             | `surface`, `surface-sunken`, `surface-raised`, `surface-overlay`, `surface-side`, `surface-selected`                                                                                     |
+| Chrome               | `chrome-bg`, `chrome-text`, `chrome-muted`, `chrome-border`                                                                                                                              |
+| Text and lines       | `text`, `text-muted`, `text-subtle`, `text-on-accent`, `border`, `border-strong`, `card-hover-border`                                                                                    |
+| Accent and state     | `accent`, `accent-hover`, `accent-line`, `accent-subtle`, `focus`, `danger-text`, `warning-text`, `text-on-danger`, `scrim`                                                              |
+| Toasts and tooltips  | `toast-bg`, `toast-text` (both also colour tooltips), `tip-title-text`, `tip-label-text`, `tip-id-text`, `tip-size`                                                                      |
+| Shadows              | `shadow-raised`, `shadow-drag`, `shadow-overlay`                                                                                                                                         |
+| Priorities and lanes | `priority-0` to `priority-4`, `lane-backlog`, `lane-progress`, `lane-review`, `lane-done` (`lane-<key>` for each lane key), `lane-rule-width`                                            |
+| Issue types          | `type-feature`, `type-spike`                                                                                                                                                             |
+| Links                | `rel-blocker`, `rel-blocked`, `rel-related` (dependency links), `external-ref-text` (a card's external ref marker)                                                                       |
+| Epic tags            | `epic-saturation`, `epic-lightness` (the hue comes from hashing the epic name), `epic-text-dark`, `epic-text-light` (whichever contrasts more is used)                                   |
+| Type                 | `font-ui`, `font-prose` (a bead's text in the bead modal), `font-mono`, `font-label`, `label-transform`, `label-tracking`, `label-size`, `label-weight`, `title-weight`, `strong-weight` |
+| Shape and motion     | `radius`, `radius-card`, `radius-control`, `radius-pill`, `radius-tag`, `radius-dot`, `dur-fast`, `dur-med`, `ease-out`                                                                  |
 
 ### Fonts
 
-Fonts go in the `fonts` array. A string is an `@import` stylesheet URL. An object declares an `@font-face` with `family`, optional `weight`, `style` and `display`, and one of:
+Fonts go in the `fonts` array. Each entry is either:
 
-- `src`: an http or https URL.
-- `file`: the name of a font file next to the theme in `~/.config/abacus/themes/`, served at `/theme-fonts/<theme>/<file>`. Only local files can use it. A missing file logs a warning and the font stack falls back.
-
-## How themes are served
-
-At startup the server loads and validates the built-in and local themes. An invalid local file is skipped with a warning, along with the built-in it overrides. An invalid configured theme stops startup.
-
-`/theme.css` serves the tokens as custom properties on `:root`, plus `color-scheme`. Dark values are emitted only where they differ from light. The theme and the scheme each come from the first valid value of:
-
-1. The `?theme=` or `?scheme=` query parameter.
-2. The `abacus-theme` or `abacus-scheme` cookie, which the switcher sets for a year on path `/`. Choosing the default clears it.
-3. `config.json`.
-
-`GET /api/themes` lists the available themes: `{ themes: [{ name, label, source }], defaultTheme, defaultScheme }`.
-
-## Adding a token
-
-Adding a token must not change how existing themes look.
-
-1. Add it to `TOKEN_DEFAULTS` in `src/server/token-defaults.ts`. The default reproduces how the element looked before, using tokens that have no default themselves.
-2. Set it in every built-in theme, and in `dark` where that differs.
-3. Use it as `var(--name)`, with no fallback in the component.
-4. Add it to the table above.
-
-Renaming or removing a token is a breaking change.
+- a string: a stylesheet URL to `@import`;
+- an object: an `@font-face`, with `family`, optional `weight`, `style` and `display`, and one of:
+  - `src`: an http or https URL;
+  - `file`: the name of a font file next to the theme in `~/.config/abacus/themes/`. Only themes in that directory can use `file`. If the file is missing, a warning is logged and the font falls back to the next one in the stack.
