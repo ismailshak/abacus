@@ -149,6 +149,7 @@ export async function main(assets: EmbeddedAssets = {}): Promise<void> {
   const store: BeadStore = new BeadStore({
     backend,
     buckets: config.buckets,
+    waitingPrefix: config.attention.waitingPrefix,
     me: config.me,
     log: console.error,
     onConfirmed: (m, before, after) => hooks.onConfirmed(m, before, after),

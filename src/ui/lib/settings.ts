@@ -1,13 +1,15 @@
 /**
  * The settings dialog's form (SettingsDialog.svelte) and how it becomes a PUT /api/config body, plus how a
- * saved config is applied to the live one. Pure, so it can be tested.
+ * saved config is applied to the live one. Most of it is pure, so it can be tested; `saveSettings` is the one
+ * PUT /api/config client, used by the dialog and the drawer, and so does I/O.
  *
  * The form holds every field as the user sees it. `settingsUpdate` sends only what differs from the
  * running config; the server writes it to config.json, removing a key put back to its default. A cleared
  * field means "back to the default": an empty number or status name is sent as null.
  */
 import type { Scheme } from "../../shared/theme-choice.ts";
-import type { Config, SettingsUpdate } from "../../shared/types.ts";
+import type { Config, SettingsAttentionKey, SettingsResponse, SettingsUpdate } from "../../shared/types.ts";
+import { errorMessage } from "./api-error.ts";
 
 type BoardSettings = Omit<Config["board"], "lanes">;
 
@@ -19,7 +21,7 @@ export interface SettingsForm {
   /** Numbers are null while their field is empty. */
   board: { [K in keyof BoardSettings]: BoardSettings[K] extends number ? number | null : BoardSettings[K] };
   attention: {
-    [K in keyof Config["attention"]]: Config["attention"][K] extends number ? number | null : Config["attention"][K];
+    [K in SettingsAttentionKey]: Config["attention"][K] extends number ? number | null : Config["attention"][K];
   };
   digest: { on: boolean; at: string; workdaysOnly: boolean; overdue: boolean };
   /** One row per status; an empty name goes back to the default. */
@@ -43,8 +45,9 @@ const ATTENTION_KEYS = [
   "dueSoonDays",
   "staleActiveDays",
   "staleOpenDays",
+  "showWaiting",
   "dockBadge",
-] as const satisfies readonly (keyof Config["attention"])[];
+] as const satisfies readonly SettingsAttentionKey[];
 
 const byName = (a: string, b: string) => a.localeCompare(b);
 
@@ -133,6 +136,25 @@ export function settingsUpdate(form: SettingsForm, config: Config): SettingsUpda
   if (!sameRecord(names, config.buckets.names)) out.buckets = { names };
 
   return out;
+}
+
+/**
+ * PUT /api/config. Resolves with the saved config; rejects with a message fit to show: the server's reason
+ * when it refused the change, or that it couldn't be reached.
+ */
+export async function saveSettings(update: SettingsUpdate): Promise<SettingsResponse> {
+  let res: Response;
+  try {
+    res = await fetch("/api/config", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(update),
+    });
+  } catch {
+    throw new Error("Couldn't reach the server; nothing was saved.");
+  }
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return (await res.json()) as SettingsResponse;
 }
 
 export const isEmptyUpdate = (u: SettingsUpdate): boolean => Object.keys(u).length === 0;

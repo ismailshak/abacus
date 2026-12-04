@@ -65,19 +65,26 @@ Your `lanes` array replaces them, so list every lane you want.
 
 | Key           | Default                                                                                 | Meaning                                                                                               |
 | ------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `statusNames` | `open` "Open", `in_progress` "In progress", `review` "Review", …                        | Display names for bd statuses. An unnamed status shows as itself. Settings lists every status bd has. |
+| `statusNames` | `open` "Open", `in_progress` "In progress", `review` "In review", …                     | Display names for bd statuses. An unnamed status shows as itself. Settings lists every status bd has. |
 | `priorities`  | `["Drop everything", "This week's focus", "Normal backlog", "Nice to have", "Someday"]` | Names for P0 to P4. A missing one shows as `P<n>`.                                                    |
 
 ## Attention
 
 `attention` sets the [needs-attention drawer](using.md#needs-attention), in calendar days:
 
-| Key               | Default | Meaning                                                         |
-| ----------------- | ------- | --------------------------------------------------------------- |
-| `dueSoonDays`     | `7`     | "Due soon" covers beads due within this many days.              |
-| `staleActiveDays` | `7`     | An in-progress (or `review`) bead untouched this long is stale. |
-| `staleOpenDays`   | `30`    | Any other open bead untouched this long is stale.               |
-| `dockBadge`       | `true`  | Desktop app: show the overdue count on the Dock icon.           |
+| Key               | Default                     | Meaning                                                                                           |
+| ----------------- | --------------------------- | ------------------------------------------------------------------------------------------------- |
+| `dueSoonDays`     | `7`                         | "Due soon" covers beads due within this many days.                                                |
+| `staleActiveDays` | `7`                         | A bead in one of `activeStatuses` untouched this long is stale.                                   |
+| `staleOpenDays`   | `30`                        | Any other open bead untouched this long is stale.                                                 |
+| `activeStatuses`  | `["in_progress", "review"]` | bd statuses that count as moving. A list here replaces the default. Not in Settings.              |
+| `waitingPrefix`   | `"waiting:"`                | Label prefix that marks who a bead waits on (`waiting:sam`). `""` turns it off. Not in Settings.  |
+| `showWaiting`     | `true`                      | Show the Waiting on column and the waiting chips. The needs-attention drawer has a switch for it. |
+| `dockBadge`       | `true`                      | Desktop app: show the overdue count on the Dock icon.                                             |
+
+`activeStatuses` and `waitingPrefix` are file-only, and `waitingPrefix` needs a restart. `showWaiting` is also in Settings, and the drawer's Waiting on switch writes it. With `"showWaiting": false`, or `"waitingPrefix": ""`, the drawer drops its Waiting on column and cards and bead panels stop showing waiting chips.
+
+The progress bar on epic rows follows the board: one segment per lane, worded by the display name of the status the lane writes (`statusNames`), plus fixed segments for done and deferred. A config with no `review` lane counts review beads with the first lane.
 
 ## Digest
 

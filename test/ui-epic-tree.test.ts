@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { DEFAULT_CONFIG } from "../src/server/defaults.ts";
 import { indexGraph } from "../src/shared/graph.ts";
-import type { Bead, Config } from "../src/shared/types.ts";
+import type { Bead, Config, Lane } from "../src/shared/types.ts";
 import {
   buildEpicTree,
   bucketKey,
@@ -12,6 +13,7 @@ import {
   rollup,
   rollupLines,
   segmentOf,
+  segmentsFor,
   stepEpic,
   treeFocusRule,
   visibleRow,
@@ -22,7 +24,17 @@ import { settle } from "../src/ui/lib/roving-focus.ts";
 import { bead, ID_BUCKETS, LABEL_BUCKETS } from "./support/fakes.ts";
 
 const NOW = Date.parse("2026-11-17T12:00:00Z");
-const CONFIG = { buckets: { ...LABEL_BUCKETS, names: { "b-work": "Work", "b-side": "Side projects" } } };
+const LANES: Lane[] = [
+  { key: "backlog", name: "Backlog", statuses: ["open", "blocked"], write: "open", sort: "priority" },
+  { key: "progress", name: "In Progress", statuses: ["in_progress"], write: "in_progress", sort: "started" },
+  { key: "review", name: "Review", statuses: ["review"], write: "review", sort: "started" },
+  { key: "done", name: "Done", statuses: ["closed"], write: "closed", sort: "recent" },
+];
+const CONFIG = {
+  buckets: { ...LABEL_BUCKETS, names: { "b-work": "Work", "b-side": "Side projects" } },
+  board: { lanes: LANES },
+  statusNames: DEFAULT_CONFIG.statusNames,
+};
 
 const epic = (id: string, over: Partial<Bead> = {}) => bead(id, { issue_type: "epic", ...over });
 const task = (id: string, parent: string | null, over: Partial<Bead> = {}) => bead(id, { parent, labels: [], ...over });
@@ -30,7 +42,11 @@ const blocks = (on: string) => [{ issue_id: "", depends_on_id: on, type: "blocks
 
 function tree(
   beads: Bead[],
-  over: { showClosed?: boolean; folds?: Record<string, boolean>; config?: Pick<Config, "buckets"> } = {},
+  over: {
+    showClosed?: boolean;
+    folds?: Record<string, boolean>;
+    config?: Pick<Config, "buckets" | "statusNames"> & { board: Pick<Config["board"], "lanes"> };
+  } = {},
 ): EpicTreeView {
   return buildEpicTree(indexGraph(beads), over.config ?? CONFIG, {
     now: NOW,
@@ -49,15 +65,42 @@ const epicRow = (view: EpicTreeView, id: string) => {
 };
 
 describe("segments", () => {
-  test("each status lands in its segment; blocked and custom statuses count as open", () => {
-    expect(segmentOf(bead("a", { status: "closed" }), NOW)).toBe("closed");
-    expect(segmentOf(bead("a", { status: "review" }), NOW)).toBe("review");
-    expect(segmentOf(bead("a", { status: "in_progress" }), NOW)).toBe("progress");
-    expect(segmentOf(bead("a", { status: "deferred" }), NOW)).toBe("deferred");
-    expect(segmentOf(bead("a", { defer_until: "2026-12-01T00:00:00Z" }), NOW)).toBe("deferred");
-    expect(segmentOf(bead("a", { defer_until: "2026-11-01T00:00:00Z" }), NOW)).toBe("open");
-    expect(segmentOf(bead("a", { status: "blocked" }), NOW)).toBe("open");
-    expect(segmentOf(bead("a", { status: "triage" }), NOW)).toBe("open");
+  test("each status lands in its segment; blocked and custom statuses count with the first lane", () => {
+    const seg = (over: Partial<Bead>) => segmentOf(bead("a", over), NOW, LANES);
+    expect(seg({ status: "closed" })).toBe("closed");
+    expect(seg({ status: "review" })).toBe("lane:review");
+    expect(seg({ status: "in_progress" })).toBe("lane:progress");
+    expect(seg({ status: "deferred" })).toBe("deferred");
+    expect(seg({ defer_until: "2026-12-01T00:00:00Z" })).toBe("deferred");
+    expect(seg({ defer_until: "2026-11-01T00:00:00Z" })).toBe("lane:backlog");
+    expect(seg({ status: "blocked" })).toBe("lane:backlog");
+    expect(seg({ status: "triage" })).toBe("lane:backlog");
+  });
+
+  test("a config with no review lane counts review beads with the first lane", () => {
+    const lanes = LANES.filter((l) => l.key !== "review");
+    expect(segmentOf(bead("a", { status: "review" }), NOW, lanes)).toBe("lane:backlog");
+    expect(segmentsFor(lanes, CONFIG.statusNames).map((s) => s.id)).toEqual([
+      "closed",
+      "lane:progress",
+      "lane:backlog",
+      "deferred",
+    ]);
+  });
+});
+
+describe("segments with a closed-only first lane", () => {
+  test("lane 0 keeps its segment, so a status in no lane is still counted", () => {
+    const lanes: Lane[] = [
+      { key: "done", name: "Done", statuses: ["closed"], write: "closed", sort: "recent" },
+      { key: "progress", name: "In Progress", statuses: ["in_progress"], write: "in_progress", sort: "started" },
+    ];
+    const ids = segmentsFor(lanes, CONFIG.statusNames).map((s) => s.id);
+    expect(ids).toContain("lane:done");
+    const beads = [bead("a", { status: "triage" }), bead("b", { status: "in_progress" })];
+    const r = rollup(beads, indexGraph(beads).byId, NOW, lanes, CONFIG.statusNames);
+    expect(r.counts).toMatchObject({ "lane:done": 1, "lane:progress": 1 });
+    expect(r.total).toBe(2);
   });
 });
 
@@ -75,7 +118,13 @@ describe("roll-ups", () => {
     const e = epicRow(view, "e").rollup;
     expect(e.total).toBe(5);
     expect(e.done).toBe(1);
-    expect(e.counts).toEqual({ closed: 1, review: 1, progress: 1, open: 1, deferred: 1 });
+    expect(e.counts).toEqual({
+      closed: 1,
+      "lane:review": 1,
+      "lane:progress": 1,
+      "lane:backlog": 1,
+      deferred: 1,
+    });
     expect(epicRow(view, "s").rollup.total).toBe(3);
   });
 
@@ -125,6 +174,8 @@ describe("next ready child", () => {
       beads.filter((b) => b.parent === "e"),
       indexGraph(beads).byId,
       NOW,
+      LANES,
+      CONFIG.statusNames,
     );
     expect(r.next?.id).toBe("old");
     expect(r.ready).toBe(3);
@@ -189,7 +240,7 @@ describe("the No epic row", () => {
     if (row?.kind !== "loose") return;
     expect(row.rollup.total).toBe(3);
     expect(row.rollup.done).toBe(0);
-    expect(row.rollup.counts.progress).toBe(1);
+    expect(row.rollup.counts["lane:progress"]).toBe(1);
     expect(row.rollup.next?.id).toBe("b");
     expect(view.byKey.get(looseKey("b-side"))?.kind).toBe("loose");
   });
@@ -362,7 +413,7 @@ describe("tooltip lines", () => {
 });
 
 describe("buckets from the id", () => {
-  const config = { buckets: ID_BUCKETS };
+  const config = { buckets: ID_BUCKETS, board: { lanes: LANES }, statusNames: CONFIG.statusNames };
 
   test("epics and loose beads are placed by id key, named from config", () => {
     const view = tree(

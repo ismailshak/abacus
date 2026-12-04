@@ -13,13 +13,10 @@
 -->
 <script lang="ts">
   import { epicColorKey, shortTitle } from "../lib/bead-info.ts";
-  import { laneIndexFor } from "../lib/board.ts";
   import { getApp } from "../lib/context.ts";
   import { dueInfo } from "../lib/dates.ts";
   import { epicStyle } from "../lib/epic.svelte.ts";
   import {
-    SEGMENTS,
-    SEGMENT_WORDS,
     buildEpicTree,
     firstChild,
     foldTarget,
@@ -29,7 +26,7 @@
     stepEpic,
     treeFocusRule,
     type Rollup,
-    type Segment,
+    type SegmentDef,
     type TreeMove,
     type TreeRow,
   } from "../lib/epic-tree.ts";
@@ -67,22 +64,8 @@
   });
   const epicCount = $derived(view.rows.reduce((n, r) => n + (r.kind === "epic" ? 1 : 0), 0));
 
-  /** Each segment takes the colour of the board lane that holds its status. */
-  const SEGMENT_STATUS: Record<Segment, string> = {
-    closed: "closed",
-    review: "review",
-    progress: "in_progress",
-    open: "open",
-    deferred: "deferred",
-  };
-  const segColor = $derived(
-    Object.fromEntries(
-      SEGMENTS.map((s) => {
-        const lane = config.board.lanes[laneIndexFor(SEGMENT_STATUS[s], config.board.lanes)];
-        return [s, lane ? `var(--lane-${lane.key}, var(--text-subtle))` : "var(--text-subtle)"];
-      }),
-    ) as Record<Segment, string>,
-  );
+  /** Each segment takes the colour of its board lane. */
+  const segColor = (s: SegmentDef): string => `var(--lane-${s.lane}, var(--text-subtle))`;
 
   // ---- Focus ----
 
@@ -318,8 +301,9 @@
   }
 
   const barLabel = (r: Rollup): string =>
-    SEGMENTS.filter((s) => r.counts[s] > 0)
-      .map((s) => `${r.counts[s]} ${SEGMENT_WORDS[s]}`)
+    r.segments
+      .filter((s) => r.counts[s.id]! > 0)
+      .map((s) => `${r.counts[s.id]} ${s.word}`)
       .join(", ") || "No work";
 </script>
 
@@ -350,7 +334,7 @@
 {#snippet rowTipContent(row: TreeRow)}
   {#if row.kind !== "bucket"}
     {@const r = row.rollup}
-    {@const rest = SEGMENTS.filter((s) => s !== "closed" && r.counts[s] > 0)}
+    {@const rest = r.segments.filter((s) => s.id !== "closed" && r.counts[s.id]! > 0)}
     <div class="tip-head">
       {#if row.kind === "epic"}
         <span class="tip-title">{row.bead.title}</span>
@@ -373,10 +357,10 @@
         {#if rest.length > 0}
           <dt>{row.kind === "epic" ? "Remaining" : "Open"}</dt>
           <dd class="tip-counts">
-            {#each rest as s (s)}
+            {#each rest as s (s.id)}
               <span class="tip-count"
-                ><span class="tip-dot" data-seg={s} style:--seg={segColor[s]}></span>{r.counts[s]}
-                {SEGMENT_WORDS[s]}</span
+                ><span class="tip-dot" data-seg={s.id} style:--seg={segColor(s)}></span>{r.counts[s.id]}
+                {s.word}</span
               >
             {/each}
           </dd>
@@ -408,9 +392,9 @@
 {#snippet measures(row: TreeRow & { rollup: Rollup })}
   {@const r = row.rollup}
   <span class="bar" role="img" aria-label={barLabel(r)}>
-    {#each SEGMENTS as s (s)}
-      {#if r.counts[s] > 0}
-        <span class="seg" data-seg={s} style:flex-grow={r.counts[s]} style:--seg={segColor[s]}></span>
+    {#each r.segments as s (s.id)}
+      {#if r.counts[s.id]! > 0}
+        <span class="seg" data-seg={s.id} style:flex-grow={r.counts[s.id]} style:--seg={segColor(s)}></span>
       {/if}
     {/each}
   </span>

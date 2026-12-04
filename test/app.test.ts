@@ -18,7 +18,7 @@ const assets: Record<string, string> = { "/index.html": "<html>ui</html>", "/ass
 const runtime = fakeRuntime({ staticAsset: async (p) => (assets[p] ? new Response(assets[p]) : null) });
 
 async function app(backend = new FakeBackend([bead("t-1"), bead("t-2")])) {
-  const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "" });
+  const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, waitingPrefix: "waiting:", me: "" });
   return createApp({ runtime, loaded: await loadConfig(runtime), store });
 }
 
@@ -74,7 +74,12 @@ describe("createApp", () => {
             : null,
       readFile: async (p) => (p === `${dir}/F.woff2` || p === `${dir}/secret.woff2` ? new Uint8Array([1, 2, 3]) : null),
     });
-    const store = new BeadStore({ backend: new FakeBackend([]), buckets: LABEL_BUCKETS, me: "" });
+    const store = new BeadStore({
+      backend: new FakeBackend([]),
+      buckets: LABEL_BUCKETS,
+      waitingPrefix: "waiting:",
+      me: "",
+    });
     const a = createApp({ runtime: rt, loaded: await loadConfig(rt), store });
     const ok = await a.request("/theme-fonts/mine/F.woff2");
     expect(ok.headers.get("content-type")).toBe("font/woff2");
@@ -171,6 +176,7 @@ describe("hooks over the API", () => {
     const store: BeadStore = new BeadStore({
       backend,
       buckets: LABEL_BUCKETS,
+      waitingPrefix: "waiting:",
       me: "",
       onConfirmed: (m, b, a) => hooks.onConfirmed(m, b, a),
     });
@@ -271,7 +277,12 @@ describe("themes", () => {
   async function themedApp(config?: object) {
     const rt = themed(config);
     const loaded = await loadConfig(rt);
-    const store = new BeadStore({ backend: new FakeBackend([]), buckets: LABEL_BUCKETS, me: "" });
+    const store = new BeadStore({
+      backend: new FakeBackend([]),
+      buckets: LABEL_BUCKETS,
+      waitingPrefix: "waiting:",
+      me: "",
+    });
     return { app: createApp({ runtime: rt, loaded, store }), loaded };
   }
   const css = async (a: Awaited<ReturnType<typeof themedApp>>["app"], url: string, cookie?: string) =>
@@ -362,7 +373,12 @@ describe("themes", () => {
         readTextFile: async (p) => files[p] ?? null,
         listDir: async (p) => (p === DIR ? ["default.json"] : []),
       });
-      const store = new BeadStore({ backend: new FakeBackend([]), buckets: LABEL_BUCKETS, me: "" });
+      const store = new BeadStore({
+        backend: new FakeBackend([]),
+        buckets: LABEL_BUCKETS,
+        waitingPrefix: "waiting:",
+        me: "",
+      });
       return css(createApp({ runtime: rt, loaded: await loadConfig(rt), store }), url, cookie);
     };
     expect(await served({ theme: "default" }, "/theme.css")).toContain("--surface: #abcdef;");
@@ -411,7 +427,12 @@ describe("themes", () => {
       readFile: async (p) => (p === `${DIR}/a.json`.replace("a.json", "F.woff2") ? new Uint8Array([1]) : null),
       listDir: async (p) => (p === DIR ? ["a.json", "b.json"] : []),
     });
-    const store = new BeadStore({ backend: new FakeBackend([]), buckets: LABEL_BUCKETS, me: "" });
+    const store = new BeadStore({
+      backend: new FakeBackend([]),
+      buckets: LABEL_BUCKETS,
+      waitingPrefix: "waiting:",
+      me: "",
+    });
     const a = createApp({ runtime: rt, loaded: await loadConfig(rt), store });
     expect((await a.request("/theme-fonts/a/F.woff2")).status).toBe(200);
     expect((await a.request("/theme-fonts/b/F.woff2")).status).toBe(200);

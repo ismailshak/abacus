@@ -1,10 +1,19 @@
 /**
- * The `waiting:<name>` label convention: a bead blocked on someone outside the team carries one label per
- * person, e.g. `waiting:sam` (a bead can carry several). Shared by the server (which reads when each label
- * was added) and the UI (chips on the board, the drawer's Waiting on column). Pure.
+ * The waiting-label convention: a bead blocked on someone outside the team carries one label per person, the
+ * configured prefix plus a name, e.g. `waiting:sam` (a bead can carry several). The prefix is
+ * `attention.waitingPrefix`; "" turns the convention off, so no label counts. Shared by the server (which reads
+ * when each label was added) and the UI (chips on the board, the drawer's Waiting on column). Pure.
  */
 
-export const WAITING_PREFIX = "waiting:";
+/** Whether `label` is a waiting label under `prefix`. Always false when the prefix is "". */
+export function isWaitingLabel(label: string, prefix: string): boolean {
+  return prefix !== "" && label.startsWith(prefix);
+}
+
+/** The prefix in effect: "" while the feature is switched off (`attention.showWaiting`) or has no prefix. */
+export function waitingPrefixIn(attention: { waitingPrefix: string; showWaiting: boolean }): string {
+  return attention.showWaiting ? attention.waitingPrefix : "";
+}
 
 export interface WaitingPerson {
   /** The raw label, "waiting:sam". */
@@ -22,13 +31,13 @@ export function waitingName(slug: string): string {
     .join(" ");
 }
 
-/** The people a bead waits on, sorted by name; an empty `waiting:` is ignored. Labels with the same name count once. */
-export function waitingPeople(labels: readonly string[]): WaitingPerson[] {
+/** The people a bead waits on, sorted by name; a label that is only the prefix is ignored. Labels with the same name count once. */
+export function waitingPeople(labels: readonly string[], prefix: string): WaitingPerson[] {
   const seen = new Set<string>();
   const out: WaitingPerson[] = [];
   for (const label of labels) {
-    if (!label.startsWith(WAITING_PREFIX)) continue;
-    const name = waitingName(label.slice(WAITING_PREFIX.length));
+    if (!isWaitingLabel(label, prefix)) continue;
+    const name = waitingName(label.slice(prefix.length));
     if (name === "" || seen.has(name)) continue;
     seen.add(name);
     out.push({ label, name });
@@ -37,7 +46,7 @@ export function waitingPeople(labels: readonly string[]): WaitingPerson[] {
 }
 
 /** The chip text for a waiting label ("waiting on Sam"), or null for any other label. */
-export function waitingChipText(label: string): string | null {
-  const person = waitingPeople([label])[0];
+export function waitingChipText(label: string, prefix: string): string | null {
+  const person = waitingPeople([label], prefix)[0];
   return person ? `waiting on ${person.name}` : null;
 }

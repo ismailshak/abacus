@@ -9,6 +9,7 @@ async function setup(beads = [bead("t-1"), bead("t-2")], opts: { logs?: string[]
   const store = new BeadStore({
     backend,
     buckets: LABEL_BUCKETS,
+    waitingPrefix: "waiting:",
     me: "",
     retryMs: 5,
     retryMaxMs: 10,
@@ -80,7 +81,7 @@ describe("BeadStore write errors", () => {
 describe("BeadStore load errors", () => {
   test("mutating before the first load reports unavailable", async () => {
     const backend = new FakeBackend([bead("t-1")]);
-    const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "" });
+    const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, waitingPrefix: "waiting:", me: "" });
     const res = await store.mutate({ op: "priority", id: "t-1", priority: 0 });
     expect(res.ok === false && res.error.code).toBe("unavailable");
   });
@@ -119,6 +120,7 @@ describe("BeadStore load errors", () => {
     const store = new BeadStore({
       backend,
       buckets: LABEL_BUCKETS,
+      waitingPrefix: "waiting:",
       me: "",
       retryMs: 5,
       retryMaxMs: 10,
@@ -176,7 +178,7 @@ describe("BeadStore listeners and waiting", () => {
       if (id === "t-1") throw new Error("history failed");
       return real(id);
     };
-    const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "" });
+    const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, waitingPrefix: "waiting:", me: "" });
     await store.start();
     const res = await store.waitingSince();
     expect(Object.keys(res.since)).toEqual(["t-2"]);
@@ -186,7 +188,7 @@ describe("BeadStore listeners and waiting", () => {
   test("waitingSince asks the backend again only when updated_at changes", async () => {
     const backend = new FakeBackend([bead("t-1", { labels: ["waiting:amy"] })]);
     backend.labelAdds.set("t-1", [{ label: "waiting:amy", at: "2026-03-01T00:00:00Z" }]);
-    const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "" });
+    const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, waitingPrefix: "waiting:", me: "" });
     await store.start();
     await store.waitingSince();
     await store.waitingSince();
@@ -200,7 +202,7 @@ describe("BeadStore listeners and waiting", () => {
       { label: "waiting:amy", at: "2026-03-05T00:00:00Z" },
       { label: "waiting:amy", at: "2026-03-01T00:00:00Z" },
     ]);
-    const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "" });
+    const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, waitingPrefix: "waiting:", me: "" });
     await store.start();
     expect((await store.waitingSince()).since["t-1"]).toEqual({ "waiting:amy": "2026-03-05T00:00:00Z" });
     store.stop();
@@ -212,7 +214,12 @@ describe("BeadStore listeners and waiting", () => {
         throw new Error("comments boom");
       },
     };
-    const store = new BeadStore({ backend: backend as BeadsBackend, buckets: LABEL_BUCKETS, me: "" });
+    const store = new BeadStore({
+      backend: backend as BeadsBackend,
+      buckets: LABEL_BUCKETS,
+      waitingPrefix: "waiting:",
+      me: "",
+    });
     await expect(store.comments("t-1")).rejects.toThrow("comments boom");
   });
 });

@@ -42,13 +42,16 @@
     "dueSoonDays": 7,
     "staleActiveDays": 7,
     "staleOpenDays": 30,
+    "activeStatuses": ["in_progress", "review"],
+    "waitingPrefix": "waiting:",
+    "showWaiting": true,
     "dockBadge": true
   },
   "digest": { "at": "16:30", "workdaysOnly": true, "overdue": true },
   "statusNames": {
     "open": "Open",
     "in_progress": "In progress",
-    "review": "Review",
+    "review": "In review",
     "closed": "Closed",
     "deferred": "Deferred",
     "blocked": "Blocked"

@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { bucketsEditable, bucketsOf, isBucketLabel } from "../../../shared/graph.ts";
-  import { waitingChipText } from "../../../shared/waiting.ts";
+  import { waitingChipText, waitingPrefixIn } from "../../../shared/waiting.ts";
   import type { Bead } from "../../../shared/types.ts";
   import type { BeadActions } from "../../lib/bead-actions.svelte.ts";
   import { getApp } from "../../lib/context.ts";
@@ -192,8 +192,8 @@
     <dd>
       <ul class="chips">
         {#each freeLabels as l (l)}
-          <li class:waiting={waitingChipText(l) !== null}>
-            <span>{waitingChipText(l) ?? l}</span>
+          <li class:waiting={waitingChipText(l, waitingPrefixIn(config.attention)) !== null}>
+            <span>{waitingChipText(l, waitingPrefixIn(config.attention)) ?? l}</span>
             <button
               type="button"
               aria-label="Remove label {l}"
@@ -338,7 +338,7 @@
     border: 1px solid var(--border);
     font-size: 12px;
   }
-  /* A waiting:<name> label reads as a person ("waiting on Sam"), like the card's chip. */
+  /* A waiting label (waiting:<name> by default) reads as a person ("waiting on Sam"), like the card's chip. */
   .chips li.waiting {
     color: var(--text-muted);
   }

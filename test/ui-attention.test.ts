@@ -22,13 +22,23 @@ const NOW = new Date(2026, 10, 17, 14, 30).getTime();
 /** An ISO instant on local day `day` of November 2026 (hour is local; due dates sit at local midnight). */
 const nov = (day: number, hour = 0): string => new Date(2026, 10, day, hour).toISOString();
 
+const SETTINGS: AttentionInput["settings"] = {
+  dueSoonDays: 7,
+  staleActiveDays: 7,
+  staleOpenDays: 30,
+  activeStatuses: ["in_progress", "review"],
+  waitingPrefix: "waiting:",
+  showWaiting: true,
+  dockBadge: true,
+};
+
 function input(beads: Bead[], over: Partial<AttentionInput> = {}): AttentionInput {
   return {
     beads,
     byId: new Map(beads.map((b) => [b.id, b])),
     now: NOW,
     me: "me",
-    settings: { dueSoonDays: 7, staleActiveDays: 7, staleOpenDays: 30, dockBadge: true },
+    settings: SETTINGS,
     ...over,
   };
 }
@@ -195,18 +205,15 @@ describe("selectDueSoon", () => {
   test("the window is inclusive of its last day and exclusive beyond it", () => {
     const beads = [bead("proj-edge", { due_at: nov(24) }), bead("proj-out", { due_at: nov(25) })];
     expect(ids(selectDueSoon(input(beads)))).toEqual(["proj-edge"]);
-    expect(
-      ids(
-        selectDueSoon(
-          input(beads, { settings: { dueSoonDays: 8, staleActiveDays: 7, staleOpenDays: 30, dockBadge: true } }),
-        ),
-      ),
-    ).toEqual(["proj-edge", "proj-out"]);
+    expect(ids(selectDueSoon(input(beads, { settings: { ...SETTINGS, dueSoonDays: 8 } })))).toEqual([
+      "proj-edge",
+      "proj-out",
+    ]);
   });
 
   test("a window of 0 days lists only what is due today", () => {
     const beads = [bead("proj-today", { due_at: nov(17) }), bead("proj-tomorrow", { due_at: nov(18) })];
-    const settings = { dueSoonDays: 0, staleActiveDays: 7, staleOpenDays: 30, dockBadge: true };
+    const settings = { ...SETTINGS, dueSoonDays: 0 };
     expect(ids(selectDueSoon(input(beads, { settings })))).toEqual(["proj-today"]);
   });
 
@@ -291,8 +298,19 @@ describe("selectStale", () => {
       bead("proj-b", { updated_at: nov(12, 12) }),
     ];
     expect(ids(selectStale(input(beads)))).toEqual([]);
-    const settings = { dueSoonDays: 7, staleActiveDays: 2, staleOpenDays: 5, dockBadge: true };
+    const settings = { ...SETTINGS, staleActiveDays: 2, staleOpenDays: 5 };
     expect(ids(selectStale(input(beads, { settings })))).toEqual(["proj-b", "proj-a"]);
+  });
+
+  test("which statuses count as active comes from settings", () => {
+    const beads = [
+      bead("proj-a", { status: "review", updated_at: nov(5, 12) }),
+      bead("proj-b", { status: "in_progress", updated_at: nov(5, 12) }),
+    ];
+    const settings = { ...SETTINGS, activeStatuses: ["in_progress"] };
+    // Both are 12 days old: in_progress is past the 7-day active line, review only meets the 30-day open one.
+    expect(ids(selectStale(input(beads, { settings })))).toEqual(["proj-b"]);
+    expect(ids(selectStale(input(beads))).sort()).toEqual(["proj-a", "proj-b"]);
   });
 
   test("closed and deferred beads are excluded, including ones deferred by date; blocked uses the open threshold", () => {
@@ -313,6 +331,22 @@ describe("selectStale", () => {
 describe("selectWaiting", () => {
   const waiting = (id: string, labels: string[], over: Partial<Bead> = {}): Bead =>
     bead(id, { labels: ["b-work", ...labels], updated_at: nov(15, 9), ...over });
+
+  test("the prefix comes from settings; an empty one lists nothing and drops the column", () => {
+    const beads = [waiting("proj-1", ["waiting:sam"]), waiting("proj-2", ["on:ben"])];
+    const custom = input(beads, { settings: { ...SETTINGS, waitingPrefix: "on:" } });
+    expect(selectWaiting(custom).map((r) => [r.id, r.person])).toEqual([["proj-2", "Ben"]]);
+    const off = input(beads, { settings: { ...SETTINGS, waitingPrefix: "" } });
+    expect(selectWaiting(off)).toEqual([]);
+    expect(attentionColumns(off).map((c) => c.kind)).toEqual(["overdue", "dueSoon", "stale"]);
+    expect(attentionColumns(input(beads)).map((c) => c.kind)).toContain("waiting");
+  });
+
+  test("showWaiting off drops the column and the rows without touching the prefix", () => {
+    const off = input([waiting("proj-1", ["waiting:sam"])], { settings: { ...SETTINGS, showWaiting: false } });
+    expect(selectWaiting(off)).toEqual([]);
+    expect(attentionColumns(off).map((c) => c.kind)).not.toContain("waiting");
+  });
 
   test("one row per waiting label, sorted by name, with the capitalised name as the person chip", () => {
     const rows = selectWaiting(
@@ -397,11 +431,12 @@ describe("selectWaiting", () => {
   });
 
   test("waitingKey changes with the waiting labels and updated_at, and is empty when nothing waits", () => {
-    expect(waitingKey([bead("proj-1")])).toBe("");
-    const a = waitingKey([waiting("proj-1", ["waiting:sam"])]);
+    expect(waitingKey([bead("proj-1")], "waiting:")).toBe("");
+    const a = waitingKey([waiting("proj-1", ["waiting:sam"])], "waiting:");
     expect(a).not.toBe("");
-    expect(waitingKey([waiting("proj-1", ["waiting:sam"], { updated_at: nov(16) })])).not.toBe(a);
-    expect(waitingKey([waiting("proj-1", ["waiting:sam"], { status: "closed" })])).toBe("");
+    expect(waitingKey([waiting("proj-1", ["waiting:sam"], { updated_at: nov(16) })], "waiting:")).not.toBe(a);
+    expect(waitingKey([waiting("proj-1", ["waiting:sam"], { status: "closed" })], "waiting:")).toBe("");
+    expect(waitingKey([waiting("proj-1", ["waiting:sam"])], "")).toBe("");
   });
 });
 

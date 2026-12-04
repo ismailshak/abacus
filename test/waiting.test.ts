@@ -15,16 +15,26 @@ describe("waiting labels", () => {
   });
 
   test("waitingPeople keeps waiting labels only, sorted by name, once per name", () => {
-    expect(waitingPeople(["b-work", "waiting:sam", "waiting:ben", "waiting:", "waiting:Sam", "other"])).toEqual([
+    const labels = ["b-work", "waiting:sam", "waiting:ben", "waiting:", "waiting:Sam", "other"];
+    expect(waitingPeople(labels, "waiting:")).toEqual([
       { label: "waiting:ben", name: "Ben" },
       { label: "waiting:sam", name: "Sam" },
     ]);
   });
 
+  test("a custom prefix replaces the default; an empty one turns waiting labels off", () => {
+    const labels = ["waiting:sam", "on:ben"];
+    expect(waitingPeople(labels, "on:")).toEqual([{ label: "on:ben", name: "Ben" }]);
+    expect(waitingPeople(labels, "")).toEqual([]);
+    expect(waitingChipText("on:ben", "on:")).toBe("waiting on Ben");
+    expect(waitingChipText("waiting:sam", "on:")).toBeNull();
+    expect(waitingChipText("waiting:sam", "")).toBeNull();
+  });
+
   test("chip text only for waiting labels", () => {
-    expect(waitingChipText("waiting:sam")).toBe("waiting on Sam");
-    expect(waitingChipText("b-work")).toBeNull();
-    expect(waitingChipText("waiting:")).toBeNull();
+    expect(waitingChipText("waiting:sam", "waiting:")).toBe("waiting on Sam");
+    expect(waitingChipText("b-work", "waiting:")).toBeNull();
+    expect(waitingChipText("waiting:", "waiting:")).toBeNull();
   });
 });
 
@@ -53,9 +63,10 @@ describe("BeadStore.waitingSince", () => {
       bead("proj-2"),
       bead("proj-3", { labels: ["waiting:x"], status: "closed" }),
     ],
+    waitingPrefix = "waiting:",
   ) {
     const backend = new FakeBackend(beads);
-    const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "" });
+    const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, waitingPrefix, me: "" });
     await store.ready();
     return { backend, store };
   }
@@ -70,6 +81,19 @@ describe("BeadStore.waitingSince", () => {
     ]);
     expect(await store.waitingSince()).toEqual({ since: { "proj-1": { "waiting:sam": "2026-11-15T10:00:00Z" } } });
     expect(backend.labelAddLoads).toEqual(["proj-1"]);
+  });
+
+  test("looks labels up by the configured prefix; an empty prefix looks up nothing", async () => {
+    const beads = [bead("proj-1", { labels: ["waiting:sam", "on:ben"] })];
+    const custom = await ready(beads, "on:");
+    custom.backend.labelAdds.set("proj-1", [
+      { label: "waiting:sam", at: "2026-11-10T10:00:00Z" },
+      { label: "on:ben", at: "2026-11-12T10:00:00Z" },
+    ]);
+    expect(await custom.store.waitingSince()).toEqual({ since: { "proj-1": { "on:ben": "2026-11-12T10:00:00Z" } } });
+    const off = await ready(beads, "");
+    expect(await off.store.waitingSince()).toEqual({ since: {} });
+    expect(off.backend.labelAddLoads).toEqual([]);
   });
 
   test("results are cached until the bead's updated_at changes", async () => {

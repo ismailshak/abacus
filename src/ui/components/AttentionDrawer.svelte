@@ -17,12 +17,15 @@
   import { copyWithToast, pageBase } from "../lib/copy.ts";
   import { currentScope, registerCommands } from "../lib/keyboard.ts";
   import { graphHook } from "../lib/open-graph.ts";
+  import { saveSettings } from "../lib/settings.ts";
+  import { showToast } from "../lib/toasts.svelte.ts";
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import { ui } from "../lib/ui.svelte.ts";
   import { bigPicture, drawerFocus, treeFocus } from "../lib/view.svelte.ts";
+  import { waitingPrefixIn } from "../../shared/waiting.ts";
   import AttentionRow from "./AttentionRow.svelte";
 
-  const { store, config } = getApp();
+  const { store, config, applyConfig } = getApp();
 
   let now = $state(Date.now());
   onMount(() => {
@@ -32,7 +35,7 @@
 
   // When each waiting label was added. Only fetched while some open bead carries one; until it arrives (or if
   // it fails) the column counts from updated_at.
-  const wkey = $derived(waitingKey(store.beads.values()));
+  const wkey = $derived(waitingKey(store.beads.values(), waitingPrefixIn(config.attention)));
   let waitingSince = $state.raw<ReadonlyMap<string, Readonly<Record<string, string>>>>(new Map());
   $effect(() => {
     if (wkey === "") {
@@ -243,6 +246,24 @@
     return true;
   }
 
+  /** The switch exists while a prefix is configured; with none there is no waiting feature to turn on. */
+  const canToggleWaiting = $derived(config.attention.waitingPrefix !== "");
+  let savingWaiting = $state(false);
+
+  /** Turn the Waiting on column and chips on or off, saved to config.json like a change in Settings. */
+  async function toggleWaiting(): Promise<void> {
+    if (savingWaiting) return;
+    savingWaiting = true;
+    try {
+      const body = await saveSettings({ attention: { showWaiting: !config.attention.showWaiting } });
+      applyConfig(body.config);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e), { tone: "error" });
+    } finally {
+      savingWaiting = false;
+    }
+  }
+
   function onBarClick(): void {
     if (open) closeDrawer();
     else enterDrawer();
@@ -319,7 +340,29 @@
       </span>
     {/each}
   </button>
-  <div class="columns" id="attention-columns" bind:this={columnsEl} inert={!open}>
+  {#if canToggleWaiting}
+    <button
+      class="waiting-switch"
+      type="button"
+      tabindex="-1"
+      aria-pressed={config.attention.showWaiting}
+      disabled={savingWaiting}
+      use:tooltip={{
+        text: config.attention.showWaiting ? "Hide Waiting on" : "Show Waiting on",
+        placement: "top",
+      }}
+      onclick={toggleWaiting}
+    >
+      Waiting on
+    </button>
+  {/if}
+  <div
+    class="columns"
+    id="attention-columns"
+    style:grid-template-columns="repeat({columns.length}, minmax(0, 1fr))"
+    bind:this={columnsEl}
+    inert={!open}
+  >
     {#each columns as c, ci (c.kind)}
       <section class="column" data-col={ci} aria-labelledby="attention-{c.kind}">
         <h2 class="column-head">
@@ -342,6 +385,7 @@
 
 <style>
   .attention {
+    position: relative;
     flex: none;
     display: flex;
     flex-direction: column;
@@ -350,6 +394,26 @@
   }
 
   /* ── Summary bar: content tokens, not chrome, since it belongs to the drawer below it ── */
+  /* Floats over the right end of the bar, which is a button of its own and can't hold another. */
+  .waiting-switch {
+    position: absolute;
+    top: 6px;
+    right: 20px;
+    padding: 2px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-subtle);
+    font-size: 12px;
+    cursor: var(--pointer);
+  }
+  .waiting-switch[aria-pressed="true"] {
+    border-color: var(--text-subtle);
+    color: var(--text);
+  }
+  .waiting-switch:hover {
+    color: var(--text);
+  }
   .bar {
     display: flex;
     align-items: center;
@@ -411,7 +475,6 @@
   /* ── Columns ── */
   .columns {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
     height: clamp(180px, 32vh, 440px);
     border-top: 1px solid var(--border);
     overflow: hidden;

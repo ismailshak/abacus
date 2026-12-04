@@ -28,7 +28,7 @@ describe.skipIf(!hasBd() || process.env.ABACUS_BD_TESTS !== "1")("bd integration
       spawn: (cmd, opts) => base.spawn(cmd, { ...opts, env: { ...db.env, ...opts.env } }),
     };
     const backend = new BdCliBackend({ runtime, beadsDir: db.dir, buckets: LABEL_BUCKETS, debounceMs: 100 });
-    store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "tester" });
+    store = new BeadStore({ backend, buckets: LABEL_BUCKETS, waitingPrefix: "waiting:", me: "tester" });
     await store.start();
     store.subscribe((e) => events.push(e));
   }, T);
@@ -232,7 +232,7 @@ describe.skipIf(!hasBd() || process.env.ABACUS_BD_TESTS !== "1")("bd integration
       spawn: (cmd, opts) => base.spawn(cmd, { ...opts, env: { ...db.env, ...opts.env } }),
     };
     const backend = new BdCliBackend({ runtime, beadsDir: db.dir, buckets: LABEL_BUCKETS, debounceMs: 100 });
-    store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "tester" });
+    store = new BeadStore({ backend, buckets: LABEL_BUCKETS, waitingPrefix: "waiting:", me: "tester" });
     await store.start();
   }, T);
 
@@ -328,7 +328,7 @@ describe.skipIf(!hasBd() || process.env.ABACUS_BD_TESTS !== "1")("bd integration
       debounceMs: 100,
       claims: { me: "tester", allowOthersBeadStatusChanges: true },
     });
-    store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "tester" });
+    store = new BeadStore({ backend, buckets: LABEL_BUCKETS, waitingPrefix: "waiting:", me: "tester" });
     await store.start();
   }, T);
 

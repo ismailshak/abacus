@@ -77,12 +77,26 @@
         "staleActiveDays": {
           "type": "integer",
           "minimum": 1,
-          "description": "An in_progress or review bead with no update for this many days is stale (default 7)."
+          "description": "A bead in one of activeStatuses with no update for this many days is stale (default 7)."
         },
         "staleOpenDays": {
           "type": "integer",
           "minimum": 1,
           "description": "Any other bead (open, blocked) with no update for this many days is stale (default 30). Closed and deferred beads are never stale."
+        },
+        "activeStatuses": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "description": "bd statuses that count as moving, so a bead in one goes stale after staleActiveDays instead of staleOpenDays (default [\"in_progress\", \"review\"]). Replaces the default list."
+        },
+        "waitingPrefix": {
+          "type": "string",
+          "description": "Label prefix that marks who a bead waits on: \"waiting:\" (the default) makes `waiting:sam` read as \"waiting on Sam\". \"\" turns waiting labels off and hides the drawer's Waiting on column. Changing it needs a restart."
+        },
+        "showWaiting": {
+          "type": "boolean",
+          "description": "Show the Waiting on column in the needs-attention drawer and the waiting chips (default true)."
         },
         "dockBadge": {
           "type": "boolean",

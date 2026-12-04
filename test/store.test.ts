@@ -6,7 +6,14 @@ import { bead, FakeBackend, LABEL_BUCKETS } from "./support/fakes.ts";
 
 async function setup(beads = [bead("t-1"), bead("t-2")], me = "") {
   const backend = new FakeBackend(beads);
-  const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me, retryMs: 10, retryMaxMs: 40 });
+  const store = new BeadStore({
+    backend,
+    buckets: LABEL_BUCKETS,
+    waitingPrefix: "waiting:",
+    me,
+    retryMs: 10,
+    retryMaxMs: 40,
+  });
   const events: ServerEvent[] = [];
   await store.start();
   store.subscribe((e) => events.push(e));
@@ -191,7 +198,14 @@ describe("BeadStore", () => {
   test("load failure: sync error, mutations unavailable, retry recovers with a snapshot", async () => {
     const backend = new FakeBackend([bead("t-1")]);
     backend.failLoad = new Error("bd not found on PATH");
-    const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "", retryMs: 5, retryMaxMs: 10 });
+    const store = new BeadStore({
+      backend,
+      buckets: LABEL_BUCKETS,
+      waitingPrefix: "waiting:",
+      me: "",
+      retryMs: 5,
+      retryMaxMs: 10,
+    });
     expect(await store.ready()).toBe(false);
     const events: ServerEvent[] = [];
     store.subscribe((e) => events.push(e));
@@ -216,6 +230,7 @@ describe("BeadStore onConfirmed", () => {
     const store = new BeadStore({
       backend,
       buckets: LABEL_BUCKETS,
+      waitingPrefix: "waiting:",
       me: "",
       log: (m) => logs.push(m),
       onConfirmed: (m, before, after) => {

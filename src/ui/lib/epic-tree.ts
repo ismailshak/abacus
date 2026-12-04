@@ -9,33 +9,48 @@
  * hidden).
  */
 import { bucketsOf, descendantIds, type GraphIndex } from "../../shared/graph.ts";
-import type { Bead, Config } from "../../shared/types.ts";
+import type { Bead, Config, Lane } from "../../shared/types.ts";
 import { nearestAncestorWhere } from "./ancestry.ts";
 import { bucketName } from "./bead-info.ts";
-import { blockersOf, isDeferred, isEpic } from "./board.ts";
+import { blockersOf, isDeferred, isEpic, laneIndexFor } from "./board.ts";
 import { isFolded, type FoldOverrides } from "./folds.ts";
 import type { FocusRule } from "./roving-focus.ts";
 
-/** The progress bar's segments, in drawing order. */
-export const SEGMENTS = ["closed", "review", "progress", "open", "deferred"] as const;
-export type Segment = (typeof SEGMENTS)[number];
+/** One slice of the progress bar. */
+export interface SegmentDef {
+  /** "closed", "deferred", or "lane:<key>" for a board lane. */
+  id: string;
+  /** How it reads in a sentence ("3 in progress"). */
+  word: string;
+  /** Key of the lane whose `--lane-<key>` colour it takes. */
+  lane: string;
+}
 
-/** How each segment reads in a sentence ("3 in review"). */
-export const SEGMENT_WORDS: Record<Segment, string> = {
-  closed: "done",
-  review: "in review",
-  progress: "in progress",
-  open: "open",
-  deferred: "deferred",
-};
+/**
+ * The progress bar's segments, in drawing order: closed, then the board's lanes from the last to the first (the
+ * furthest along first), then deferred. Closed and deferred are bd states a lane can't stand for (deferred beads
+ * share the Backlog), so they are fixed; every other segment is a lane, worded by the display name of the status
+ * the lane writes ("in progress"). A lane holding only closed or deferred statuses has no segment of its own,
+ * unless it is the first, which takes beads whose status is in no lane.
+ */
+export function segmentsFor(lanes: readonly Lane[], statusNames: Readonly<Record<string, string>>): SegmentDef[] {
+  const laneOf = (status: string): string => lanes[laneIndexFor(status, lanes)]?.key ?? "";
+  // Lane 0 always keeps a segment: it is where a status in no lane lands (see segmentOf).
+  const own = lanes.filter((l, i) => i === 0 || !l.statuses.every((s) => s === "closed" || s === "deferred"));
+  return [
+    { id: "closed", word: "done", lane: laneOf("closed") },
+    ...own
+      .map((l) => ({ id: `lane:${l.key}`, word: (statusNames[l.write] ?? l.write).toLowerCase(), lane: l.key }))
+      .reverse(),
+    { id: "deferred", word: "deferred", lane: laneOf("deferred") },
+  ];
+}
 
-/** The segment a bead counts towards. Blocked and custom statuses count as open. */
-export function segmentOf(b: Pick<Bead, "status" | "defer_until">, now: number): Segment {
+/** The segment (a `SegmentDef.id`) a bead counts towards: its lane. A status in no lane counts with the first. */
+export function segmentOf(b: Pick<Bead, "status" | "defer_until">, now: number, lanes: readonly Lane[]): string {
   if (b.status === "closed") return "closed";
   if (isDeferred(b, now)) return "deferred";
-  if (b.status === "in_progress") return "progress";
-  if (b.status === "review") return "review";
-  return "open";
+  return `lane:${lanes[laneIndexFor(b.status, lanes)]?.key ?? ""}`;
 }
 
 /** What `bd ready` lists: status open, not deferred, nothing open blocking it. Epics never are. */
@@ -51,7 +66,10 @@ export function readyOrder(a: Bead, b: Bead): number {
 }
 
 export interface Rollup {
-  counts: Record<Segment, number>;
+  /** The progress bar's segments (see segmentsFor); `counts` has an entry for each. */
+  segments: readonly SegmentDef[];
+  /** Beads per `SegmentDef.id`. */
+  counts: Record<string, number>;
   total: number;
   /** Closed beads. */
   done: number;
@@ -64,8 +82,15 @@ export interface Rollup {
 }
 
 /** Roll up a set of non-epic beads. Epics passed in are skipped. */
-export function rollup(beads: Iterable<Bead>, byId: ReadonlyMap<string, Bead>, now: number): Rollup {
-  const counts: Record<Segment, number> = { closed: 0, review: 0, progress: 0, open: 0, deferred: 0 };
+export function rollup(
+  beads: Iterable<Bead>,
+  byId: ReadonlyMap<string, Bead>,
+  now: number,
+  lanes: readonly Lane[],
+  statusNames: Readonly<Record<string, string>>,
+): Rollup {
+  const segments = segmentsFor(lanes, statusNames);
+  const counts = Object.fromEntries(segments.map((s) => [s.id, 0]));
   let total = 0;
   let blocked = 0;
   let ready = 0;
@@ -73,22 +98,23 @@ export function rollup(beads: Iterable<Bead>, byId: ReadonlyMap<string, Bead>, n
   for (const b of beads) {
     if (isEpic(b)) continue;
     total++;
-    counts[segmentOf(b, now)]++;
+    const seg = segmentOf(b, now, lanes);
+    counts[seg]!++;
     if (blockersOf(b, byId).blocked) blocked++;
     if (isReady(b, byId, now)) {
       ready++;
       if (next === null || readyOrder(b, next) < 0) next = b;
     }
   }
-  return { counts, total, done: counts.closed, blocked, ready, next };
+  return { segments, counts, total, done: counts["closed"] ?? 0, blocked, ready, next };
 }
 
 /** The roll-up as sentences, for a tooltip: "3 of 10 done", then the rest of the breakdown. */
 export function rollupLines(r: Rollup, opts: { openOnly?: boolean } = {}): string[] {
   if (r.total === 0) return [opts.openOnly ? "No open work" : "No work yet"];
-  const rest = SEGMENTS.filter((s) => s !== "closed" && r.counts[s] > 0).map(
-    (s) => `${r.counts[s]} ${SEGMENT_WORDS[s]}`,
-  );
+  const rest = r.segments
+    .filter((s) => s.id !== "closed" && r.counts[s.id]! > 0)
+    .map((s) => `${r.counts[s.id]} ${s.word}`);
   const lines = opts.openOnly
     ? [`${r.total} open bead${r.total === 1 ? "" : "s"}${rest.length > 1 ? `: ${rest.join(", ")}` : ""}`]
     : [`${r.done} of ${r.total} done${rest.length > 0 ? `; ${rest.join(", ")}` : ""}`];
@@ -161,7 +187,7 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
 
 export function buildEpicTree(
   index: Pick<GraphIndex, "byId" | "children">,
-  config: Pick<Config, "buckets">,
+  config: Pick<Config, "buckets" | "statusNames"> & { board: Pick<Config["board"], "lanes"> },
   opts: TreeOptions,
 ): EpicTreeView {
   const { byId, children } = index;
@@ -205,7 +231,7 @@ export function buildEpicTree(
       foldable,
       folded: folded(e.id, foldable),
       bead: e,
-      rollup: rollup(below, byId, opts.now),
+      rollup: rollup(below, byId, opts.now, config.board.lanes, config.statusNames),
     });
     for (const k of kids) addEpic(k, depth + 1, e.id);
   };
@@ -235,7 +261,7 @@ export function buildEpicTree(
         foldable: false,
         folded: false,
         label,
-        rollup: rollup(work, byId, opts.now),
+        rollup: rollup(work, byId, opts.now, config.board.lanes, config.statusNames),
       });
     }
   }

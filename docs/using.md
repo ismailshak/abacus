@@ -40,16 +40,16 @@ Links to other beads in the text open them in place; Backspace goes back. `g e` 
 
 ### Needs attention
 
-The drawer under the tree (`a` toggles it, `w` moves focus between tree and drawer) has four columns:
+The drawer under the tree (`a` toggles it, `w` moves focus between tree and drawer) has four columns, or three with Waiting on switched off:
 
-| Column     | Lists                                                                                   |
-| ---------- | --------------------------------------------------------------------------------------- |
-| Overdue    | Open beads whose due date has passed                                                    |
-| Due soon   | Open beads due within `attention.dueSoonDays`                                           |
-| Waiting on | Beads with a `waiting:<name>` label, one row per person, with how long they've waited   |
-| Stale      | In-progress beads untouched for `staleActiveDays`, other open beads for `staleOpenDays` |
+| Column     | Lists                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------ |
+| Overdue    | Open beads whose due date has passed                                                                         |
+| Due soon   | Open beads due within `attention.dueSoonDays`                                                                |
+| Waiting on | Beads with a `<waitingPrefix><name>` label (`waiting:sam`), one row per person, with how long they've waited |
+| Stale      | Beads in `activeStatuses` untouched for `staleActiveDays`, other open beads for `staleOpenDays`              |
 
-The defaults are in [Attention](config.md#attention). The drawer opens by itself when you enter the Big Picture and something is overdue or due soon.
+The Waiting on switch at the right of the bar turns that column and the waiting chips on and off; it saves to config.json (`attention.showWaiting`). The defaults are in [Attention](config.md#attention). The drawer opens by itself when you enter the Big Picture and something is overdue or due soon.
 
 ## Dependency graph
 
@@ -63,7 +63,7 @@ abacus adds no fields of its own to bd. It reads plain bd data in a few particul
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Issue type `epic`, and `parent` | Epics are the roots of the Big Picture tree and the coloured tag on their children's cards. They aren't cards unless `board.showEpicCards` is on. |
 | `b-` labels                     | The bead's bucket. See [Buckets](config.md#buckets).                                                                                              |
-| `waiting:<name>` labels         | "Waiting on Name" on the card and in the attention drawer.                                                                                        |
+| `waiting:<name>` labels         | "Waiting on Name" on the card and in the attention drawer. The prefix is `attention.waitingPrefix`, see [Attention](config.md#attention).         |
 | `blocks` dependencies           | A bead with an open blocker shows as blocked.                                                                                                     |
 
 ## Keyboard shortcuts

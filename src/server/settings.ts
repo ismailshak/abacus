@@ -27,7 +27,7 @@ const OWNED: Record<keyof SettingsUpdate, true | readonly string[]> = {
     "showExternalRefs",
     "showDeferred",
   ],
-  attention: ["dueSoonDays", "staleActiveDays", "staleOpenDays", "dockBadge"],
+  attention: ["dueSoonDays", "staleActiveDays", "staleOpenDays", "showWaiting", "dockBadge"],
   digest: ["at", "workdaysOnly", "overdue"],
   statusNames: true,
   priorities: true,
@@ -327,7 +327,8 @@ export function withOwnedSettings(running: Config, saved: Config): Config {
     me: saved.me,
     allowOthersBeadStatusChanges: saved.allowOthersBeadStatusChanges,
     board: { ...saved.board, lanes: running.board.lanes },
-    attention: saved.attention,
+    // The store looks waiting labels up by the prefix it started with, so a changed prefix waits for a restart.
+    attention: { ...saved.attention, waitingPrefix: running.attention.waitingPrefix },
     statusNames: saved.statusNames,
     priorities: saved.priorities,
     buckets: { ...running.buckets, names: saved.buckets.names },

@@ -72,10 +72,16 @@ export interface Config {
   attention: {
     /** Due soon lists beads due today up to this many days ahead. */
     dueSoonDays: number;
-    /** Stale: an in_progress or review bead idle this long. */
+    /** Stale: a bead in one of activeStatuses idle this long. */
     staleActiveDays: number;
     /** Stale: any other bead (open, blocked) idle this long. */
     staleOpenDays: number;
+    /** bd statuses that count as moving, so they go stale after staleActiveDays rather than staleOpenDays. */
+    activeStatuses: string[];
+    /** Label prefix that marks who a bead waits on ("waiting:" makes `waiting:sam`). "" turns waiting labels off. */
+    waitingPrefix: string;
+    /** Show the waiting-on feature: the drawer's Waiting on column and the waiting chips. The drawer has a switch for it. */
+    showWaiting: boolean;
     /** Show the overdue count on the Dock icon (desktop app). */
     dockBadge: boolean;
   };
@@ -131,6 +137,9 @@ export interface ConfigResponse {
   config: Config;
 }
 
+/** The attention keys Settings can change; `activeStatuses` and `waitingPrefix` are edited in config.json. */
+export type SettingsAttentionKey = Exclude<keyof Config["attention"], "activeStatuses" | "waitingPrefix">;
+
 /**
  * Body of PUT /api/config: the settings the settings modal owns, any subset. null resets a setting to its default,
  * which removes it from config.json; `digest: null` turns the digest off. Every other key is refused.
@@ -141,7 +150,7 @@ export interface SettingsUpdate {
   me?: string | null;
   allowOthersBeadStatusChanges?: boolean | null;
   board?: { [K in Exclude<keyof Config["board"], "lanes">]?: Config["board"][K] | null };
-  attention?: { [K in keyof Config["attention"]]?: Config["attention"][K] | null };
+  attention?: { [K in SettingsAttentionKey]?: Config["attention"][K] | null };
   digest?: { at?: string | null; workdaysOnly?: boolean | null; overdue?: boolean | null } | null;
   /** Per status; a status left out keeps its name. */
   statusNames?: Record<string, string | null>;

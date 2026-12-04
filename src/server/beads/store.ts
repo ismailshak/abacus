@@ -9,7 +9,7 @@
  * it against the previous one, so our own writes produce no flicker and no
  * duplicate events when the file watcher's reload comes back with the same data.
  */
-import { WAITING_PREFIX } from "../../shared/waiting.ts";
+import { isWaitingLabel } from "../../shared/waiting.ts";
 import { applyMutation, checkMutation, isoSeconds, type MutationContext } from "../../shared/mutations.ts";
 import type {
   ApiError,
@@ -47,6 +47,8 @@ export interface StoreOptions {
   backend: BeadsBackend;
   /** Bucket config (config buckets). */
   buckets: Config["buckets"];
+  /** Label prefix that marks who a bead waits on (config attention.waitingPrefix); "" means no waiting labels. */
+  waitingPrefix: string;
   /** Shown as the assignee while a claim is in flight (config me); "" leaves the assignee alone. */
   me: string;
   /** First retry delay after a failed load; doubles up to retryMaxMs. */
@@ -190,13 +192,14 @@ export class BeadStore {
   private readonly waitingCache = new Map<string, { updatedAt: string; since: Record<string, string> }>();
 
   /**
-   * When each `waiting:<name>` label was last added, for open beads that carry one. Beads without such a label
+   * When each waiting label (`waitingPrefix` plus a name) was last added, for open beads that carry one. Beads without such a label
    * cost nothing. One `bd history` call per labelled bead, cached until the bead's updated_at changes (any label
    * change touches it); a bead whose history cannot be read is left out so the reader falls back to updated_at.
    */
   async waitingSince(): Promise<WaitingResponse> {
+    const prefix = this.opts.waitingPrefix;
     const labelled = [...this.view.values()].filter(
-      (b) => b.status !== "closed" && b.labels.some((l) => l.startsWith(WAITING_PREFIX)),
+      (b) => b.status !== "closed" && b.labels.some((l) => isWaitingLabel(l, prefix)),
     );
     const since: Record<string, Record<string, string>> = {};
     await Promise.all(
@@ -207,7 +210,7 @@ export class BeadStore {
             const latest: Record<string, string> = {};
             for (const add of await this.opts.backend.loadLabelAdds(b.id)) {
               const prev = latest[add.label];
-              if (add.label.startsWith(WAITING_PREFIX) && (prev === undefined || Date.parse(add.at) > Date.parse(prev)))
+              if (isWaitingLabel(add.label, prefix) && (prev === undefined || Date.parse(add.at) > Date.parse(prev)))
                 latest[add.label] = add.at;
             }
             hit = { updatedAt: b.updated_at, since: latest };

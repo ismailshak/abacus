@@ -16,7 +16,7 @@
  * this morning.
  */
 import type { Bead, Config } from "../../shared/types.ts";
-import { waitingPeople } from "../../shared/waiting.ts";
+import { waitingPeople, waitingPrefixIn } from "../../shared/waiting.ts";
 import { epicOf, shortTitle } from "./bead-info.ts";
 import { isDeferred } from "./board.ts";
 import { daysBetween, fmtDay, localDay, startOfLocalDay } from "./dates.ts";
@@ -141,14 +141,13 @@ export function anythingDue(input: AttentionInput): boolean {
   return selectOverdue(input).length > 0 || selectDueSoon(input).length > 0;
 }
 
-/** Statuses that count as moving: they go stale on the shorter threshold. */
-const ACTIVE_STATUSES: ReadonlySet<string> = new Set(["in_progress", "review"]);
-
 /**
  * Not closed, not deferred beads (epics excluded: their activity shows through their children) idle for at least the threshold (calendar days since updated_at, so a bead
  * exactly `staleActiveDays` or `staleOpenDays` old is in), longest idle first.
  */
 export const selectStale: AttentionSelector = ({ beads, byId, now, settings }) => {
+  // Statuses that count as moving go stale on the shorter threshold.
+  const active = new Set(settings.activeStatuses);
   const today = startOfLocalDay(now);
   const out: { b: Bead; idle: number; day: Date }[] = [];
   for (const b of beads) {
@@ -156,7 +155,7 @@ export const selectStale: AttentionSelector = ({ beads, byId, now, settings }) =
     const day = localDay(b.updated_at);
     if (!day) continue;
     const idle = daysBetween(day, today);
-    const limit = ACTIVE_STATUSES.has(b.status) ? settings.staleActiveDays : settings.staleOpenDays;
+    const limit = active.has(b.status) ? settings.staleActiveDays : settings.staleOpenDays;
     if (idle >= limit) out.push({ b, idle, day });
   }
   return out
@@ -172,15 +171,16 @@ export const selectStale: AttentionSelector = ({ beads, byId, now, settings }) =
 };
 
 /**
- * Not closed beads with a `waiting:<name>` label, one row per person, sorted by name (then longest wait).
+ * Not closed beads with a waiting label (`attention.waitingPrefix` plus a name), one row per person, sorted by
+ * name (then longest wait).
  * The wait runs from when the label was added (`waitingSince`), else from the bead's updated_at.
  */
-export const selectWaiting: AttentionSelector = ({ beads, byId, now, waitingSince }) => {
+export const selectWaiting: AttentionSelector = ({ beads, byId, now, settings, waitingSince }) => {
   const today = startOfLocalDay(now);
   const out: { b: Bead; name: string; label: string; day: Date; exact: boolean }[] = [];
   for (const b of beads) {
     if (b.status === "closed") continue;
-    for (const { label, name } of waitingPeople(b.labels)) {
+    for (const { label, name } of waitingPeople(b.labels, waitingPrefixIn(settings))) {
       const added = waitingSince?.get(b.id)?.[label];
       const day = localDay(added ?? b.updated_at);
       if (day) out.push({ b, name, label, day, exact: added !== undefined });
@@ -235,14 +235,16 @@ export interface AttentionColumn extends Omit<AttentionColumnDef, "select"> {
   rows: AttentionRow[];
 }
 
-/** Every column with its rows, in ATTENTION_COLUMNS order. */
+/** Every column with its rows, in ATTENTION_COLUMNS order. Waiting on is left out when there is no waiting prefix. */
 export function attentionColumns(
   input: AttentionInput,
   columns: readonly AttentionColumnDef[] = ATTENTION_COLUMNS,
 ): AttentionColumn[] {
   // Each selector walks `beads`; a one-shot iterable (a Map's values()) would be spent by the first column.
   const shared: AttentionInput = { ...input, beads: [...input.beads] };
-  return columns.map(({ select, ...def }) => ({ ...def, rows: select(shared) }));
+  return columns
+    .filter((c) => c.kind !== "waiting" || waitingPrefixIn(input.settings) !== "")
+    .map(({ select, ...def }) => ({ ...def, rows: select(shared) }));
 }
 
 /** A row for a bead: its title, type and epic, plus the column's measure (and person, for Waiting on). */
@@ -276,11 +278,11 @@ export function attentionTooltip(row: AttentionRow): string {
  * A string that changes exactly when the Waiting on column needs fresh label-add times: the open beads with
  * waiting labels, each with its updated_at (a label change touches it). "" when nothing waits.
  */
-export function waitingKey(beads: Iterable<Bead>): string {
+export function waitingKey(beads: Iterable<Bead>, prefix: string): string {
   const parts: string[] = [];
   for (const b of beads) {
     if (b.status === "closed") continue;
-    const people = waitingPeople(b.labels);
+    const people = waitingPeople(b.labels, prefix);
     if (people.length > 0) parts.push(`${b.id}|${people.map((p) => p.label).join(",")}|${b.updated_at}`);
   }
   return parts.sort().join("\n");

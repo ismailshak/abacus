@@ -338,7 +338,7 @@ async function setup(
   const runtime = { ...bunRuntime(), env: (name: string) => env[name], homeDir: () => home };
   const loaded = await loadConfig(runtime);
   const backend = new FakeBackend([bead("t-1", { title: "Ship it", due_at: "2000-01-01T00:00:00Z" })]);
-  const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, me: "" });
+  const store = new BeadStore({ backend, buckets: LABEL_BUCKETS, waitingPrefix: "waiting:", me: "" });
   const events: ServerEvent[] = [];
   store.subscribe((e) => events.push(e));
   const saved: [Config, Config][] = [];
@@ -505,6 +505,35 @@ describe("withOwnedSettings via a save", () => {
     writeFileSync(join(dir, "config.json"), FIXTURE.replace('"name": "Backlog"', '"name": "Inbox"'));
     await app.request("/api/config", put({ me: "Alex" }));
     expect(loaded.config.board.lanes[0]?.name).toBe("Backlog");
+    expect(loaded.config.me).toBe("Alex");
+  });
+});
+
+describe("attention.showWaiting and waitingPrefix", () => {
+  test("showWaiting is saved from the drawer's switch, and back to the default removes it", async () => {
+    const dir = scratch();
+    writeFileSync(join(dir, "config.json"), FIXTURE);
+    const { app, loaded } = await setup(dir);
+    const off = await app.request("/api/config", put({ attention: { showWaiting: false } }));
+    expect(off.status).toBe(200);
+    expect(((await off.json()) as SettingsResponse).config.attention.showWaiting).toBe(false);
+    expect(loaded.config.attention.showWaiting).toBe(false);
+    expect(readFileSync(join(dir, "config.json"), "utf8")).toContain('"showWaiting": false');
+    await app.request("/api/config", put({ attention: { showWaiting: true } }));
+    expect(readFileSync(join(dir, "config.json"), "utf8")).not.toContain("showWaiting");
+  });
+
+  test("a hand edit to waitingPrefix on disk waits for a restart", async () => {
+    const dir = scratch();
+    writeFileSync(join(dir, "config.json"), FIXTURE);
+    const { app, loaded } = await setup(dir);
+    // FIXTURE has no attention block, so put one in at the top.
+    const edited = FIXTURE.replace("{\n", '{\n  "attention": { "waitingPrefix": "on:" },\n');
+    writeFileSync(join(dir, "config.json"), edited);
+    expect(readFileSync(join(dir, "config.json"), "utf8")).toContain('"waitingPrefix": "on:"');
+    const res = await app.request("/api/config", put({ me: "Alex" }));
+    expect(((await res.json()) as SettingsResponse).config.attention.waitingPrefix).toBe("waiting:");
+    expect(loaded.config.attention.waitingPrefix).toBe("waiting:");
     expect(loaded.config.me).toBe("Alex");
   });
 });

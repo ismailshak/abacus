@@ -11,7 +11,7 @@
 <script lang="ts">
   import { tooltip } from "../lib/tooltip.svelte.ts";
   import { bucketsOf } from "../../shared/graph.ts";
-  import { waitingPeople } from "../../shared/waiting.ts";
+  import { waitingPeople, waitingPrefixIn } from "../../shared/waiting.ts";
   import type { Bead } from "../../shared/types.ts";
   import { bucketTag, epicColorKey, epicOf, firstName, shortTitle } from "../lib/bead-info.ts";
   import { blockersOf, isDeferred } from "../lib/board.ts";
@@ -80,8 +80,8 @@
   const terms = $derived(parseTerms(filters.query));
   const titleParts = $derived(terms.length > 0 ? highlight(bead.title, terms) : null);
   const snippet = $derived(terms.length > 0 ? snippetFor(bead, terms) : null);
-  /** Who the bead waits on (waiting:<name> labels), shown as one chip; none once done. */
-  const waiting = $derived(done ? [] : waitingPeople(bead.labels));
+  /** Who the bead waits on (waiting labels, see attention.waitingPrefix), shown as one chip; none once done. */
+  const waiting = $derived(done ? [] : waitingPeople(bead.labels, waitingPrefixIn(config.attention)));
   const waitingNames = $derived(waiting.map((w) => w.name));
   const due = $derived(dueInfo(bead, { now, deferred, done }));
   const priorityName = $derived(config.priorities[bead.priority] ?? `P${bead.priority}`);

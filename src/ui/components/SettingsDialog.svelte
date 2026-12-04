@@ -7,11 +7,12 @@
   import { onMount } from "svelte";
   import { bucketsOf } from "../../shared/graph.ts";
   import { SCHEMES, type Scheme } from "../../shared/theme-choice.ts";
-  import type { ApiError, DigestTestResponse, HealthResponse, SettingsResponse } from "../../shared/types.ts";
+  import type { DigestTestResponse, HealthResponse } from "../../shared/types.ts";
+  import { errorMessage } from "../lib/api-error.ts";
   import { copyText } from "../lib/clipboard.ts";
   import { getApp } from "../lib/context.ts";
   import { isNative } from "../lib/native.ts";
-  import { formProblem, isEmptyUpdate, settingsForm, settingsUpdate } from "../lib/settings.ts";
+  import { formProblem, isEmptyUpdate, saveSettings, settingsForm, settingsUpdate } from "../lib/settings.ts";
   import { clearBrowserChoice, themeChoice, themeLabel } from "../lib/theme-choice.svelte.ts";
   import { showToast } from "../lib/toasts.svelte.ts";
   import { tooltip } from "../lib/tooltip.svelte.ts";
@@ -48,16 +49,6 @@
     dialog?.close();
   }
 
-  async function message(res: Response): Promise<string> {
-    try {
-      const body = (await res.json()) as { error?: ApiError };
-      if (body.error) return body.error.message;
-    } catch {
-      // not JSON
-    }
-    return `HTTP ${res.status}`;
-  }
-
   async function save(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     if (saving) return;
@@ -66,23 +57,14 @@
     if (error !== null) return;
     saving = true;
     try {
-      const res = await fetch("/api/config", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(update),
-      });
-      if (!res.ok) {
-        error = await message(res);
-        return;
-      }
-      const body = (await res.json()) as SettingsResponse;
+      const body = await saveSettings(update);
       applyConfig(body.config);
       close();
       if (body.restart.length > 0)
         showToast(`Saved. Restart Abacus for ${body.restart.join(", ")} to take effect.`, { ms: 8000 });
       else showToast("Settings saved", { ms: 1600 });
-    } catch {
-      error = "Couldn't reach the server; nothing was saved.";
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
     } finally {
       saving = false;
     }
@@ -93,7 +75,7 @@
     // A toast, not a line beside the button, so the row doesn't reflow under the pointer.
     try {
       const res = await fetch("/api/digest/test", { method: "POST" });
-      if (!res.ok) showToast(await message(res), { tone: "error" });
+      if (!res.ok) showToast(await errorMessage(res), { tone: "error" });
       else {
         const body = (await res.json()) as DigestTestResponse;
         showToast(`Sent “${body.title}”`);
@@ -109,7 +91,7 @@
     openProblem = null;
     try {
       const res = await fetch("/api/config/open", { method: "POST" });
-      if (!res.ok) openProblem = await message(res);
+      if (!res.ok) openProblem = await errorMessage(res);
     } catch {
       openProblem = "Couldn't reach the server.";
     }
@@ -327,6 +309,15 @@
             <span>idle days</span>
           </div>
         </div>
+        {#if config.attention.waitingPrefix !== ""}
+          {@render toggle(
+            "set-waiting",
+            "Waiting on",
+            form.attention.showWaiting,
+            (v) => (form.attention.showWaiting = v),
+            "The drawer's Waiting on column and the waiting chips on cards.",
+          )}
+        {/if}
         {@render toggle(
           "set-dock",
           "Overdue count on the Dock icon",
