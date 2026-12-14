@@ -3,6 +3,7 @@
  * detail modal. Pure.
  */
 import { bucketsOf } from "../../shared/graph.ts";
+import { DEFAULT_CLOSE_REASON } from "../../shared/mutations.ts";
 import type { Bead, Config } from "../../shared/types.ts";
 export { nearestEpic as epicOf } from "./ancestry.ts";
 
@@ -17,6 +18,13 @@ export function shortTitle(title: string): string {
  */
 export function epicColorKey(epic: { id: string; title: string }, colorFrom: "title" | "id"): string {
   return colorFrom === "id" ? epic.id : shortTitle(epic.title);
+}
+
+/** Why a bead was closed, or null for an open bead, a blank reason or the placeholder used when none was given. */
+export function closeReason(bead: Pick<Bead, "status" | "close_reason">): string | null {
+  const reason = bead.close_reason?.trim();
+  if (bead.status !== "closed" || !reason || reason === DEFAULT_CLOSE_REASON) return null;
+  return reason;
 }
 
 /** The first whitespace-separated token of a person's name ("Jo Doe" -> "Jo"). */

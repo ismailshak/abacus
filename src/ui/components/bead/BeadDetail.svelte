@@ -7,7 +7,7 @@
   import type { Bead, TextField } from "../../../shared/types.ts";
   import { BeadActions } from "../../lib/bead-actions.svelte.ts";
   import { getApp } from "../../lib/context.ts";
-  import { epicOf, shortTitle } from "../../lib/bead-info.ts";
+  import { closeReason, epicOf, shortTitle } from "../../lib/bead-info.ts";
   import { modalRequests } from "../../lib/modal.svelte.ts";
   import { graphHook } from "../../lib/open-graph.ts";
   import { FIELD_LABELS, SECTIONS } from "../../lib/text-edit.ts";
@@ -34,6 +34,7 @@
 
   const isBead = (id: string) => store.beads.has(id);
   const epic = $derived(epicOf(bead, store.beads));
+  const reason = $derived(closeReason(bead));
   function showGraph(): void {
     const id = bead.id;
     closeBead();
@@ -83,6 +84,12 @@
     </div>
 
     <EditableText {bead} field="title" {actions} {isBead} done={refocus} />
+    {#if reason}
+      <div class="close-reason">
+        <span class="label">Close reason</span>
+        <p>{reason}</p>
+      </div>
+    {/if}
     <SectionIndex root={main} />
 
     {#each sections as f (f.field)}
@@ -113,7 +120,7 @@
     <p class="stamps muted">
       Created {fmt(bead.created_at)}{bead.created_by ? ` by ${bead.created_by}` : ""} · Updated {fmt(
         bead.updated_at,
-      )}{bead.closed_at ? ` · Closed ${fmt(bead.closed_at)}` : ""}{bead.close_reason ? ` (${bead.close_reason})` : ""}
+      )}{bead.closed_at ? ` · Closed ${fmt(bead.closed_at)}` : ""}
     </p>
   </div>
   <MetaPanel {bead} {actions} />
@@ -170,6 +177,19 @@
     height: 24px;
     padding: 0 8px;
     color: var(--text-subtle);
+  }
+  .close-reason {
+    margin: 8px 0 4px;
+    padding: 10px 14px;
+    border-left: 3px solid var(--accent-line);
+    border-radius: var(--radius-control);
+    background: var(--surface-sunken);
+  }
+  .close-reason p {
+    margin: 4px 0 0;
+    color: var(--text);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .adders {
     display: flex;

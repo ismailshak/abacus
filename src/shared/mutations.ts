@@ -168,6 +168,9 @@ export function sortDependencies(deps: BeadDependency[]): BeadDependency[] {
   return [...deps].sort((a, b) => a.depends_on_id.localeCompare(b.depends_on_id) || a.type.localeCompare(b.type));
 }
 
+/** The reason recorded when a bead is closed without one. It means "none given", not a real reason. */
+export const DEFAULT_CLOSE_REASON = "Closed";
+
 /**
  * Apply a checked mutation to `beads` in place. Changed beads are replaced
  * with new objects (bead objects are never mutated), so callers can compare by
@@ -183,7 +186,7 @@ export function applyMutation(beads: Map<string, Bead>, m: Mutation, ctx: Mutati
       const patch: Partial<Bead> = { status: m.status };
       if (m.status === "closed") {
         if (bead.status !== "closed") patch.closed_at = ctx.now();
-        patch.close_reason = m.reason ?? "Closed";
+        patch.close_reason = m.reason ?? DEFAULT_CLOSE_REASON;
       } else {
         patch.closed_at = null;
         patch.close_reason = null;
